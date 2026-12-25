@@ -9,14 +9,14 @@ extern s16 stage;
 extern s32 random();
 extern void keep_weather_near();
 
-void new_weather(s32 which, s16 *to)
+void new_weather(s32 number, s16 *picture2)
 {
     s32 drop;
 
-    drop = which;
-    weather[drop].flags |= *to;
-    weather[drop].picture = to[1];
-    weather[drop].color = to[2];
+    drop = number;
+    weather[drop].flags |= *picture2;
+    weather[drop].picture = picture2[1];
+    weather[drop].color = picture2[2];
     weather[drop].position.x = player.position.x + (random() - 0x8000) * 512;
     weather[drop].position.y = (random() - 0x8000) * 512 + player.position.y;
     weather[drop].position.z = (random() - 0x8000) * 512 + player.position.z;

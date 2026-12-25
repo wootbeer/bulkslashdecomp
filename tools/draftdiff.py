@@ -60,7 +60,7 @@ def main():
             with open(f) as h:
                 print(re.sub(r'(?m)^(extern|#include).*\n', '', h.read()).strip())
             for n, piece in cmatch.routines(s):
-                same, message, ours, theirs, at = cmatch.compare(ad, program, n, piece, cmatch.texts_of(s), os.path.join(work, 'x'))
+                same, message, ours, theirs, at = cmatch.compare(ad, program, n, piece, cmatch.texts_of(s), os.path.join(work, 'x'), alone=True)
                 print('==', n, 'MATCH' if same else message)
                 if same or not ours:
                     continue

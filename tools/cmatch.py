@@ -134,14 +134,22 @@ def texts_of(text):
     return out
 
 
-def compare(addresses, program, name, piece, texts, base):
-    """(bytes that are the same or None, message, ours, the original's)"""
+def compare(addresses, program, name, piece, texts, base, alone=False):
+    """(bytes that are the same or None, message, ours, the original's). alone: a text that an earlier routine
+    of the original's file has is taken from there"""
     a = addresses.find(program, name)
     m = addresses.modules[program]
     if a is None or not m.has(a):
         return False, 'has no address: name it in decomp/symbols.txt', b'', b'', 0
     # Hitachi's syntax as gas takes it; the alignment after the routine isn't its own
     piece = re.sub(r'(\t\.align \d+\n)+\Z', '', piece)
+    if alone:
+        for label, s in texts_of(piece).items():
+            o = a - m.base
+            at = m.data.rfind(s, 0, o)
+            if at >= 0 and m.data.rfind(b'\x00\x0b', 0, o - 4) > at:       # an rts after it
+                piece = re.sub(r'(?m)(^\t\.align \d+\n)?^%s:\n\t\.ascii ".*"\n' % label, '', piece)
+                texts = dict(texts, **{label: s})
     with open(base + '.s', 'w') as f:
         f.write('\t.text\n' + re.sub(r'(?m)^\t\.(text|data)\n', '', piece))
     try:

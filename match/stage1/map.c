@@ -7,19 +7,19 @@ extern s16 data_0605C86C, data_0605C97C, data_0605C9BA, data_0605C9BE, data_0605
 extern void load_map_square();
 extern s32 slAtan(), slSquart();
 
-s32 check_off_map(Vector *place)
+s32 check_off_map(Vector *position)
 {
     s32 result;
 
-    if ((u32)(place->x - data_0605EF68 + 0x6000000) > 0xBFFFFFF)
+    if ((u32)(position->x - data_0605EF68 + 0x6000000) > 0xBFFFFFF)
         result = 1;
     else
         result = 0;
-    if ((u32)(place->z - data_0605C868 + 0x6000000) > 0xBFFFFFF)
+    if ((u32)(position->z - data_0605C868 + 0x6000000) > 0xBFFFFFF)
         result = 1;
-    if ((u32)(place->x - 0x10100000) > 0x1FDFFFFF)
+    if ((u32)(position->x - 0x10100000) > 0x1FDFFFFF)
         result = 1;
-    if ((u32)(place->z - 0x10100000) > 0x1FDFFFFF)
+    if ((u32)(position->z - 0x10100000) > 0x1FDFFFFF)
         return 1;
     return result;
 }

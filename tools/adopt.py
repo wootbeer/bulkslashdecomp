@@ -156,6 +156,8 @@ def main():
     for program in sys.argv[1:]:
         header = w.header(program)
         types = permute.typedefs(header)
+        readable.GIVEN.clear()
+        readable.GIVEN.update(readable.given_names(w, program))
         folder = os.path.join(disc.ROOT, 'build', 'draft', program)
         by = {n: a for a, n in w.names[program].items()}
         avoid = set(w.names[program].values()) | set(w.names['main'].values())

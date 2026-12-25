@@ -43,12 +43,14 @@ class Draft:
         self.head = body[:k]
         fakes = names | set(re.findall(r'(?m)^typedef .*?\b(\w+);$', self.head))
         func = re.sub(r'/\*.*?\*/', '', body[k:], flags=re.S)
+        odd = re.findall(r'(?m)^    (__typeof__\(.*\)) (\w+);$', func)
+        func = re.sub(r'(?m)^    __typeof__\(.*\) \w+;\n', '', func)
         tree = c_parser.CParser().parse(''.join(f'typedef int {n}; ' for n in sorted(fakes)) + '\n' + func)
         f = tree.ext[-1]
         sig = re.match(r'(.*?)\b(\w+)\((.*)\)\n', func)
         self.returns, self.name = sig[1].strip(), sig[2]
         self.params = [x.strip() for x in sig[3].split(',')]
-        self.decls = []
+        self.decls = [list(x) for x in odd]
         items = f.body.block_items or []
         n = 0
         for x in items:
@@ -919,8 +921,8 @@ def main():
                     if x == 0:
                         ok = list(autodraft.try_all(program, [(n, way, text)], addresses, 1))[0]
                         if ok[2] != 0:
-                            print('only nearly:', n, ok[3])
-                            continue
+                            x = 1         # a branch, or a constant that is not known by name
+                    if x == 0:
                         with open(os.path.join(folder, n + '.c'), 'w') as f:
                             f.write(f'/* MATCH , made by small changes */\n{text}')
                         print(f'{int(time.time() - start)}s MATCH {n} (from {first[n]}) {way}', flush=True)

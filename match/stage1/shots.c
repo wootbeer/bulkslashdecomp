@@ -58,7 +58,7 @@ void init_shots(void)
         free_shots[i] = i;
 }
 
-s32 new_shot(u8 kind2, Vector *place, s16 argument2, s16 y2, s16 z2)
+s32 new_shot(u8 kind2, Vector *position2, s16 argument2, s16 yaw, s16 pitch)
 {
     s8 shot, i;
 
@@ -70,9 +70,9 @@ s32 new_shot(u8 kind2, Vector *place, s16 argument2, s16 y2, s16 z2)
     shots[shot].hits = 0;
     shots[shot].kind = kind2;
     shots[shot].radius = 0;
-    shots[shot].position.x = place->x;
-    shots[shot].position.y = place->y;
-    shots[shot].position.z = place->z;
+    shots[shot].position.x = position2->x;
+    shots[shot].position.y = position2->y;
+    shots[shot].position.z = position2->z;
     shots[shot].speed.z = 0;
     shots[shot].speed.y = 0;
     shots[shot].speed.x = 0;
@@ -83,8 +83,8 @@ s32 new_shot(u8 kind2, Vector *place, s16 argument2, s16 y2, s16 z2)
     shots[shot].scale.y = 0x10000;
     shots[shot].scale.x = 0x10000;
     shots[shot].angle.x = 0;
-    shots[shot].angle.y = y2;
-    shots[shot].angle.z = z2;
+    shots[shot].angle.y = yaw;
+    shots[shot].angle.z = pitch;
     shots[shot].turn_order = 0;
     shots[shot].frame = 0;
     shots[shot].color = 0;

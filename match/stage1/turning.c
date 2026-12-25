@@ -3,36 +3,36 @@
 
 extern s32 slow_down_axis();
 
-s32 turn_angle(s16 result, s16 value, s16 amount)
+s32 turn_angle(s16 angle, s16 to, s16 step)
 {
-    if (result != value)
-        if ((u16)(result - value) <= 0x7FFF) {
-            result -= amount;
-            if ((u16)(result - value) > 0x8000)
-                result = value;
+    if (angle != to)
+        if ((u16)(angle - to) <= 0x7FFF) {
+            angle -= step;
+            if ((u16)(angle - to) > 0x8000)
+                angle = to;
         } else {
-            result += amount;
-            if ((u16)(result - value) <= 0x7FFF)
-                result = value;
+            angle += step;
+            if ((u16)(angle - to) <= 0x7FFF)
+                angle = to;
         }
-    return result;
+    return angle;
 }
 
-s32 turn_angle_limited(s16 result, s16 value, s16 amount, s16 mode)
+s32 turn_angle_limited(s16 angle, s16 to, s16 step, s16 lowest)
 {
-    if (result != value)
-        if (result > value) {
-            if (result > -mode) {
-                result -= amount;
-                if (result < value)
-                    result = value;
+    if (angle != to)
+        if (angle > to) {
+            if (angle > -lowest) {
+                angle -= step;
+                if (angle < to)
+                    angle = to;
             }
-        } else if (result < mode) {
-            result += amount;
-            if (result > value)
-                result = value;
+        } else if (angle < lowest) {
+            angle += step;
+            if (angle > to)
+                angle = to;
         }
-    return result;
+    return angle;
 }
 
 void slow_down_x(s8 which, s32 value)

@@ -23,7 +23,7 @@ import draftdiff
 import modules
 
 WAYS = ['flip', 'keep', 'once', 'int', 'raw', 'apart', 'regs', 'apart2', 'calls', 'chain', 'tails', 'copy', 'plain', 'unsigned', 'before', 'values',
-        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high', 'apart3', 'reload', 'embed', 'sums', 'constants', 'pointers', 'untail', 'inits', 'spills', 'spills2']
+        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high', 'apart3', 'reload', 'embed', 'sums', 'constants', 'pointers', 'untail', 'inits', 'spills', 'spills2', 'hoist', 'ternary', 'absolute', 'sgl', 'fold', 'pieces', 'frames', 'saved', 'saved2', 'held']
 
 
 def is_c(w, program, a):
@@ -130,7 +130,7 @@ def one(job):
             if i not in got:
                 out.append((name, way, None, 'not compiled', text))
                 continue
-            same, message, ours, theirs, _ = cmatch.compare(ad, program, name, got[i][0], got[i][1], os.path.join(work, f'r{i}'))
+            same, message, ours, theirs, _ = cmatch.compare(ad, program, name, got[i][0], got[i][1], os.path.join(work, f'r{i}'), alone=True)
             want = ad.size[program].get(ad.find(program, name), 0)
             x = 0 if same else 1000000 if not ours else apart(ours, theirs, ad.modules[program], ad.find(program, name), want)
             out.append((name, way, x, message, text))

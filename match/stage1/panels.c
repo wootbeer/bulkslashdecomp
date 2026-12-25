@@ -4,9 +4,9 @@
 extern s32 slTransferEntry(), fill_text(), put_picture(), put_picture_256(), slLocate();
 extern void draw_panel_frame(), draw_score();
 
-s32 text_locate(s32 which, s32 value)
+s32 text_locate(s32 column, s32 row)
 {
-    return &text_screen[(which & 63) + (value & 31) * 64];
+    return &text_screen[(column & 63) + (row & 31) * 64];
 }
 
 void send_text_screen(void)
@@ -14,29 +14,29 @@ void send_text_screen(void)
     slTransferEntry(text_screen, 635944960, 0x1000);
 }
 
-void put_picture_32(s32 which, s32 j, s32 amount, u16 mode)
+void put_picture_32(s32 where, s32 rows, s32 columns, u16 first_character)
 {
     s16 *p;
     s32 value, value2, i;
 
-    if ((mode >> 11) & 1)
+    if ((first_character >> 11) & 1)
         value = -32;
     else
         value = 32;
     do {
-        p = which;
-        value2 = mode;
-        i = amount;
+        p = where;
+        value2 = first_character;
+        i = columns;
         do {
             *p = value2;
             p++;
             value2 = (u16)(value2 + 2);
             i--;
         } while (i > 0);
-        which += 128;
-        mode += value;
-        j--;
-    } while (j > 0);
+        where += 128;
+        first_character += value;
+        rows--;
+    } while (rows > 0);
 }
 
 void init_panels(void)

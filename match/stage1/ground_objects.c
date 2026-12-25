@@ -4,7 +4,7 @@
 extern Object objects[112];
 extern s32 check_road(), new_shot();
 
-void check_road_ahead(Vector *place2, s32 index)
+void check_road_ahead(Vector *position, s32 direction)
 {
     s16 values[4][3];
     Vector place;
@@ -21,13 +21,13 @@ void check_road_ahead(Vector *place2, s32 index)
     values[3][0] = 0;
     values[3][1] = 0;
     values[3][2] = -128;
-    place.x = values[index][0] * 0x10000 + place2->x;
-    place.z = values[index][2] * 0x10000 + place2->z;
+    place.x = values[direction][0] * 0x10000 + position->x;
+    place.z = values[direction][2] * 0x10000 + position->z;
     check_road(&place);
 }
 
-void shoot_if_seen(s8 object, u8 value, Vector *place, s16 mode, s16 extra, s16 extra2)
+void shoot_if_seen(s8 number, u8 kind, Vector *position, s16 argument, s16 yaw, s16 pitch)
 {
-    if (!(objects[object].hit & 256))
-        new_shot(value, place, mode, extra, extra2);
+    if (!(objects[number].hit & 256))
+        new_shot(kind, position, argument, yaw, pitch);
 }

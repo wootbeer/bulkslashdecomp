@@ -173,9 +173,9 @@ s32 message_time_up(void)
     return 0;
 }
 
-s32 call_message(s32 which)
+s32 call_message(s32 routine)
 {
-    (*((void (*)())which))();
+    (*((void (*)())routine))();
 }
 
 void run_message(void)

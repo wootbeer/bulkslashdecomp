@@ -5,14 +5,14 @@ extern Object objects[112];
 extern u8 object_placed[];
 extern s32 check_far(), explode_object(), free_object_parts(), new_object(), put_on_ground(), slMulFX(), slRandom(), slSin();
 
-void forget_object_place(s8 object)
+void forget_object_place(s8 number2)
 {
     s16 object_placed2;
 
-    object_placed2 = objects[object].number;
+    object_placed2 = objects[number2].number;
     if (object_placed2)
         object_placed[object_placed2]--;
-    objects[object].number = 0;
+    objects[number2].number = 0;
 }
 
 void obj_rocket_tank(s8 object)

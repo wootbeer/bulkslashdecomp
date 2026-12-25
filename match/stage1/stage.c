@@ -1,9 +1,9 @@
 /* Stage */
 #include "stage.h"
 
-extern s16 data_06021FC4, data_0605EFB0[], ear[], demo_pads[];
+extern s16 data_06021FC4, data_0605EFB0[], ear[], demo, demo_pads[], pad_now_copy;
 extern Camera cameras[4];
-extern u16 camera, continue_step[];
+extern u16 camera, pad_before, pad_new, pad_new_copy, pad_now[], continue_step[];
 extern u8 data_06091000[];
 extern void slBack1ColSet(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
 extern s32 stop_color_fade(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), fill_text(), text_locate();
@@ -13,10 +13,10 @@ void slave_done(void)
     slave_steps++;
 }
 
-void show_time_bar(u16 which)
+void show_time_bar(u16 color)
 {
     if (data_06021FC4)
-        slBack1ColSet(0x25E3FFFE, which);
+        slBack1ColSet(0x25E3FFFE, color);
 }
 
 void stop_stage_fades(void)
@@ -46,6 +46,27 @@ void place_ear(void)
     slPopMatrix();
 }
 
+s32 demo_pad(u16 frame)
+{
+    s16 *demo_pads_now;
+    s32 result;
+    u32 value;
+
+    demo_pads_now = demo_pads;
+    result = 0;
+    if (frame <= 2047)
+        if (demo > 0) {
+            if (!(pad_new & 2048))
+                result = 1;
+            pad_now[0] = (value = demo_pads_now[frame]);
+            pad_new = value | ~pad_before;
+            pad_now_copy = value;
+            pad_new_copy = pad_new;
+        } else
+            demo_pads_now[frame] = pad_now[0];
+    return result;
+}
+
 void load_demo_pad(void)
 {
     slDMACopy(data_06091000, demo_pads, 0x1000);
@@ -71,20 +92,20 @@ void clear_bonus(void)
     fill_text(text_locate(12, 2), 20, 18, 0);
 }
 
-void split_digits(s32 which, s8 *to)
+void split_digits(s32 number, s8 *where)
 {
     s32 i, value, value2;
 
-    *to = 0;
+    *where = 0;
     for (i = 1; i <= 7; i++) {
-        value = (u32)which / 10;
-        value2 = which - value * 10;
-        to[i] = value2;
-        which = value;
+        value = (u32)number / 10;
+        value2 = number - value * 10;
+        where[i] = value2;
+        number = value;
     }
 }
 
-void draw_big_number(s16 *to, u8 *to2, u16 amount)
+void draw_big_number(s16 *where, u8 *digits, u16 character)
 {
     s16 *p;
     s16 value, i;
@@ -94,16 +115,16 @@ void draw_big_number(s16 *to, u8 *to2, u16 amount)
     value = 0;
     i = 7;
     do {
-        if (to2[i] || value) {
-            value2 = to2[i] + amount;
+        if (digits[i] || value) {
+            value2 = digits[i] + character;
             value++;
         } else
-            value2 = amount + 10;
-        *to = value2;
+            value2 = character + 10;
+        *where = value2;
         value3 = value2 + 16;
-        p = to;
+        p = where;
         p[64] = value3;
-        to++;
+        where++;
         i--;
         if (!i)
             value++;

@@ -43,7 +43,7 @@ def main():
             if name not in r:
                 print(f'== {k // 2 + 1} {name}: not compiled\n{log}')
                 continue
-            same, message, ours, theirs, _ = cmatch.compare(ad, program, name, r[name], cmatch.texts_of(s), work)
+            same, message, ours, theirs, _ = cmatch.compare(ad, program, name, r[name], cmatch.texts_of(s), work, alone=True)
             at = ad.find(program, name)
             print(f'== {k // 2 + 1} {name}:', 'MATCH' if same else f'{autodraft.apart(ours, theirs, m, at, ad.size[program].get(at, 0))} apart')
             if not same:

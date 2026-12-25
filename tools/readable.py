@@ -104,6 +104,33 @@ def by_value(e, names):
     return None
 
 
+PREFIX = [('obj_', 'object'), ('shot_', 'shot'), ('pshot_', 'shot'), ('spark_', 'spark'), ('part_', 'part'), ('weather_stage', 'drop'), ('run_', 'routine')]
+GIVEN = {}
+
+
+def given_names(w, program):
+    """What decomp/args.txt and the notes in decomp/symbols.txt say of the arguments: (kind, position, argument)"""
+    out = {}
+    for a, n in list(w.names['main'].items()) + list(w.names[program].items()):
+        note = (w.notes[program].get(a) or w.notes['main'].get(a) or '').strip() if w.notes else ''
+        m = re.match(r'\(([^()]*)\)', note)
+        if m:
+            names = []
+            for x in m[1].split(','):
+                x = x.split(':')[-1].split(' of ')[0].split(' for ')[0].split(' or ')[0].strip()
+                x = re.sub(r"^(the|a|an|its|by|where to|from|to) ", '', x)
+                x = re.sub(r'_\d+(_\d+)*$', '', re.sub(r'\W+', '_', x.replace("'s", '')).strip('_').lower())
+                names.append(x if re.fullmatch(r'[a-z][a-z_0-9]*', x) and x.count('_') <= 2 and x not in KEYWORDS else None)
+            out[n] = names
+    path = os.path.join(disc.ROOT, 'decomp', 'args.txt')
+    if os.path.exists(path):
+        for line in open(path):
+            p = line.split('#')[0].replace(',', ' ').split()
+            if p:
+                out[p[0]] = [None if x == '-' else x for x in p[1:]]
+    return out
+
+
 def renamed(d, avoid=()):
     """Draft -> the same with names"""
     own = [n for _, n in d.decls if n] + [re.search(r'(\w+)(?:\[.*\])?\)?(?:\(\))?$', p)[1] for p in d.params if p != 'void']
@@ -172,7 +199,20 @@ def renamed(d, avoid=()):
             name = f'{base}{k}'
         new[n] = name
     letters = iter('ijkmnpq')
+    names = [re.search(r'(\w+)$', p)[1] for p in d.params if p != 'void']
+    told = GIVEN.get(d.name, [])
+    if len(told) == len(names):
+        for n, x in zip(names, told):
+            if x and n in own:
+                taken.discard(x) if x not in seen else None
+                give(n, x)
+    for start, x in PREFIX:
+        if d.name.startswith(start) and names and names[0] in own and names[0] not in new and x not in index.get(names[0], []) and not index.get(names[0]):
+            give(names[0], x)
+            break
     for n in own:
+        if n in new:
+            continue
         if n in loops:
             name = next((c for c in letters if c not in taken), 'i')
             give(n, name)
@@ -356,6 +396,7 @@ def text(d):
 def main():
     program, names = sys.argv[1], sys.argv[2:]
     w = draft.World()
+    GIVEN.update(given_names(w, program))
     types = permute.typedefs(w.header(program))
     folder = os.path.join(disc.ROOT, 'build', 'draft', program)
     for f in sorted(os.listdir(folder)):

@@ -7,8 +7,11 @@ extern u8 free_sparks[];
 extern s32 spark_routines[];
 extern Object objects[112];
 extern u16 camera, pad_new;
+extern Player player;
+extern Target targets[16];
+extern s16 data_0605A64C, target_direction;
 extern void run_spark(), slRotX(), slRotY(), slRotZ(), slScale(), slTranslate();
-extern s32 new_spark_from(), slPutPolygonS(), slPopMatrix(), slPushMatrix();
+extern s32 new_spark_from(), slPutPolygonS(), slPopMatrix(), slPushMatrix(), angles_between(), angles_to_vector();
 
 void spark_task(void)
 {
@@ -63,17 +66,18 @@ void init_sparks(void)
     }
 }
 
-void new_spark(u8 which, Vector *place, u16 amount, u8 mode)
+void new_spark(u8 kind, Vector *position, u16 argument, u8 the_end)
 {
-    new_spark_from(which, place, amount, mode, 0, data_0605EFA2, free_spark_count);
+    new_spark_from(kind, position, argument, the_end, 0, data_0605EFA2, free_spark_count);
 }
 
-void free_spark(s32 spark)
+s32 free_spark(number)
+    s32 number;
 {
     do {
-        sparks[spark].flags = 0;
-        spark = sparks[spark].next;
-    } while (spark >= 0);
+        sparks[number].flags = 0;
+        number = sparks[number].next;
+    } while (number >= 0);
 }
 
 void free_sparks_all(void)
@@ -84,43 +88,26 @@ void free_sparks_all(void)
         sparks[i].flags = 0;
 }
 
-void cut_spark_parts(s8 spark2, s8 value)
+void draw_model(s32 *model)
 {
-    s8 i;
-    s32 spark;
-
-    if (sparks[spark2].next >= 0) {
-        if (value == 1)
-            sparks[spark2].flags &= -5;
-        for (i = 0; i < value; i++) {
-            spark = spark2;
-            spark2 = sparks[spark2].next;
-        }
-        sparks[spark].next = -1;
-        free_spark(spark2);
-    }
+    slTranslate(model[1], -model[2], -model[3]);
+    slRotZ((s16)(-(*((s16 *)(model + 5)))));
+    slRotY((s16)(-(*((s16 *)((s32)model + 18)))));
+    slRotX(*((s16 *)(model + 4)));
+    slScale(model[6], model[7], model[8]);
+    if (*model)
+        slPutPolygonS(*model);
 }
 
-void draw_model(s32 *to)
-{
-    slTranslate(to[1], -to[2], -to[3]);
-    slRotZ((s16)(-(*((s16 *)(to + 5)))));
-    slRotY((s16)(-(*((s16 *)((s32)to + 18)))));
-    slRotX(*((s16 *)(to + 4)));
-    slScale(to[6], to[7], to[8]);
-    if (*to)
-        slPutPolygonS(*to);
-}
-
-void draw_model_tree(s32 *to)
+void draw_model_tree(s32 *model)
 {
     slPushMatrix();
-    draw_model(to);
-    if (to[9])
-        draw_model_tree(to[9]);
+    draw_model(model);
+    if (model[9])
+        draw_model_tree(model[9]);
     slPopMatrix();
-    if (to[10])
-        draw_model_tree(to[10]);
+    if (model[10])
+        draw_model_tree(model[10]);
 }
 
 void spark_lock_on(u8 spark)
@@ -166,4 +153,30 @@ void spark_blink(u8 spark)
     }
     if (!(pad_new & 16))
         sparks[spark].unknown_24 = ((sparks[spark].unknown_24 + 1) & 1) + 32;
+}
+
+void spark_target_arrow(u8 spark, s32 spark2)
+{
+    Vector place;
+
+    if (sparks[spark].flags > 0) {
+        sparks[spark].flags |= -0x8000;
+        sparks[spark].unknown_24 = 2;
+        sparks[spark2].unknown_23 = 13;
+        sparks[spark2].scale.z = 0x14000;
+        sparks[spark2].scale.y = 0x14000;
+        sparks[spark2].scale.x = 0x14000;
+    }
+    angles_between(&player.position, &targets[(s16)sparks[spark].argument].x, &sparks[spark].angle.y);
+    sparks[spark].angle.z = sparks[spark].angle.z * 2 / 3;
+    sparks[spark].angle.x += 2048;
+    angles_to_vector(sparks[spark].angle.y, 0, 0x180000, &place);
+    target_direction = sparks[spark].angle.y;
+    sparks[spark].position.x = place.x + player.position.x;
+    sparks[spark].position.y = place.y + player.position.y - 0x100000;
+    sparks[spark].position.z = place.z + player.position.z;
+    if (sparks[spark].age > 63) {
+        data_0605A64C = -1;
+        free_spark(spark);
+    }
 }

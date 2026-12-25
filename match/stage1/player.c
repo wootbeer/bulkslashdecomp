@@ -8,13 +8,13 @@ extern u16 data_06069E4E;
 extern Of_data_0605963C data_0605963C[];
 extern s32 slAtan(), slSquart(), angles_between(), angles_to_vector(), new_player_effect(), sound_play_at(), slCos(), slMulFX(), slSin();
 
-void direction_to_angles(Vector *place, s16 *to)
+void direction_to_angles(Vector *x_y_z, s16 *two_angles)
 {
     s32 y2;
 
-    *to = slAtan(place->x, place->z);
-    y2 = place->y;
-    to[1] = -slAtan(slSquart((s16)((u32)place->x >> 16) * (s16)((u32)place->x >> 16) + (s16)((u32)place->z >> 16) * (s16)((u32)place->z >> 16)) * 0x10000, y2);
+    *two_angles = slAtan(x_y_z->x, x_y_z->z);
+    y2 = x_y_z->y;
+    two_angles[1] = -slAtan(slSquart((s16)((u32)x_y_z->x >> 16) * (s16)((u32)x_y_z->x >> 16) + (s16)((u32)x_y_z->z >> 16) * (s16)((u32)x_y_z->z >> 16)) * 0x10000, y2);
 }
 
 s32 player_speed_burst(Vector *place, s32 value2, Vector *place2)
@@ -134,7 +134,7 @@ void player_picture_step(void)
     }
 }
 
-s32 get_chain_points(s32 which)
+s32 get_chain_points(s32 count)
 {
     s32 values[8];
 
@@ -146,7 +146,7 @@ s32 get_chain_points(s32 which)
     values[5] = 150;
     values[6] = 200;
     values[7] = 300;
-    if (which <= 7)
-        return *((s32 *)((u8 *)values + which * 4));
-    return (which - 7) * 500;
+    if (count <= 7)
+        return *((s32 *)((u8 *)values + count * 4));
+    return (count - 7) * 500;
 }

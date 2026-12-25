@@ -4,23 +4,23 @@
 typedef struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; s16 f10; s16 f12; u8 pad1[2]; s32 f16; s16 f20; s16 f22; s16 f24; s16 f26; s16 f28; s16 f30; s16 f32; s16 f34; s16 f36; s16 f38; s16 f40; s16 f42; s16 f44; s16 f46; s16 f48; s16 f50; s16 f52; s16 f54; s16 f56; s16 f58; u8 pad2[2]; s16 f62; s16 f64; } Of_navigator_on;
 extern u8 face_files[], voice_files[], data_060B6A00[];
 extern Of_navigator_on navigator_on;
-extern s16 data_0605A6C6, data_0605A6E0, no_lines, data_0605A6E6, stage;
+extern s16 data_0605A6C6, data_0605A6CA, data_0605A6E0, no_lines, data_0605A6E6, stage;
 extern s8 line_priorities[], palette_changed[];
 extern u16 navigator;
 extern s32 load_file(), voice_open(), voice_stop(), put_picture_256(), slLocate(), fill_text(), read_section_again(), voice_close();
-extern void end_line();
+extern void end_line(), load_face();
 
-s32 load_faces(which)
-    s16 which;
+s32 load_faces(navigator)
+    s16 navigator;
 {
-    if ((u16)which <= 6)
-        load_file((u8 *)face_files + which * 3 * 4, 0x20270000);
+    if ((u16)navigator <= 6)
+        load_file((u8 *)face_files + navigator * 3 * 4, 0x20270000);
 }
 
-s32 open_voice(s16 which)
+s32 open_voice(s16 navigator)
 {
-    if ((u16)which <= 6)
-        voice_open((u8 *)voice_files + which * 3 * 4);
+    if ((u16)navigator <= 6)
+        voice_open((u8 *)voice_files + navigator * 3 * 4);
 }
 
 void stop_lines(void)
@@ -31,9 +31,9 @@ void stop_lines(void)
     end_line();
 }
 
-s32 get_face_frames(s16 which)
+s32 get_face_frames(s16 face)
 {
-    return *((u16 *)(*((u16 *)(which * 2 + 539427330)) + 0x20270200));
+    return *((u16 *)(*((u16 *)(face * 2 + 539427330)) + 0x20270200));
 }
 
 void open_face_window(void)
@@ -53,27 +53,51 @@ void close_face_window(void)
     }
 }
 
-void start_face(s16 which)
+void start_face(s16 face)
 {
     navigator_on.f26 = 1;
-    navigator_on.f28 = which;
-    navigator_on.f32 = get_face_frames(which);
+    navigator_on.f28 = face;
+    navigator_on.f32 = get_face_frames(face);
     navigator_on.f30 = 0;
     navigator_on.f34 = -1;
     navigator_on.f36 = 2;
 }
 
-void start_face_at(s16 which, s8 value)
+void start_face_at(s16 face, s8 frame)
 {
     navigator_on.f26 = 1;
-    navigator_on.f28 = which;
-    navigator_on.f32 = get_face_frames(which) - value;
-    navigator_on.f30 = value;
+    navigator_on.f28 = face;
+    navigator_on.f32 = get_face_frames(face) - frame;
+    navigator_on.f30 = frame;
     navigator_on.f34 = -1;
     navigator_on.f36 = 2;
 }
 
-void say_line(s16 line_priority2, s16 value4)
+s32 face_task(void)
+{
+    s32 result;
+
+    if (!data_0605A6CA)
+        result = 0;
+    else if (--navigator_on.f34 <= 0)
+        if (--navigator_on.f32 < 0) {
+            navigator_on.f26 = 0;
+            result = -1;
+        } else {
+            if (navigator_on.f32)
+                navigator_on.f34 = 2;
+            else
+                navigator_on.f34 = navigator_on.f36;
+            load_face(navigator_on.f28, navigator_on.f30);
+            navigator_on.f30++;
+            result = 1;
+        }
+    else
+        result = 1;
+    return result;
+}
+
+void say_line(s16 line, s16 argument)
 {
     s32 value, line_priority, value2;
     s16 value3;
@@ -82,16 +106,16 @@ void say_line(s16 line_priority2, s16 value4)
     if (value < 0)
         value = -value;
     value3 = value;
-    line_priority = line_priorities[line_priority2];
-    if (line_priority2 == 6)
-        line_priority = (s16)(line_priority - value4);
+    line_priority = line_priorities[line];
+    if (line == 6)
+        line_priority = (s16)(line_priority - argument);
     value2 = line_priority;
     if (line_priority < 0)
         value2 = -line_priority;
     if (value3 < value2) {
-        navigator_on.f46 = line_priority2;
+        navigator_on.f46 = line;
         navigator_on.f48 = line_priority;
-        navigator_on.f50 = value4;
+        navigator_on.f50 = argument;
     }
     if (no_lines) {
         navigator_on.f46 = 0;
@@ -162,15 +186,15 @@ void reload_navigator(void)
     load_faces((s16)navigator);
 }
 
-void put_kanji(u16 which, s16 *to)
+void put_kanji(u16 number, s16 *where)
 {
     u16 value;
 
-    value = which * 4 + 2944;
-    *to = value;
-    to[1] = value + 1;
-    to[64] = value + 2;
-    to[65] = value + 3;
+    value = number * 4 + 2944;
+    *where = value;
+    where[1] = value + 1;
+    where[64] = value + 2;
+    where[65] = value + 3;
 }
 
 void clear_talk_picture(void)

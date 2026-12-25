@@ -4,69 +4,116 @@
 typedef struct { s16 f0; s16 f2; s16 f4; s16 f6; } Of_shot_blasts;
 extern PlayerShot player_shots[48];
 extern Player player;
-extern u8 WORK_RAM_LOW[], free_player_shot_count[];
+extern u8 WORK_RAM_LOW[], sword_trail_attributes[], free_player_shot_count[];
+extern s32 sword_trail_model[];
 extern Of_shot_blasts shot_blasts[];
 extern s16 shot_blast_count;
 extern s8 data_0605EF44[], data_0605C9B8[], free_player_effect_count[];
-extern s32 slCos(), slMulFX(), slSin(), slAtan(), slSquart(), check_map(), sound_play_at(), free_player_shot(), angles_to_vector();
-extern s32 ask_player_shot_blast(), new_player_shot(), new_player_shot_from();
+extern s32 rotate_matrix(), slGetMatrix(), slPopMatrix(), slPushMatrix(), slCos(), slMulFX(), slSin(), slAtan(), slSquart(), check_map();
+extern s32 sound_play_at(), free_player_shot(), get_map_height(), angles_to_vector(), ask_player_shot_blast(), new_player_shot();
+extern s32 new_player_shot_from();
+extern void slLoadMatrix(), slLoadTranslate(), slTranslate(), slUnitAngle(), slUnitMatrix();
 
-void move_player_shot(u8 shot)
+void make_player_shot_matrices(void)
 {
-    player_shots[shot].position.x += player_shots[shot].speed.x;
-    player_shots[shot].position.y += player_shots[shot].speed.y;
-    player_shots[shot].position.z += player_shots[shot].speed.z;
+    u8 values[3072];
+    u8 i, value, value2;
+    s32 shot, shot2;
+    s8 parts2;
+
+    slPushMatrix();
+    for (i = 0; 47 >= i; i++) {
+        if (player_shots[i].flags & 1 && player_shots[i].flags & 2 && player_shots[i].flags < 0) {
+            slUnitMatrix(0);
+            slLoadTranslate(player_shots[i].position.x, player_shots[i].position.y, player_shots[i].position.z);
+            rotate_matrix(player_shots[i].turn_order, &player_shots[i].angle);
+            slGetMatrix(&player_shots[i].matrix);
+            if (player_shots[i].parts > 1) {
+                slGetMatrix(values);
+                shot = i;
+                value = 0;
+                parts2 = player_shots[i].parts;
+                for (;;) {
+                    value2 = parts2;
+                    if (value >= value2 - 1)
+                        break;
+                    shot = (u8)player_shots[shot].after;
+                    slLoadMatrix((u8 *)values + player_shots[shot].parent * 12 * 4);
+                    if ((s8)player_shots[shot].matrix_flags < 0)
+                        slUnitAngle(0);
+                    if (player_shots[shot].matrix_flags < 0) {
+                        shot2 = shot;
+                        slLoadTranslate(player_shots[shot2].position.x, player_shots[shot2].position.y, player_shots[shot2].position.z);
+                    } else
+                        slTranslate(player_shots[shot].position.x, player_shots[shot].position.y, player_shots[shot].position.z);
+                    rotate_matrix(player_shots[shot].turn_order, &player_shots[shot].angle);
+                    slGetMatrix(&player_shots[shot].matrix);
+                    slGetMatrix((u8 *)values + player_shots[shot].index * 12 * 4);
+                    value++;
+                    parts2 = player_shots[i].parts;
+                }
+            }
+        }
+    }
+    slPopMatrix();
 }
 
-void move_player_shot_back(u8 shot)
+void move_player_shot(u8 number)
 {
-    player_shots[shot].position.x -= player_shots[shot].speed.x;
-    player_shots[shot].position.y -= player_shots[shot].speed.y;
-    player_shots[shot].position.z -= player_shots[shot].speed.z;
+    player_shots[number].position.x += player_shots[number].speed.x;
+    player_shots[number].position.y += player_shots[number].speed.y;
+    player_shots[number].position.z += player_shots[number].speed.z;
 }
 
-void add_vectors(Vector *place, Vector *place2, Vector *place3)
+void move_player_shot_back(u8 number)
 {
-    place3->x = place->x + place2->x;
-    place3->y = place->y + place2->y;
-    place3->z = place->z + place2->z;
+    player_shots[number].position.x -= player_shots[number].speed.x;
+    player_shots[number].position.y -= player_shots[number].speed.y;
+    player_shots[number].position.z -= player_shots[number].speed.z;
 }
 
-void rotate_by_player(Vector *place, Vector *place2)
+void add_vectors(Vector *x_y_z, Vector *x_y_z2, Vector *where_to)
+{
+    where_to->x = x_y_z->x + x_y_z2->x;
+    where_to->y = x_y_z->y + x_y_z2->y;
+    where_to->z = x_y_z->z + x_y_z2->z;
+}
+
+void rotate_by_player(Vector *x_y_z, Vector *where_to)
 {
     s16 pitch2, yaw2;
     s32 x2, product, product2, product3, product4, product5, product6;
 
     pitch2 = -(player.pitch + player.tilt);
-    x2 = place->x;
-    product = slMulFX(place->y, slCos(pitch2));
-    product2 = product + slMulFX(place->z, slSin(pitch2));
-    product3 = slMulFX(-place->y, slSin(pitch2));
-    product4 = product3 + slMulFX(place->z, slCos(pitch2));
+    x2 = x_y_z->x;
+    product = slMulFX(x_y_z->y, slCos(pitch2));
+    product2 = product + slMulFX(x_y_z->z, slSin(pitch2));
+    product3 = slMulFX(-x_y_z->y, slSin(pitch2));
+    product4 = product3 + slMulFX(x_y_z->z, slCos(pitch2));
     yaw2 = -player.yaw;
     product5 = slMulFX(x2, slCos(yaw2));
-    place2->x = product5 - slMulFX(product4, slSin(yaw2));
-    place2->y = product2;
+    where_to->x = product5 - slMulFX(product4, slSin(yaw2));
+    where_to->y = product2;
     product6 = slMulFX(x2, slSin(yaw2));
-    place2->z = product6 + slMulFX(product4, slCos(yaw2));
+    where_to->z = product6 + slMulFX(product4, slCos(yaw2));
 }
 
-void pshot_angles_between(Vector *place, Vector *place2, s16 *to)
+void pshot_angles_between(Vector *from, Vector *to, s16 *two_angles)
 {
     s32 dy;
 
-    *to = slAtan(place2->x - place->x, place2->z - place->z);
-    dy = place2->y - place->y;
-    to[1] = -slAtan(slSquart((s16)((u32)(place2->x - place->x) >> 16) * (s16)((u32)(place2->x - place->x) >> 16) + (s16)((u32)(place2->z - place->z) >> 16) * (s16)((u32)(place2->z - place->z) >> 16)) * 0x10000, dy);
+    *two_angles = slAtan(to->x - from->x, to->z - from->z);
+    dy = to->y - from->y;
+    two_angles[1] = -slAtan(slSquart((s16)((u32)(to->x - from->x) >> 16) * (s16)((u32)(to->x - from->x) >> 16) + (s16)((u32)(to->z - from->z) >> 16) * (s16)((u32)(to->z - from->z) >> 16)) * 0x10000, dy);
 }
 
-s32 pshot_distance(Vector *place, Vector *place2)
+s32 pshot_distance(Vector *position, Vector *position2)
 {
     Point value;
 
-    value.x = (u32)(place2->x - place->x) >> 16;
-    value.y = (u32)(place2->y - place->y) >> 16;
-    value.z = (u32)(place2->z - place->z) >> 16;
+    value.x = (u32)(position2->x - position->x) >> 16;
+    value.y = (u32)(position2->y - position->y) >> 16;
+    value.z = (u32)(position2->z - position->z) >> 16;
     return slSquart(value.x * value.x + value.y * value.y + value.z * value.z) * 0x10000;
 }
 
@@ -123,26 +170,26 @@ void pshot_flame(u8 shot)
     }
 }
 
-void init_bezier_part(u8 shot)
+void init_bezier_part(u8 number)
 {
     s32 hits2;
 
-    player_shots[shot].matrix_flags |= -32640;
-    hits2 = (s16)player_shots[shot].hits | -30720;
-    player_shots[shot].hits = hits2;
-    player_shots[shot].more_work[1] = hits2;
-    player_shots[shot].radius = 16;
-    player_shots[shot].damage = 6;
-    player_shots[shot].sprite_flags = -0x8000;
-    player_shots[shot].argument = 0x3000;
-    player_shots[shot].model = 4;
-    player_shots[shot].turn_order = 7;
-    player_shots[shot].scale.x = 0x10000;
+    player_shots[number].matrix_flags |= -32640;
+    hits2 = (s16)player_shots[number].hits | -30720;
+    player_shots[number].hits = hits2;
+    player_shots[number].more_work[1] = hits2;
+    player_shots[number].radius = 16;
+    player_shots[number].damage = 6;
+    player_shots[number].sprite_flags = -0x8000;
+    player_shots[number].argument = 0x3000;
+    player_shots[number].model = 4;
+    player_shots[number].turn_order = 7;
+    player_shots[number].scale.x = 0x10000;
 }
 
-s32 interpolate(s16 which, s16 value, s32 amount)
+s32 interpolate(s16 from, s16 to, s32 amount)
 {
-    return (s16)(which + ((u32)((value - which) * amount) >> 16));
+    return (s16)(from + ((u32)((to - from) * amount) >> 16));
 }
 
 void pshot_hit_flash(u8 shot)
@@ -164,6 +211,31 @@ void pshot_hit_flash(u8 shot)
         player_shots[shot].frame++;
         if (player_shots[shot].frame > 7)
             free_player_shot(shot);
+    }
+}
+
+void pshot_shadow(u8 shot)
+{
+    s16 height;
+
+    if (player_shots[shot].flags > 0) {
+        player_shots[shot].flags |= -0x8000;
+        player_shots[shot].model = 17;
+        player_shots[shot].turn_order = 2;
+    }
+    player_shots[shot].position.x = player.position.x;
+    player_shots[shot].position.z = player.position.z;
+    height = get_map_height(&player_shots[shot].position);
+    player_shots[shot].position.y = -((height & 127) * 16 + ((u32)(height & 0x7F00) >> 4)) * 0x10000;
+    if (player.position.y > player_shots[shot].position.y)
+        player_shots[shot].position.y = 0;
+    player_shots[shot].angle.y = -player.yaw;
+    if (player.form) {
+        player_shots[shot].scale.x = 0x10000;
+        player_shots[shot].scale.z = 0x18000;
+    } else {
+        player_shots[shot].scale.x = 0x10000;
+        player_shots[shot].scale.z = 0x10000;
     }
 }
 
@@ -193,15 +265,47 @@ void pshot_bomb(u8 shot)
     }
 }
 
-s32 ask_player_shot_blast(place, value)
-    Vector *place;
-    s16 value;
+void pshot_sword_trail(u8 shot)
+{
+    s32 *sword_trail_model_now;
+    Vector unused;
+
+    sword_trail_model_now = sword_trail_model;
+    if (player_shots[shot].flags > 0) {
+        player_shots[shot].flags |= -0x8000;
+        player_shots[shot].hits = player_shots[shot].hits;
+        player_shots[shot].radius = 20;
+        player_shots[shot].model = 3;
+        *((s32 *)0x25000C) = sword_trail_model_now;
+        sword_trail_model_now[3] = 1;
+        sword_trail_model_now[4] = sword_trail_attributes;
+        player_shots[shot].work[0] = 1;
+        player_shots[shot].step = 0;
+    }
+    if (player_shots[shot].age == 64)
+        player_shots[shot].step++;
+    if (!player_shots[shot].step) {
+        player_shots[shot].work[0]++;
+        if (player_shots[shot].work[0] > 32)
+            player_shots[shot].work[0] = 32;
+    } else if (player_shots[shot].work[0] > 0) {
+        player_shots[shot].work[0]--;
+        sword_trail_model_now[4] += 12;
+    }
+    sword_trail_model_now[3] = player_shots[shot].work[0];
+    if (!player_shots[shot].work[0])
+        free_player_shot(shot);
+}
+
+s32 ask_player_shot_blast(position, argument)
+    Vector *position;
+    s16 argument;
 {
     if (shot_blast_count <= 31) {
-        shot_blasts[shot_blast_count].f0 = (u32)place->x >> 16;
-        shot_blasts[shot_blast_count].f2 = (u32)place->y >> 16;
-        shot_blasts[shot_blast_count].f4 = (u32)place->z >> 16;
-        shot_blasts[shot_blast_count].f6 = value;
+        shot_blasts[shot_blast_count].f0 = (u32)position->x >> 16;
+        shot_blasts[shot_blast_count].f2 = (u32)position->y >> 16;
+        shot_blasts[shot_blast_count].f4 = (u32)position->z >> 16;
+        shot_blasts[shot_blast_count].f6 = argument;
         shot_blast_count++;
     }
 }
@@ -222,13 +326,13 @@ void make_player_shot_blasts(void)
     }
 }
 
-s32 new_player_shot(which, place, amount, mode)
-    u8 which;
-    Vector *place;
-    u16 amount;
-    u8 mode;
+s32 new_player_shot(kind, position, argument, the_end)
+    u8 kind;
+    Vector *position;
+    u16 argument;
+    u8 the_end;
 {
-    new_player_shot_from(which, place, amount, mode, 0, data_0605EF44, free_player_shot_count);
+    new_player_shot_from(kind, position, argument, the_end, 0, data_0605EF44, free_player_shot_count);
 }
 
 void new_player_effect(u8 which, Vector *place, u16 amount, u8 mode)
@@ -236,16 +340,16 @@ void new_player_effect(u8 which, Vector *place, u16 amount, u8 mode)
     new_player_shot_from(which, place, amount, mode, 0, data_0605C9B8, free_player_effect_count);
 }
 
-s32 free_player_shot(shot)
-    s32 shot;
+s32 free_player_shot(number)
+    s32 number;
 {
     do {
-        player_shots[shot].flags = 0;
-        shot = player_shots[shot].after;
-    } while (shot >= 0);
+        player_shots[number].flags = 0;
+        number = player_shots[number].after;
+    } while (number >= 0);
 }
 
-void new_player_shot_parts(u8 which, Vector *place, u16 amount, u8 mode)
+void new_player_shot_parts(u8 kind, Vector *position, u16 argument, u8 how_many)
 {
-    new_player_shot_from(which, place, amount, 0, mode, data_0605EF44, free_player_shot_count);
+    new_player_shot_from(kind, position, argument, 0, how_many, data_0605EF44, free_player_shot_count);
 }
