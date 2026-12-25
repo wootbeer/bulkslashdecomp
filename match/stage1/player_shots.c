@@ -12,7 +12,7 @@ extern Player player;
 extern Of_shot_blasts shot_blasts[];
 extern s32 rotate_matrix(), slGetMatrix(), slPopMatrix(), slPushMatrix(), slCos(), slMulFX(), slSin(), slAtan(), slSquart(), check_map();
 extern s32 get_ground_type(), sound_play_at(), add_player_shot_parts(), cut_player_shot_parts(), free_player_shot(), slDivFX();
-extern s32 angles_to_vector(), get_map_height(), ask_player_shot_blast(), new_player_shot(), new_player_shot_from();
+extern s32 angles_to_vector(), get_map_height(), ask_player_shot_blast(), random(), new_player_shot(), new_player_shot_from();
 extern void slLoadMatrix(), slLoadTranslate(), slTranslate(), slUnitAngle(), slUnitMatrix();
 
 void make_player_shot_matrices(void)
@@ -138,7 +138,8 @@ void init_player_shots(void)
     items_made = (items_taken = 0);
 }
 
-void move_player_shot(u8 number)
+void move_player_shot(number)
+    u8 number;
 {
     player_shots[number].position.x += player_shots[number].speed.x;
     player_shots[number].position.y += player_shots[number].speed.y;
@@ -180,7 +181,10 @@ void rotate_by_player(x_y_z, where_to)
     where_to->z = product6 + slMulFX(product4, slCos(yaw2));
 }
 
-void pshot_angles_between(Vector *from, Vector *to, s16 *two_angles)
+void pshot_angles_between(from, to, two_angles)
+    Vector *from;
+    Vector *to;
+    s16 *two_angles;
 {
     s32 dy;
 
@@ -189,7 +193,9 @@ void pshot_angles_between(Vector *from, Vector *to, s16 *two_angles)
     two_angles[1] = -slAtan(slSquart((s16)((u32)(to->x - from->x) >> 16) * (s16)((u32)(to->x - from->x) >> 16) + (s16)((u32)(to->z - from->z) >> 16) * (s16)((u32)(to->z - from->z) >> 16)) * 0x10000, dy);
 }
 
-s32 pshot_distance(Vector *position, Vector *position2)
+s32 pshot_distance(position, position2)
+    Vector *position;
+    Vector *position2;
 {
     Point value;
 
@@ -698,6 +704,83 @@ void pshot_bomb(u8 shot)
             player_shots[shot].flags = 0;
         }
     }
+}
+
+void pshot_blast(u8 shot)
+{
+    s16 step2;
+    s32 size;
+
+    if (player_shots[shot].flags > 0) {
+        player_shots[shot].flags |= -0x8000;
+        player_shots[shot].hits |= -0x7800;
+        player_shots[shot].model = 14;
+        player_shots[shot].damage = 8;
+        player_shots[shot].damage = ((s16)player_shots[shot].argument >> 12) + 8;
+        if ((s16)player_shots[shot].argument < 0) {
+            player_shots[shot].flags |= 128;
+            player_shots[shot].argument &= 0x7FFF;
+            player_shots[shot].damage = (player_shots[shot].damage >> 1) + 2;
+            player_shots[shot].model = 592;
+            player_shots[shot].color = 320;
+            player_shots[shot].sprite_angle = random();
+        } else if (player_shots[shot].position.y > -0x80000) {
+            player_shots[shot].position.y = 0;
+            player_shots[shot].model++;
+        }
+        player_shots[shot].radius = 0;
+        player_shots[shot].turn_order = 2;
+        player_shots[shot].work[0] = (s16)player_shots[shot].argument >> 7;
+        player_shots[shot].work[1] = random();
+        player_shots[shot].work[2] = 0;
+        sound_play_at(27, &player_shots[shot].position);
+    }
+    if ((s8)player_shots[shot].argument > 0) {
+        if (!player_shots[shot].work[2]) {
+            chain_count++;
+            player_shots[shot].work[2]++;
+        }
+        blast_hits++;
+    }
+    step2 = player_shots[shot].step;
+    switch (step2) {
+    case 0:
+        if ((u16)player_shots[shot].radius < player_shots[shot].work[0])
+            player_shots[shot].radius = player_shots[shot].radius + 32;
+        else {
+            player_shots[shot].step++;
+            player_shots[shot].age = 0;
+        }
+        break;
+    case 1:
+        if ((s8)player_shots[shot].flags < 0) {
+            player_shots[shot].offset.x += (random() - 0x8000) * 32;
+            player_shots[shot].offset.y += (random() - 0x8000) * 32;
+            player_shots[shot].offset.z += (random() - 0x8000) * 32;
+        }
+        if (player_shots[shot].age > 8) {
+            player_shots[shot].step++;
+            player_shots[shot].damage = 2;
+            player_shots[shot].age = 0;
+        }
+        break;
+    case 2:
+        if ((u16)player_shots[shot].radius >= 17)
+            player_shots[shot].radius = player_shots[shot].radius - 16;
+        else
+            player_shots[shot].flags = 0;
+        break;
+    }
+    size = (u16)player_shots[shot].radius << 12;
+    if (frame_count & 1)
+        size = slMulFX(0xF800, size);
+    player_shots[shot].scale.x = (player_shots[shot].scale.y = (player_shots[shot].scale.z = size));
+    player_shots[shot].sprite_scale = size >> 2;
+    player_shots[shot].work[1] += 1536;
+    if ((s8)player_shots[shot].flags > 0)
+        player_shots[shot].angle.y = player_shots[shot].work[1];
+    else
+        player_shots[shot].sprite_angle += random() & 0x3FFF;
 }
 
 void pshot_sword_trail(u8 shot)

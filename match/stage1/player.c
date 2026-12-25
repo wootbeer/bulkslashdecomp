@@ -4,18 +4,24 @@
 typedef struct { s32 f0; s32 f4; s32 f8; s16 f12; s16 f14; s16 f16; u16 f18; s16 f20; s16 f22; } Of_player_warp;
 typedef struct { s16 f0; u8 pad0[14]; } Of_button_down_2;
 typedef struct { s8 * f0; u8 pad0[4]; } Of_data_0605963C;
+typedef struct { u16 picture, unknown_2, color, unknown_6, unknown_8; } SpriteLook;
+typedef struct { FIXED x, y, z, scale; } SpritePlace;
+typedef struct { s32 x[4]; } Block16;
 extern Player player;
 extern Of_player_warp player_warp;
-extern u8 data_060283EC[], free_player_shot_count[];
+extern u8 data_060283EC[], free_player_shot_count[], view_matrix[], data_0602B504[];
 extern s32 data_0605C978, data_0605EF48;
-extern s16 stage, button_c, data_06023526, data_0602356C, button_up_2, data_06023430, data_060235E8[], button_b, navigator;
+extern s16 stage, button_c, data_06023526, data_0602356C, button_up_2, data_06023430, data_060235E8[], button_b, navigator, camera, frame_count;
+extern s16 item_weapon;
 extern PlayerShot player_shots[48];
 extern u16 pad_new, pad_now[], data_06069E4E;
 extern Of_button_down_2 button_down_2[];
 extern Of_data_0605963C data_0605963C[];
+extern SpriteLook data_06059148[], data_0605915C[];
 extern s32 slAtan(), slSquart(), new_player_effect(), new_spark(), angles_to_vector(), slMulFX(), slSquartFX(), sound_play_at(), angles_between();
-extern s32 new_player_shot(), slCos(), slSin();
-extern void memcpy(), set_player_animation();
+extern s32 new_player_shot(), slCos(), slSin(), draw_model_tree(), slCheckOnScreen(), slConvert3Dto2D(), slDispSprite(), slPopMatrix();
+extern s32 slPushMatrix(), slPutSprite(), clear_gauge(), draw_gauge(), slDivFX(), text_locate();
+extern void memcpy(), set_player_animation(), slLoadMatrix(), slRotY(), slRotZ(), slScale(), slTranslate(), slPrint();
 
 void direction_to_angles(Vector *x_y_z, s16 *two_angles)
 {
@@ -514,6 +520,53 @@ s32 player_sword_task_2(void)
     return 0;
 }
 
+void player_accelerate(void)
+{
+    Vector d;
+    s32 left, y, up, most;
+    s16 angle;
+
+    d.x = player.wanted_speed.x - player.speed.x;
+    d.z = player.wanted_speed.z - player.speed.z;
+    y = player.acceleration;
+    if ((player.wanted_speed.x > 0 && player.speed.x < 0) || (player.wanted_speed.x < 0 && player.speed.x > 0) || (player.wanted_speed.z > 0 && player.speed.z < 0) || (0 > player.wanted_speed.z && 0 < player.speed.z))
+        y *= 2;
+    if (d.x && d.z) {
+        angle = slAtan(d.x, d.z);
+        player.speed.x += slMulFX(slCos(angle), y);
+        player.speed.z += slMulFX(slSin(angle), y);
+    } else {
+        if (d.x)
+            player.speed.x += (d.x <= 0) ? (-y) : (y);
+        if (d.z)
+            player.speed.z += (d.z <= 0) ? (-y) : (y);
+    }
+    if (d.x >= 0) {
+        left = player.wanted_speed.x - player.speed.x;
+        if (left < 0)
+            player.speed.x = player.wanted_speed.x;
+    } else {
+        left = (u32)(player.wanted_speed.x - player.speed.x);
+        if (left > 0)
+            player.speed.x = player.wanted_speed.x;
+    }
+    if (d.z >= 0) {
+        left = player.wanted_speed.z - player.speed.z;
+        if (left < 0)
+            player.speed.z = player.wanted_speed.z;
+    } else {
+        left = player.wanted_speed.z - player.speed.z;
+        if (left > 0)
+            player.speed.z = player.wanted_speed.z;
+    }
+    up = player.speed.y;
+    most = player.wanted_speed.y;
+    if (up < most)
+        player.speed.y = ((up += player.acceleration) > most) ? (most) : (up);
+    else if (up > most)
+        player.speed.y = ((up -= player.acceleration) < most) ? (most) : (up);
+}
+
 void rotate_by_yaw(Vector *place, Vector *place2)
 {
     s32 sine, cosine, product, product2;
@@ -573,6 +626,138 @@ void player_picture_step(void)
     if (player.held_frames) {
         player.model = player.held_picture;
         player.held_frames--;
+    }
+}
+
+void draw_player(void)
+{
+    s16 shakes[4][2] = {{-1, -1}, {1, -1}, {-1, 1}, {1, 1}};
+    SpritePlace sprite;
+    Vector place;
+    s16 bank;
+    s32 height;
+    u8 index;
+
+    if (!player.hidden) {
+        bank = player.unknown_A6 != 0;
+        data_06059148[bank].unknown_8 = (data_0605915C[bank].unknown_8 = (player.model >= 0) ? (2) : (18));
+        slPushMatrix();
+        slLoadMatrix(view_matrix);
+        if (!player.form) {
+            height = 0x40000;
+            height -= player.transforming * 2048;
+        } else {
+            height = -0x40000;
+            height += player.transforming * 2048;
+        }
+        sprite.x = player.position.x;
+        sprite.y = player.position.y - height;
+        sprite.z = player.position.z;
+        if (!(camera & 3)) {
+            sprite.z = slConvert3Dto2D(&sprite, &sprite);
+            sprite.x = (place.x = sprite.x << 16);
+            sprite.y = (place.y = sprite.y << 16);
+            sprite.scale = 0x10000;
+            if (player.blink) {
+                sprite.x = (shakes[player.blink & 3][0] << 16) + place.x;
+                sprite.y = (shakes[player.blink & 3][1] << 16) + place.y;
+            }
+            sprite.z += 0x200000;
+            slDispSprite(&sprite, &data_06059148[bank], (s16)(player.yaw_turn * 384));
+            if (player.hit_flash >= 0) {
+                sprite.x = place.x;
+                sprite.y = place.y;
+                sprite.z = 0x460000;
+                slDispSprite(&sprite, &data_0605915C[bank], (s16)(player.yaw_turn * 384));
+            }
+        } else if (1 == (camera & 3)) {
+            sprite.scale = 0x8280;
+            slPutSprite(&sprite, &data_06059148[bank], (s16)(player.yaw_turn * 384));
+        } else {
+            sprite.y -= 0x80000;
+            sprite.scale = slCheckOnScreen(&sprite, 0x400000);
+            if (sprite.scale > 0 && sprite.scale < 0x6000000) {
+                slTranslate(sprite.x, sprite.y, sprite.z);
+                slRotY((s16)(player.yaw - 0x4000));
+                slRotZ((s16)(-player.pitch));
+                slScale(0x1000, 0x1000, 0x1000);
+                bank = player.form != 0;
+                index = bank + 33;
+                draw_model_tree(((s32 *)0x250000)[index]);
+            }
+        }
+        slPopMatrix();
+    }
+    player.hit_flash = 0;
+}
+
+void player_panel_task(void)
+{
+    u8 values[32];
+    struct 
+{ s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; u8 pad1[2]; s32 f12; } values2;
+    s32 x, z2, z3, charge2, most;
+
+    memcpy(values, data_0602B504, 32);
+    x = player_warp.f0;
+    if (x | (most = player_warp.f4) | (z3 = player_warp.f8)) {
+        z2 = 0;
+        player.position.x = x;
+        player.position.y = most;
+        player.position.z = z3;
+        player.speed.z = z2;
+        player.speed.y = z2;
+        player.speed.x = z2;
+        player_warp.f8 = z2;
+        player_warp.f4 = z2;
+        player_warp.f0 = z2;
+        player.pitch = player_warp.f12;
+        player.yaw = player_warp.f14;
+        player.tilt = player_warp.f16;
+        player_warp.f12 = (player_warp.f14 = (player_warp.f16 = 0));
+    }
+    if (*((u16 *)(&camera)) <= 1) {
+        slPrint((u8 *)values + player.weapon * 2 * 4, text_locate(2, 16));
+        values2.f0 = 1;
+        values2.f2 = 17;
+        values2.f4 = 7;
+        values2.f8 = 1;
+        values2.f12 = slDivFX(0x7800000, player.weapon_energy * 0x10000);
+        if (player.weapon)
+            draw_gauge(*((Block16 *)(&values2)));
+        else
+            clear_gauge(*((Block16 *)(&values2)));
+    }
+    charge2 = (s16)player.charge;
+    if (!player.form) {
+        most = 96;
+        z2 = 48;
+    } else {
+        most = 96;
+        z2 = 80;
+    }
+    if (charge2 > most)
+        charge2 = most;
+    if (*((u16 *)(&camera)) <= 1) {
+        values2.f2 = 18;
+        values2.f8 = 2;
+        if (charge2 > z2) {
+            values2.f8 = frame_count;
+            values2.f8 &= 1;
+        }
+        values2.f12 = slDivFX(most << 16, charge2 << 16);
+        draw_gauge(*((Block16 *)(&values2)));
+    }
+    if (item_weapon) {
+        player.weapon_wanted = item_weapon;
+        item_weapon = 0;
+    }
+    player.energy_change += player_warp.f20;
+    player_warp.f20 = 0;
+    if (player_warp.f18) {
+        player.form = player_warp.f18 & 1;
+        player.transforming = 256;
+        player_warp.f18 = 0;
     }
 }
 

@@ -3,16 +3,17 @@
 
 typedef struct Sprite { u8 pad[6]; u16 color; u8 pad2[22]; u16 depth; struct Sprite *next; } Sprite;
 extern Sprite **data_060FFC38;
-extern s16 data_0605DEEE, data_06021FC4, data_0605EFB0[], room, stage, ear[], demo, demo_pads[], pad_now_copy, frame_count;
+extern s16 data_0605DEEE, data_06021FC4, data_0605EFB0[], room, stage, ear[], demo, demo_pads[], pad_now_copy, frame_count, continue_step[];
+extern s16 continue_wait, message_wanted;
 extern Player player;
 extern s8 object_destroyed[];
 extern Camera cameras[4];
-extern u16 camera, pad_before, pad_new, pad_new_copy, pad_now[], continue_step[], button_down, button_up, button_up_2, data_06023430;
-extern u16 data_06023432, data_0602356E[], data_060235E8[], button_down_2[];
+extern u16 camera, pad_before, pad_new, pad_new_copy, pad_now[], button_down, button_up, button_up_2, data_06023430, data_06023432;
+extern u16 data_0602356E[], data_060235E8[], button_down_2[];
 extern u8 data_06091000[];
 extern void slBack1ColSet(), start_masked_color_fade(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
 extern s32 stop_color_fade(), new_object(), start_color_fade(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slDispSprite(), fill_text();
-extern s32 text_locate();
+extern s32 say_line(), slLocate(), text_locate();
 
 void fade_far_sprites(void)
 {
@@ -41,7 +42,8 @@ void slave_done(void)
     slave_steps++;
 }
 
-void show_time_bar(u16 color)
+s32 show_time_bar(color)
+    u16 color;
 {
     if (data_06021FC4)
         slBack1ColSet(0x25E3FFFE, color);
@@ -119,7 +121,8 @@ void place_ear(void)
     slPopMatrix();
 }
 
-s32 demo_pad(u16 frame)
+s32 demo_pad(frame)
+    u16 frame;
 {
     s16 *demo_pads_now;
     s32 result;
@@ -146,7 +149,8 @@ void load_demo_pad(void)
     slDMAWait();
 }
 
-void draw_pause_or_demo(s16 which)
+void draw_pause_or_demo(which)
+    s16 which;
 {
     s32 values[4];
     s16 values2[6];
@@ -172,18 +176,67 @@ void draw_pause_or_demo(s16 which)
         slDispSprite(values, values3, 0);
 }
 
-void reset_continue(s32 which)
+s32 reset_continue(which)
+    s32 which;
 {
     if (!which) {
-        continue_step[0] = 0;
-        continue_step[1] = (continue_step[2] = (continue_step[3] = (continue_step[4] = 0)));
+        ((u16 *)continue_step)[0] = 0;
+        ((u16 *)continue_step)[1] = (((u16 *)continue_step)[2] = (((u16 *)continue_step)[3] = (((u16 *)continue_step)[4] = 0)));
     } else {
-        continue_step[0] = 0;
-        continue_step[1] = 10;
-        continue_step[2] = 1;
-        continue_step[3] = 0;
-        continue_step[4] = which;
+        ((u16 *)continue_step)[0] = 0;
+        ((u16 *)continue_step)[1] = 10;
+        ((u16 *)continue_step)[2] = 1;
+        ((u16 *)continue_step)[3] = 0;
+        ((u16 *)continue_step)[4] = which;
     }
+}
+
+s32 continue_task(pad)
+    u16 pad;
+{
+    s32 values[5];
+
+    values[0] = 4;
+    values[1] = 3;
+    values[2] = 2;
+    values[3] = 1;
+    values[4] = 0;
+    continue_step[3] = 0;
+    if (continue_step[0])
+        return continue_step[0];
+    if (continue_wait) {
+        continue_wait--;
+        if (!continue_wait) {
+            fill_text(text_locate(0, 0), 32, 40, 0);
+            fill_text(slLocate(0, 80), 16, 40, 0);
+            fill_text(slLocate(20, 64), 32, 20, 0);
+            message_wanted = 7;
+        }
+        return continue_step[0];
+    }
+    if (continue_step[2] > 8 && continue_step[1] <= 8 && ~pad & 1792)
+        continue_step[2] = 100;
+    if (!((pad >> 11) & 1)) {
+        continue_step[0] = 1;
+        continue_step[3] = 1;
+        say_line(8, 0);
+        return continue_step[0];
+    }
+    if (continue_step[2] > 48) {
+        continue_step[2] = 0;
+        continue_step[3] = 1;
+        continue_step[1]--;
+        if (continue_step[1] >= 0) {
+            message_wanted = 8;
+            if (continue_step[1] & 1)
+                say_line(7, *((s32 *)((u8 *)values + (continue_step[1] & 14) * 2)));
+        } else {
+            message_wanted = 9;
+            continue_step[0] = -1;
+        }
+    }
+    continue_step[2]++;
+    return continue_step[0];
 }
 
 void clear_bonus(void)

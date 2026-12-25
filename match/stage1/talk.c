@@ -212,7 +212,7 @@ s32 stop_navigator(void)
     close_face_window();
 }
 
-void init_navigator_level(void)
+s32 init_navigator_level(void)
 {
     s8 *p = (s8 *) (&data_0605A690);
     s32 n = 28;
@@ -276,7 +276,9 @@ void draw_kanji(u8 *text, u8 *to)
     }
 }
 
-void put_kanji(u16 number, s16 *where)
+void put_kanji(number, where)
+    u16 number;
+    s16 *where;
 {
     u16 value;
 
@@ -287,7 +289,8 @@ void put_kanji(u16 number, s16 *where)
     where[65] = value + 3;
 }
 
-s32 get_talk_frames(s16 picture)
+s32 get_talk_frames(picture)
+    s16 picture;
 {
     s16 *head = (s16 *) 0x20270006;
 

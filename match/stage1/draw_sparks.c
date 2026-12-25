@@ -3,13 +3,13 @@
 typedef struct { s32 points, count, polygons, polygon_count, attributes, unknown_14[3]; } Model;
 extern Matrix view_matrix;
 extern s32 slPushMatrix(), slPopMatrix(), slCheckOnScreen(), slConvert3Dto2D(), slPutPolygonS(), slPutSprite();
-extern Spark sparks[124];
-extern void draw_model_tree();
-extern void slLoadMatrix();
-extern void slRotZ();
-extern void slScale();
-extern void slTranslate();
 extern void slUnitMatrix();
+extern void slTranslate();
+extern void slScale();
+extern void slRotZ();
+extern void slLoadMatrix();
+extern void draw_model_tree();
+extern Spark sparks[124];
 extern s32 rotate_matrix(), slDispPolygon(), slDivFX(), slMulFX();
 #define ABS(x) ((x) >= 0 ? (x) : -(x))
 void draw_sparks(void)
@@ -21,11 +21,11 @@ void draw_sparks(void)
     Model **entry;
 
     slPushMatrix();
-    for (i = 0; i < 124; i++) {
+    for (i = 0; i < 124; i++)
         if ((sparks[i].flags & 0x8013) == 0x8003)
             for (n = i; n >= 0; n = sparks[n].next) {
                 if (sparks[n].flags & 16)
-                    goto next;
+                    break;
                 slLoadMatrix(&view_matrix);
                 if ((s8)sparks[n].flags < 0)
                     entry = 0;
@@ -64,7 +64,5 @@ void draw_sparks(void)
                     }
                 }
             }
-        next:;
-        }
     slPopMatrix();
 }

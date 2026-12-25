@@ -330,8 +330,8 @@ s32 remove_object_parts(s8 number, u8 which, s8 count)
     objects[number].after = -1;
     if (before >= 0)
         objects[before].after = next;
-    if (next >= 0) {
-        number = next;
+    number = next;
+    if (number >= 0) {
         objects[number].before = before;
         do {
             objects[number].parts -= count;
@@ -363,8 +363,8 @@ void remove_parts_from(s8 number, u8 count)
     objects[number].after = -1;
     if (before >= 0)
         objects[before].after = next;
-    if (next >= 0) {
-        number = next;
+    number = next;
+    if (number >= 0) {
         objects[number].before = before;
         do {
             objects[number].parts -= count;
