@@ -24,7 +24,7 @@ typedef struct { int from[3], to[3]; } Fade;
 extern u8 bss_start[], bss_end[], common_start[], common_end[], ram_060FFC00[], ram_060B0000[], data_0601DD50[];
 extern void __main(void), slInitSystem(int, void *, int), slColRAMMode(int), init_files(void), slTVOff(void);
 extern void slBack1ColSet(int, int), slCharNbg0(int, int), slPageNbg0(int, int, int), slPlaneNbg0(int);
-extern void slMapNbg0(int, int, int, int), expand_characters(void *, int, int, int, int), slDMAXCopy(void *, int, int, int);
+extern void slMapNbg0(int, int, int, int), setASC_1to4(void *, int, int, int, int), slDMAXCopy(void *, int, int, int);
 extern void slDMAWait(void), show_loading_screen(int), load_fonts(void);
 extern int slScrAutoDisp(int), sound_start(int), voice_init(void), clear_color_fades(void), backup_init(void);
 extern int find_saves(void), set_current_save(int), load_game(void);
@@ -59,7 +59,7 @@ void main(void)
     slPageNbg0(0x25E60000, 0, 0xC000);
     slPlaneNbg0(0);
     slMapNbg0(0x25E7C000, 0x25E7C000, 0x25E7C000, 0x25E7C000);
-    expand_characters(data_0601DD50, 0x25E60000, 0x80, 0, 32);
+    setASC_1to4(data_0601DD50, 0x25E60000, 0x80, 0, 32);
     zero[0] = 0;
     zero[1] = 0;
     slDMAXCopy(zero, 0x25E7C000, 0x4000, 10);

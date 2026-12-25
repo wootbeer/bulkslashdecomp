@@ -29,7 +29,7 @@ COMPILER = os.environ.get('COMPILER_DIR', os.path.join(disc.ROOT, 'compiler'))
 FLAGS = '-O -m2'
 
 
-def compile_all(sources, work):
+def compile_all(sources, work, quiet=False):
     """[(path, flags)] -> [assembly or None], all in one run of DOSBox"""
     for f in ('CPP.EXE', 'CC1.EXE', 'GO32.EXE', 'EMU387'):
         p = os.path.join(COMPILER, f)
@@ -66,7 +66,13 @@ def compile_all(sources, work):
         if '_' not in text or 'gcc2_compiled.' not in text:
             text = None
             log = os.path.join(work, f'F{i}.LOG')
-            print(f'{path}: not compiled', open(log, errors='replace').read()[:2000] if os.path.exists(log) else '')
+            log = open(log, errors='replace').read()[:2000] if os.path.exists(log) else ''
+            if not quiet:
+                print(f'{path}: not compiled', log)
+        else:
+            log = ''
+        if quiet:
+            text = (text, log)
         out.append(text)
     return out
 

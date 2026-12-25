@@ -50,13 +50,18 @@ class CodeMap:
         m = self.m
         ins, labels, pools, tables, calls, refs = {}, set(), {}, {}, set(), set()
         todo = [start]
+        slots = set()                      # seen only as a delay slot: a branch may go to it as well
         while todo:
             pc = todo.pop()
             delay = None                   # the instruction before, if this is its delay slot
             held = {}                      # registers that hold a constant: what a jsr or jmp goes to
             while True:
                 if delay is None and (pc in ins or pc in self.ins):
-                    break
+                    if pc not in slots:
+                        break
+                    slots.discard(pc)
+                elif delay is not None and pc not in ins and pc not in self.ins:
+                    slots.add(pc)
                 if pc & 1 or not m.has(pc) or not m.has(pc + 1):
                     return None
                 o = pc - m.base
@@ -75,6 +80,9 @@ class CodeMap:
                     if not m.has(i.target):
                         return None
                     calls.add(i.target)
+                elif i.kind == 'jmp' and i.n in held and m.has(held[i.n]) and self.far_branch(pc, i.n):
+                    labels.add(held[i.n])
+                    todo.append(held[i.n])
                 elif i.kind in ('jsr', 'jmp') and i.n in held:
                     calls.add(held[i.n])
                 elif i.kind in ('pcw', 'pcl', 'mova'):
@@ -90,6 +98,8 @@ class CodeMap:
                         held[i.n] = m.long(i.target)
                     else:
                         t = self.switch(pc, i.target)
+                        if not t:
+                            calls.update(self.addresses(pc, i.target))
                         if t:
                             tables[i.target] = t
                             labels.update(t)
@@ -121,6 +131,12 @@ class CodeMap:
                 used[b] = 't'
         return ins, labels, pools, tables, calls, refs
 
+    def far_branch(self, pc, n):
+        """GCC's branch to a place too far for bra, inside the routine: mov.l rN,@-r15 / mov.l PLACE,rN / jmp @rN / mov.l @r15+,rN"""
+        m = self.m
+        i = [sh2.decode(m.half(pc + k), pc + k) for k in (-4, 2)]
+        return None not in i and i[0].text == f'mov.l r{n},@-r15' and i[1].text == f'mov.l @r15+,r{n}'
+
     def switch(self, pc, table):
         """mova table,r0 / mov.w @(r0,rX),rX / add rX,r0 / jmp @r0: the table's targets"""
         m = self.m
@@ -129,7 +145,8 @@ class CodeMap:
                 or not seq[1].text.startswith('add ') or seq[2].text != 'jmp @r0':
             return None
         out, a, low = [], table, m.end
-        while a < low and m.has(a + 1):
+        most = self.switch_size(pc)        # else the table ends where its first case starts
+        while a < low and m.has(a + 1) and (most is None or len(out) < most):
             d = m.half(a)
             t = table + (d - 65536 if d & 0x8000 else d)
             if t & 1 or not m.has(t):
@@ -139,6 +156,37 @@ class CodeMap:
                 low = min(low, t)
             a += 2
         return out
+
+    def addresses(self, pc, table):
+        """mova of data: routines from a table of addresses, mova table,r0 / mov.l @(r0,rX),rY / ... jmp @rY"""
+        m, a, out = self.m, table, []
+        while m.has(a + 3) and (m.long(a) == 0 or m.has(m.long(a)) and not m.long(a) & 1):
+            out.append(m.long(a))
+            self.data.update((a, a + 2))
+            a += 4
+        self.data.add(table)
+        i = [sh2.decode(m.half(pc + k), pc + k) for k in range(2, 10, 2)]
+        if None not in i and i[0].text.startswith('mov.l @(r0,') and f'jmp @r{i[0].n}' in [x.text for x in i]:
+            return {t for t in out if t}
+        return set()
+
+    def switch_size(self, pc):
+        """How many cases, from the test before: mov #N,rX (or mov.w) / cmp/hi rX,rY / bt"""
+        m, x = self.m, None
+        for k in range(2, 26, 2):
+            i = sh2.decode(m.half(pc - k), pc - k) if m.has(pc - k) else None
+            if i is None:
+                return None
+            if x is None:
+                if i.text.startswith('cmp/hi '):
+                    x = i.m
+                elif i.kind in ('jsr', 'bsr', 'rts'):
+                    return None
+            elif i.n == x and i.kind == 'pcw':
+                return m.half(i.target) + 1
+            elif i.n == x and i.text.startswith('mov #'):
+                return int(i.text[5:i.text.index(',')]) + 1
+        return None
 
     @property
     def pool_halves(self):
@@ -176,7 +224,7 @@ class CodeMap:
     def plausible(self, a):
         """Does a routine start here? For addresses that could be data's too."""
         m = self.m
-        if a & 1 or not m.has(a + 7) or a in self.pool_halves:
+        if a & 1 or not m.has(a + 7) or a in self.pool_halves or a in self.data:
             return False
         first = m.half(a)
         if first & 0xFF0F == 0x2F06 or first in (0x4F22, 0x6EF3):
@@ -200,6 +248,7 @@ class CodeMap:
     def run(self):
         m = self.m
         self._pool_halves = set()
+        self.data = set()                  # what a mova takes the address of
         self.todo, self.maybe = set(entries(m.name)), set()
         tried = set()
         if m.name != 'main':
@@ -217,13 +266,13 @@ class CodeMap:
             tried = set()
 
     def pointers(self):
-        """Routines that tables in the data point to."""
+        """Routines that tables in the data point to. One in the middle of known code is a chance: entries.txt has the real ones."""
         m, found = self.m, False
         for a in range((m.base + 3) & ~3, m.end - 3, 4):
             if self.owner[a - m.base]:
                 continue
             t = m.long(a)
-            if m.has(t) and t not in self.functions and self.plausible(t) and self.add(t):
+            if m.has(t) and t not in self.ins and self.plausible(t) and self.add(t):
                 found = True
         return found
 

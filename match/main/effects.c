@@ -244,7 +244,7 @@ void sound_play_at_2(u16 id, Place *p)
 }
 
 extern u16 stereo;               /* stereo */
-extern int slConvert3Dto2DFX(int *from, int *to);
+extern int slConvert3Dto2D(int *from, int *to);
 
 /* Where between the speakers: 0 to 127, 128 if mono */
 u8 sound_pan_at(int *place)
@@ -253,7 +253,7 @@ u8 sound_pan_at(int *place)
     int x;
 
     if (stereo) {
-        slConvert3Dto2DFX(place, seen);
+        slConvert3Dto2D(place, seen);
         x = (seen[0] >> 2) + 64;
         if (x < 0)
             x = 0;

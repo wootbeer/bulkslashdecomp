@@ -1,0 +1,196 @@
+/* The things in a stage. The comment after a struct's name says which variables are of it: tools/draft.py reads it. */
+#include "game.h"
+
+typedef struct {
+    u16 flags;                      /* 1 in use, 2 root, 4 child, 0x8000 drawn, 0x80 sprite, 0x10 parts share damage */
+    u16 hit;                        /* 0x80 by the player, 0x8000 by a shot of the player's, 0x4000 by an enemy's, 0x100 off screen */
+    u16 matrix_flags;
+    u16 hit_by;                     /* what can hit it */
+    u16 kind;
+    s16 number;                     /* in the stage's map; 0x8000 keeps it */
+    s8 damage_type;
+    s8 shape;                       /* 0 ball, 1 and 2 cylinder */
+    s16 radius;
+    s16 height;
+    s16 step;                       /* its own state */
+    Vector position;
+    Vector speed;
+    Vector offset;
+    Vector hit_from;
+    Vector scale;
+    Point middle;
+    u16 turn_order;
+    Angles angle;
+    u8 parts;
+    s8 root, before, after;         /* -1 none */
+    s8 index;                       /* its own number in the chain */
+    s8 parent;
+    s16 hidden;
+    u16 model;                      /* or picture */
+    s16 frame;
+    u16 sprite_flags;
+    u16 color;
+    ANGLE sprite_angle;
+    FIXED sprite_scale;
+    s16 life;
+    u16 points;
+    s16 age;
+    s16 unknown_7A;
+    u16 argument;
+    s16 damage;                     /* that it does */
+    Matrix matrix;
+    s16 work[32];
+} Object; /* objects[112] */
+
+typedef struct {
+    u16 flags;
+    u16 hit;
+    u16 hits;                       /* 0x80 the player, 0x8000 can be shot down */
+    u16 kind;
+    s8 damage_type;
+    s16 radius;
+    Vector position;
+    Vector speed;
+    Vector offset;
+    Vector scale;
+    u16 turn_order;
+    Angles angle;
+    u16 model;
+    s16 frame;
+    u16 sprite_flags;
+    u16 color;
+    ANGLE sprite_angle;
+    FIXED sprite_scale;
+    s16 step;
+    s16 damage;
+    u16 argument;
+    s16 age;
+    s16 hidden;
+    s16 work[9];
+} Shot; /* shots[64] */
+
+typedef struct {
+    u16 flags;
+    u16 hit;
+    u16 matrix_flags;
+    u16 hits;                       /* what it can hit */
+    u16 kind;
+    s16 radius;
+    Vector position;
+    Vector speed;
+    Vector offset;
+    u16 turn_order;
+    Angles angle;
+    Vector scale;
+    FIXED sprite_scale;
+    u8 parts;
+    s8 root, before, after;
+    s8 index;
+    s8 parent;
+    u16 model;
+    s16 frame;
+    u16 sprite_flags;
+    u16 color;
+    ANGLE sprite_angle;
+    s16 step;
+    s16 damage;
+    u16 argument;
+    s16 age;
+    s16 unknown_60;
+    s16 hidden;
+    Matrix matrix;
+    s16 work[6];
+    s16 target;                     /* the object a homing shot follows */
+    s16 more_work[7];
+} PlayerShot; /* player_shots[48] */
+
+typedef struct {
+    u16 flags;
+    s16 age;
+    Vector position;
+    Vector scale;
+    Angles angle;
+    u8 kind;
+    s8 unknown_23;
+    s8 unknown_24;
+    s8 next;
+    u16 argument;
+} Spark; /* sparks[124] */
+
+typedef struct {
+    u16 flags;
+    s16 age;
+    Vector position;
+    FIXED speed;
+    ANGLE angle;
+    u16 color;
+    u16 picture;
+    s16 unknown_1A;
+} WeatherPart; /* weather[146] */
+
+typedef struct {
+    u16 flags;
+    u16 hit;
+    s16 unknown_04, unknown_06;
+    Vector position;
+    Vector old_position;
+    Vector speed;
+    Vector wanted_speed;
+    Vector unknown_38;
+    Vector push;                    /* out of walls */
+    s32 unknown_50, unknown_54;
+    s32 kick_back;
+    s32 acceleration;
+    s32 unknown_60;
+    s32 speed_shown;                /* at most 999 */
+    s32 throttle;                   /* to 0x100000 */
+    s32 unknown_6C;
+    s32 points;                     /* to add */
+    ANGLE pitch, yaw, roll, tilt, unknown_7C;
+    s16 camera_height;              /* to 0x4000 */
+    s16 on_ground;
+    s16 in_air;
+    s16 jump;
+    s16 state;                      /* 0 normal, 1 and 2 sword, 4 destroyed */
+    s16 radius;
+    s16 form;                       /* 0 robot, 1 plane */
+    s16 charge;
+    s16 unknown_8E;
+    s16 transforming;
+    s16 unknown_92;
+    s16 energy_change;
+    s16 unknown_96;
+    s16 weapon_wanted;
+    s16 weapon;                     /* 0 to 3 */
+    s16 unknown_9C, unknown_9E;
+    s16 weapon_energy;              /* at most 780 */
+    s16 unknown_A2, unknown_A4, unknown_A6;
+    s16 animation;
+    s16 unknown_AA;
+    s16 frames;
+    s16 unknown_AE;
+    s16 frame;
+    s16 unknown_B2, unknown_B4;
+    u16 model;
+    s16 unknown_B8[4];
+    s16 hidden;
+    s16 unknown_C2;
+    s16 blink;                      /* after a hit */
+    s16 unknown_C6[5];
+} Player; /* player */
+
+typedef struct {
+    Vector position;
+    ANGLE pitch, yaw, roll;
+    s16 unknown_12;
+    FIXED distance, height;
+} Camera; /* cameras[4] */
+
+typedef struct {
+    s16 on;
+    s16 number;
+    FIXED x;
+    s32 unknown_08;
+    FIXED z;
+    s16 map_x, map_y;
+} Target; /* targets[16] */

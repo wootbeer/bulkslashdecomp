@@ -77,10 +77,10 @@
 0601E688 slMulFX
 
 # --- commands to the sound driver
-0600DD00 sound_find_slot        ; finds a free place for a command; 0 if there is none
-0600CFE0 sound_change_map       ; (map): command 8
-06023ADC sound_busy
-06023B00 sound_slot
+0600DD00 GetComBlockAdr         ; finds a free place for a command; 0 if there is none
+0600CFE0 SND_ChgMap             ; (map): command 8
+06023ADC intrflag
+06023B00 adr_com_block
 
 # --- GCC's and the C library's
 06014A34 __ashiftrt_r4_12
@@ -95,7 +95,7 @@
 06014DA4 memcpy
 06014E40 strncpy
 06014EE4 atexit
-06015290 sbrk                   ; "Heap and stack collision"
+06015290 _sbrk                  ; "Heap and stack collision"
 # --- set-up around the programs
 06004120 install_vblank         ; has the PCM library called at each vertical blank
 06004148 show_loading_screen    ; (page 0-31): puts the picture that 1ST.BIN keeps on NBG0, page * 64 KB into VDP2's memory
@@ -136,8 +136,8 @@
 06005BCC stop_color_fade        ; (id)
 06005C04 find_color_fade        ; (id): the slot, or -1
 06005C40 start_color_fade       ; (kind, from, to, how many, step, color): returns its id. Kinds: 0 fill, 1 copy, 2 to 4 fade, 5 turn the colors round
-06005E0C start_masked_color_fade ; (from, to, how many, step, color, mask of the colors to change)
-06005E64 start_color_offset_fade ; (A or B, screens, step, rgb from, rgb to)
+06005E0C start_masked_color_fade; (from, to, how many, step, color, mask of the colors to change)
+06005E64 start_color_offset_fade; (A or B, screens, step, rgb from, rgb to)
 06005F88 mix_colors             ; (color, color, 0 to 256): the color between them
 06005FEC color_fade_task        ; each frame
 # --- sound effects and music, on the sound driver
@@ -271,7 +271,7 @@
 060084C4 PCM_Finish
 060084E4 PCM_CreateMemHandle    ; (what to make it with)
 06008664 PCM_DestroyMemHandle
-060086C4 pcm_mem_task           ; what PCM_Task does for a handle that plays from memory
+060086C4 memTask                ; what PCM_Task does for a handle that plays from memory
 06008758 PCM_Task               ; (handle, 0 for all)
 060087D8 PCM_VblIn
 060087F8 PCM_Start
@@ -279,55 +279,55 @@
 06008884 PCM_Pause              ; (handle, 0 pause or 1 go on)
 060088CC PCM_GetTime            ; samples played
 0600898C PCM_Set1TaskSample
-060089D4 PCM_SetStartTrgSize ; ?
-06008A1C PCM_SetStartTrgSample ; ?
-06008A64 PCM_SetStopTrgSample ; ?
-06008AAC PCM_SetPcmStreamNo     ; (handle, 0-7)
-06008B18 PCM_SetPcmCmdBlockNo   ; ? (handle, 0-7)
+060089D4 PCM_SetStartTrgSize
+06008A1C PCM_SetStartTrgSample
+06008A64 PCM_SetStopTrgSample
+06008AAC PCM_SetPcmCmdBlockNo   ; (handle, 0-7)
+06008B18 PCM_SetPcmStreamNo     ; (handle, 0-7)
 06008B84 PCM_SetPan
 06008BCC PCM_SetVolume          ; (handle, 0-7)
 06008C14 PCM_ChangePcmPara      ; sends pan and volume while it plays
 06008C58 PCM_SetInfo            ; (handle, info): for sound without an AIFF header
 06008CF8 PCM_EntryNext          ; (handle)
-06008D20 PCM_ExecNext
-06008DEC PCM_GetNextStatus
-06008E14 PCM_SetLoadNum ; ?
+06008D20 PCM_Change
+06008DEC PCM_CheckChange
+06008E14 PCM_SetLoadNum
 06008E7C PCM_GetPlayStatus
-06008ECC PCM_GetErrStatus ; ?
+06008ECC PCM_GetErr             ; the last error
 06008EF4 PCM_SetErrFunc
-06008F20 PCM_GetWriteBufMem     ; ? (handle, address, bytes free without a turn, bytes free)
+06008F20 PCM_GetWriteBuf        ; (handle, address, bytes free without a turn, bytes free)
 06008F7C PCM_NotifyWriteSize
-0600918C pcm_error              ; (number): keeps it, and calls PCM_SetErrFunc's routine
-060093A4 pcm_init_work
-06009538 pcm_vblank
-0600966C pcm_mark_work          ; writes the names of its parts into the work of a handle
-0600970C pcm_create             ; (work, what to make it with)
-06009A70 pcm_destroy
-06009B34 pcm_no_adpcm           ; stands for the ADPCM code, which isn't linked
-0600AF44 pcm_get_time
-0600B13C pcm_read_comm          ; AIFF's COMM
-0600B1F8 pcm_read_comm_aifc
-0600B284 pcm_read_ssnd
-0600B338 pcm_read_header        ; AIFF and AIFC
-0600BE04 pcm_change_sound       ; (handle, volume, pan): -1 for those of the handle
-0600BFE4 pcm_start_sound
-0600C218 pcm_stop_sound
-06024814 pcm_used               ; a bit for each of the 32 handles
-06024790 pcm_handles
-06024784 pcm_ready              ; 0x12345678
-06024788 pcm_last_error
-06024780 pcm_next               ; PCM_EntryNext's handle
-06024844 pcm_frames
+0600918C PCM_MeSetErrCode       ; (number): keeps it, and calls PCM_SetErrFunc's routine
+060093A4 PCM_MeInit
+06009538 PCM_MeVblIn
+0600966C pcm_SetGuide           ; writes the names of its parts into the work of a handle
+0600970C PCM_MeCreate           ; (work, what to make it with)
+06009A70 PCM_MeDestroy
+06009B34 pcm_SetInfoAdpcmUnlink ; stands for the ADPCM code, which isn't linked
+0600AF44 PCM_MeGetTime
+0600B13C pcm_ChunkCommon        ; AIFF's COMM
+0600B1F8 pcm_ChunkExtCommon
+0600B284 pcm_ChunkSoundData
+0600B338 pcm_AifHeaderProcess   ; AIFF and AIFC
+0600BE04 PCM_DrvChangePcmPara   ; (handle, volume, pan): -1 for those of the handle
+0600BFE4 PCM_DrvStartPcm
+0600C218 PCM_DrvStopPcm
+06024814 pcm_hn_mask            ; a bit for each of the 32 handles
+06024790 pcm_hn_tbl
+06024784 pcm_system_status      ; 0x12345678
+06024788 pcm_err_code
+06024780 pcm_hn_next            ; PCM_EntryNext's handle
+06024844 pcm_cnt_vbl_in
 # --- Sega's library for the sound driver. sound_change_map is its SND_ChgMap
 0600CE1C SND_Init
 0600CF94 SND_MoveData
 0600D0B8 SND_SetTlVl            ; (0-15): all of it
 0600D118 SND_ChgEfct
 0600D178 SND_ChgMix
-0600D1E4 SND_ChgMixPara
+0600D1E4 SND_ChgMixPrm
 0600D26C SND_ChkHard
 0600D308 SND_StopDsp
-0600D35C SND_StopSnd
+0600D35C SND_OffAllSound
 0600D3B0 SND_StartSeq           ; (slot, bank, song, priority)
 0600D434 SND_StopSeq
 0600D494 SND_PauseSeq
@@ -335,38 +335,38 @@
 0600D554 SND_SetSeqVl           ; (slot, volume, rate)
 0600D5CC SND_ChgTempo
 0600D648 SND_CtrlDirMidi
-0600D700 SND_SetSeqPan          ; ? (slot, by MIDI or not, pan)
+0600D700 SND_SetSeqPan          ; (slot, by MIDI or not, pan)
 0600D774 SND_StartPcm
 0600D884 SND_StopPcm
 0600D8E4 SND_ChgPcm
-0600D9B4 SND_StartVlAnl ; ?
+0600D9B4 SND_StartVlAnl
 0600DA08 SND_StopVlAnl
 0600DA5C SND_SetCdDaLev         ; (left 0-7, right 0-7)
 0600DAD8 SND_SetCdDaPan
 0600DB54 SND_GetSeqStat
 0600DB7C SND_GetSeqPlayPos
 0600DB98 SND_GetPcmPlayAdr
-0600DBC0 SND_GetAnlTlVl ; ?
+0600DBC0 SND_GetAnlTlVl
 0600DBDC SND_GetAnlHzVl
-0600DC44 sound_find_area        ; in the map: where data goes, and its entry
-0600DCCC sound_pan              ; (-15 to 15): in the driver's form
-0600DC28 sound_clear_memory
-0600DCE8 sound_copy
+0600DC44 GetSndMapInfo          ; in the map: where data goes, and its entry
+0600DCCC ChgPan                 ; (-15 to 15): in the driver's form
+0600DC28 DmaClrZero
+0600DCE8 CopyMem
 # --- Sega's CD library: a function for each command of the CD block
 0600DEE0 CDC_GetHirqReq
 0600DEF4 CDC_ClrHirqReq
 0600DF70 CDC_GetHirqMsk
 0600DF84 CDC_SetHirqMsk
-0600DFA4 cdc_read_data          ; (words, where)
-0600E000 cdc_command            ; (HIRQ bits to wait for, command, answer)
-0600E100 cdc_wait_hirq
-0600E134 cdc_write_command
-0600E170 cdc_read_answer
+0600DFA4 CDREG_TgetData         ; (words, where)
+0600E000 CDREG_CmdRsp           ; (HIRQ bits to wait for, command, answer)
+0600E100 CDREG_WaitHirq
+0600E134 writeCmd
+0600E170 CDREG_ReadRsp
 0600FC88 CDC_GetCurStat
 0600FCF0 CDC_GetPeriStat
 0600FDC4 CDC_GetHwInfo
 0600FE2C CDC_TgetToc
-0600FE7C CDC_GetSesInfo
+0600FE7C CDC_GetSes
 0600FEB8 CDC_CdInit
 0600FF3C CDC_CdOpen
 0600FF64 CDC_DataReady
@@ -385,14 +385,14 @@
 06014114 CDC_CopySctData
 06014158 CDC_MoveSctData
 0601419C CDC_GetCopyErr
-060141D8 CDC_SetFilRange
-0601420C CDC_GetFilRange
-06014264 CDC_SetFilSubh
-060142D4 CDC_GetFilSubh
-06014350 CDC_SetFilMode
-06014384 CDC_GetFilMode
-060143C8 CDC_SetFilCon
-06014408 CDC_GetFilCon
+060141D8 CDC_SetFiltRange
+0601420C CDC_GetFiltRange
+06014264 CDC_SetFiltSubh
+060142D4 CDC_GetFiltSubh
+06014350 CDC_SetFiltMode
+06014384 CDC_GetFiltMode
+060143C8 CDC_SetFiltCon
+06014408 CDC_GetFiltCon
 0601445C CDC_ResetSelector
 06014490 CDC_CdPlay
 0601455C CDC_CdSeek
@@ -421,10 +421,10 @@
 0601D4C8 slCharRbg0
 0601D4D4 slCharNbg0
 0601D4E0 slCharNbg1
-0601D4EC slCharNbg2 ; ?
+0601D4EC slCharNbg2
 0601D51A slPageRbg0
 0601D530 slPageNbg1
-0601D538 slPageNbg2 ; ?
+0601D538 slPageNbg2
 0601D54C slPageNbg0
 0601D5DC slPlaneNbg0
 0601D5E8 slMapNbg0
@@ -440,7 +440,7 @@
 0601D7E8 slDMACopy              ; (from, to, bytes)
 0601D842 slCashPurge
 0601D878 slColRAMMode
-0601E468 expand_characters      ; (from, to, characters, color, gap): one bit a dot to four
+0601E468 setASC_1to4            ; (from, to, characters, color, gap): one bit a dot to four
 0601E4B8 slTransferEntry        ; (from, to, bytes): copied in the vertical blank
 0601E514 slColOffsetAUse
 0601E524 slColOffsetA           ; (r, g, b)
@@ -448,13 +448,13 @@
 0601E544 slColOffsetB           ; (r, g, b)
 0601E554 slColOffsetOff
 0601E590 slSquartFX
-0601E59C slConvert3Dto2DFX      ; (point, where to on the screen): how far it is
-0601E694 slGetLanguage          ; ? these are the Saturn's settings, in the SMPC's memory
-0601E69E slSetLanguage          ; ?
-0601E6C0 slGetHelpWindowStat    ; ?
-0601E6E8 slGetSoundOutput       ; ? 1 for stereo
-0601E6F4 slSetSoundOutput       ; ?
-0601E73C slDec2Hex              ; ? decimal digits, four bits each, to a number
+0601E59C slConvert3Dto2D        ; (point, where to on the screen): how far it is
+0601E694 slGetLanguage          ; these are the Saturn's settings, in the SMPC's memory
+0601E69E slSetLanguage
+0601E6C0 slGetSoundEffect       ; 0 or 1: the Saturn's setting for its own sounds
+0601E6E8 slGetSoundOutput       ; 1 for stereo
+0601E6F4 slSetSoundOutput
+0601E73C slDec2Hex              ; decimal digits, four bits each, to a number
 0601EDAC sl1MapRA
 0601EF14 slInitMatrix
 0601EF1E slPushUnitMatrix
@@ -481,13 +481,698 @@
 060151C0 _sbrk_r
 0601559C __ashlsi3
 06021E6C _impure_ptr
-0601D038 set_tv_mode            ; (0 320x224, 24 640x448 ?)
-0601D09C slDynamicFrame         ; ? (1 on, 0 off)
+0601D038 slSetScrTVMode         ; (0 320x224, 24 640x448 ?)
+0601D09C slDynamicFrame         ; (1 on, 0 off)
 0601D86C slVRAMMode             ; (1 splits bank A, 2 bank B)
 060235D0 player_energy          ; 0x1000 is full
 060234F4 time_left              ; of the stage, in frames: 18000 at 30 a second is ten minutes
 06023436 stage_end_asked        ; 1 the demo is over, -2 destroyed, -3 no more time; 0 go on
 06023614 second_battle          ; set by the bosses of stages 4 and 7 when their second part is loaded ?
+
+# --- Sega's libraries
+06004002 slStartSGL             ; start with the routine to go to in r4: sets the stack and gbr
+06004040 run_main               ; only calls main; nothing calls it
+0600891C PCM_GetTimeScale       ; (handle): of its time: samples a second; 0 if not known
+06008CA0 PCM_SetPauseWork       ; (address, bytes): one place for all, where a pause keeps what the sound chip had
+06008CCC PCM_SetLoop            ; (handle, how it repeats)
+06008FD8 PCM_PreloadFile        ; does it for a handle that plays from a file: this one comes from memory
+0600904C memPreloadFile         ; does nothing, as the next two
+06009068 memSetLoadNum
+06009080 PCM_SetTrModeCd        ; (handle, how it is copied from the CD)
+060090D0 memSetTrMode           ; does nothing
+060090E8 PCM_IsDeath            ; (handle): 1 if there is none, or its status is an error or the end
+06009160 pcm_InitErr            ; clears the last error and the routine to call
+060091CC PCM_MeGetErrCode       ; pcm_err_code
+060091E4 PCM_MeSetErrFunc       ; (routine, its argument)
+0600920C pcm_InitPcm
+0600921C PCM_MeSet1TaskSample
+060092B4 PCM_MeSetStartTrgSize
+060092D0 PCM_MeSetStartTrgSample
+060092EC PCM_MeSetStopTrgSample
+06009308 PCM_MeSetPauseWork     ; aligns it to 4 bytes: pcm_pwork_addr, pcm_pwork_size
+060094AC PCM_MeFinish           ; what PCM_Finish does
+060095AC PCM_MeReset            ; (handle): its work as it is before a sound starts
+06009A14 PCM_MeIsCreate         ; (what to make it with): whether that will do
+06009B60 PCM_MeSetInfo          ; (handle, info)
+06009C24 PCM_MeGetRingSize      ; (handle): bytes to be played
+06009C4C PCM_MeGetRingWrite     ; (handle, where the address goes, bytes free in one piece, bytes free)
+06009CF0 PCM_MeRenewRingWrite   ; (handle, bytes): that many were put in
+06009D74 pcm_RenewRingRead      ; (handle, bytes): that many were taken out
+06009DF4 pcm_RenewRingRead2     ; (handle, bytes)
+06009E60 PCM_MeGetPara
+06009E84 PCM_MeGetStatus
+06009EA8 PCM_MeStart
+06009ED4 PCM_MeStop
+06009F20 pcm_PauseOn            ; (handle): from PCM_MePause
+0600A118 pcm_PauseOff           ; (handle): goes on where it was
+0600A21C PCM_MePause            ; (handle, 1 pause or 0 go on)
+0600A294 pcm_HeaderProcess      ; (handle): reads the header once enough of it is there
+0600A3B8 pcm_StartTimer         ; (handle): starts to count the time
+0600A4BC PCM_MeIsNotSetCi
+0600A4F4 PCM_MeSetCi
+0600A580 PCM_MeSetPan
+0600A5A8 PCM_MeSetVolume
+0600A5D0 PCM_MeChangePcmPara
+0600A610 pcm_StartNext          ; (handle): the one entered with PCM_EntryNext follows
+0600A7B0 PCM_MeSetLoop
+0600A7D8 PCM_MeEntryNext
+0600A7F4 PCM_MeGetEntryNext
+0600A80C PCM_MeCheckChange      ; what PCM_CheckChange does
+0600A874 PCM_MeChange
+0600A8C8 PCM_MeGetHandle
+0600A91C PCM_MeGetHandleNo
+0600A948 pcm_EndProcess         ; (handle): the end of the sound
+0600A9DC PCM_IsRingEmpty        ; (handle)
+0600AA3C PCM_MeTask             ; (handle): each call: header, start, playing, end
+0600AB5C pcm_mp_get_imask       ; the SH-2's interrupt mask; the library's own copy, like the next three
+0600AB94 pcm_mp_set_imask       ; (0-15)
+0600ABE4 pcm_mp_set_sr          ; (status register)
+0600ABF4 pcm_mp_get_sr
+0600AC10 pcm_InitClock          ; the SH-2's free-running timer
+0600AC5C pcm_GetCount           ; of the SH-2's timer, made 32 bits wide
+0600AD10 pcm_StartClock
+0600AD6C pcm_GetClock
+0600ADD4 pcm_GetTimePcm         ; (handle): by where the sound chip plays
+0600AFF4 PCM_MeGetTimeTotal     ; (handle)
+0600B088 pcm_time_get_imask     ; a second copy of the four
+0600B0C0 pcm_time_set_imask
+0600B110 pcm_time_set_sr
+0600B120 pcm_time_get_sr
+0600B2C8 pcm_ChunkAdpcmUnlink   ; stands for the ADPCM code, which isn't linked
+0600B758 pcm_bit_msk
+0600B7D8 pcm_bittbl
+0600B7E0 pcm_MemsetWord         ; (where, value, how many)
+0600B838 pcm_MemsetDword        ; (where, value, how many)
+0600B880 pcm_MemcpyDword        ; (to, from, bytes)
+0600B8E0 pcm_MemmoveByte        ; (to, from, bytes): may overlap
+0600B974 pcm_MemmoveDword       ; (to, from, bytes): may overlap
+0600BA14 pcm_RotateByte
+0600BA7C pcm_RotateDword
+0600BAF0 logtbl
+0600BBF0 pcm_Wait               ; a loop that only takes time
+0600BC18 pcm_4ksampleProcess    ; (stream): all handles, each time the sound chip has played 4096 samples of it
+0600BCF4 pcm_InitPolling        ; (stream): before the first PCM_DrvPolling
+0600BD30 PCM_DrvPolling         ; for each of the eight streams: did the sound chip go on 4096 samples? Then pcm_4ksampleProcess
+0600C2B4 pcm_drv_get_imask      ; a third copy of the four
+0600C2EC pcm_drv_set_imask
+0600C33C pcm_drv_set_sr
+0600C34C pcm_drv_get_sr
+0600C368 pcm_RotatePcmbuf       ; (handle)
+0600C420 pcm_GetPcmWrite        ; (handle): where in sound RAM the next part goes
+0600C530 pcm_RenewPcmWrite      ; (handle, samples)
+0600C5E0 pcm_SetMixCopyTbl      ; lists the copies from the ring buffer to sound RAM, pieces where either turns round
+0600C85C pcm_MixCopy16bitStereo ; left and right go to places of their own
+0600C904 pcm_MixCopy8bitStereo
+0600C9A8 pcm_MixCopy16bitMono
+0600CA5C pcm_MixCopy8bitMono
+0600CAF0 pcm_ExecMixCopyTbl     ; makes the copies in the list
+0600CC28 pcm_AudioMix           ; (handle): from the ring buffer to sound RAM
+0600CDBC pcm_AudioProcess       ; (handle)
+0600DD98 SND_SetQSound          ; (two bytes): command 12h
+0600DE04 SND_Set3D_Stat         ; (three bytes): command 11h
+0600DE7C SND_Set3D_Init         ; command 13h
+0600DED0 CDC_GetDataPtr         ; the address of the CD block's data
+0600DF24 CDREG_ClrHirqReq       ; (bits)
+0600DF34 CDREG_InitHirqReq
+0600DF5C CDREG_SetHirqFlag
+0600DF94 CDC_GetMpegPtr         ; the address of the MPEG card's data
+0600E040 doCmdRsp               ; from CDREG_CmdRsp: the command goes out, the answer comes in
+0600E1AC gfs_version
+0600E2B4 GFS_LoadDir            ; (file number, table): a directory
+0600E35C GFS_SetDir             ; (table): the one now
+0600E428 GFS_IdToName           ; (number)
+0600E494 GFS_GetDirInfo         ; (number, where)
+0600E504 GFS_Reset              ; closes and stops everything
+0600E728 GFS_Tell
+0600E778 GFS_IsEof              ; (file)
+0600E7CC GFS_ByteToSct          ; (file, bytes)
+0600E828 GFS_GetFileSize        ; (file, sector size, sectors, bytes in the last)
+0600E884 GFS_GetFileInfo        ; (file, number, name, size, attributes)
+0600E8F8 GFS_GetNumCdbuf        ; (file): sectors waiting in the CD's buffer
+0600EA80 gfs_waitRead           ; (file): until it is read or fails
+0600ECAC GFS_NwIsComplete       ; (file)
+0600EDCC gfs_recovRdErr         ; (file)
+0600EEBC GFS_NwExecServer       ; (where the file's handle goes): each of those waiting, in turn
+0600F0D8 GFS_SetTrFunc          ; (file, routine that copies)
+0600F13C GFS_StartTrans         ; (file, how)
+0600F188 GFS_CdMovePickup       ; (file)
+0600F220 GFS_GetErrStat         ; (where)
+0600F244 GFS_ConvTno            ; (track number): adds the byte at 06000CCD, if the BIOS has 1 at 06000CCC ?
+0600F26C gfs_chgRoot            ; to the CD's first directory
+0600F338 gfs_aborttrans
+0600F344 gfs_mngSetupFuncTbl
+0600F378 gfs_mngInitWork
+0600F41C gfs_mngGetNumFile
+0600F484 GFS_mngAllocGrp
+0600F4CC gfs_mngFreeGrp
+0600F4D8 gfs_mngTermAccess      ; (file, ...): ends its reading and copying
+0600F55C gfs_mngSetErrCode
+0600F5DC gfs_svrSearchHndl      ; (file): its place among those waiting
+0600F61C gfs_svrAddHndl
+0600F658 gfs_svrRemoveHndl
+0600F6B4 GFS_OpenSub
+0600F704 pvd_id
+0600F70C gfs_loadVol            ; finds the volume descriptor of the CD
+0600F7D0 gfs_getRootDir         ; the place of the first directory
+0600F8CC gfs_loadRootDir
+0600F954 gfs_flowIn             ; (file): has the CD read ahead
+0600F9FC gfs_transData          ; (file): copies what the CD's buffer has
+0600FAA0 GFS_GetFad
+0600FAF8 gfs_SetSct             ; (file, sector)
+0600FB38 gfs_GetFinfo
+0600FB78 gfs_closeSub
+0600FBB4 gfs_getGmode
+0600FBC0 gfs_isTaskDone
+0600FC14 gfs_convFinStat        ; an answer of the layers below as a GFS error
+0600FCD8 CDC_GetLastStat        ; the status that came with the last answer
+0600FD40 getPeriRsp             ; (where): the CD block's report from its registers
+06010028 GFCF_Init
+060100C8 GFCF_Setup             ; a file on the CD: where it is
+06010210 GFCF_SetSct
+06010254 GFCF_GetFileInfo
+060102C8 GFCF_FlowInBuf         ; starts the CD
+0601041C GFCF_StopInBuf
+060104BC GFCF_Recover           ; after a read error or an open door
+06010504 GFCF_Tell
+0601051C GFCF_Seek
+06010534 GFCF_MovePickup
+060105D0 GFCF_cnvIntlvOfs       ; sector of an interleaved file
+06010624 GFCF_GetStat
+060106BC gfcf_getSctSize
+060106F8 gfcf_isCdOk
+060107B8 gfcf_getPlayRange      ; first sector and how many
+06010900 GFDR_SetupDirTbl       ; (table)
+06010974 GFDR_NameToId          ; (table, name)
+060109D4 GFDR_GetInfoDirId
+060109E8 GFDR_GetInfoDirName
+060109FC GFDR_GetAtrDirId
+06010A14 GFDR_GetAtrDirName
+06010A2C GFDR_ChgRoot
+06010A44 GFDR_ChgDir
+06010AB8 gfdr_setupDirIdTbl
+06010B3C gfdr_setupDirNameTbl
+06010BE8 gfdr_open
+06010C10 gfdr_read
+06010CD0 gfdr_readByte
+06010CFC gfdr_readWord
+06010D28 gfdr_readWordNB        ; the big-endian one of ISO 9660's two
+06010D7C gfdr_readLongNB        ; the big-endian one of ISO 9660's two
+06010DC8 gfdr_readLongNM
+06010DF0 gfdr_setNextRec
+06010E74 gfdr_readDirEnt        ; one entry of an ISO 9660 directory
+060111F0 gfdr_setDirrecCd       ; entry in the form of the CD block
+0601122C gftr_cfunc
+0601125C GFTR_Setup
+060112A0 GFTR_SetMode
+060112B4 GFTR_SetUnit
+060112C0 GFTR_SetTransPara
+060112F4 GFTR_GetTransPara
+06011300 GFTR_GetNumTrans
+0601130C GFTR_SetTransMax
+06011318 GFTR_Start
+06011324 GFTR_Pause
+06011330 GFTR_Stop
+060113E8 GFTR_Exec
+0601146C GFTR_Idle
+060114E4 GFTR_ExecSvr           ; goes on with a copy
+060115EC gftr_getSrcPack        ; the next piece to copy from
+06011674 gftr_getDstPack        ; the next piece to copy to
+060116D0 gftr_reqScu            ; the four kinds of copy have three routines each: req, exec, rem. By the SCU; always 1
+060116DC gftr_execScu           ; starts it
+06011778 gftr_remScu            ; 1 while it goes on
+060117AC gfdma_canUse
+060117B8 gfdma_exec
+06011828 gfdma_getBytecnt       ; 1 while it goes on; then copies the odd bytes, and 0
+06011860 gftr_reqDma0           ; copies by the SH-2's channel 0
+06011878 gftr_execSdma0
+0601189C gftr_remDma0
+060118B4 gftr_reqDma1           ; copies by the SH-2's channel 1
+060118CC gftr_execSdma1
+060118F0 gftr_remDma1
+06011908 gftr_reqCpu            ; copies by the program
+06011914 gftr_execCpu
+06011954 gftr_remCpu
+06011960 gftr_reqTrn            ; copies by the program's own routine
+060119D0 gftr_execTrn
+06011AA8 gftr_remTrn
+06011B1C gftr_copyFrac          ; the bytes that don't fill a unit
+06011B44 GFTR_GetLenData
+06011B50 GFTR_GetLenRoom
+06011B68 GFTR_GetDstPack
+06011B9C GFTR_RtnDstPk
+06011BB8 GFTR_GetData
+06011BCC GFTR_SetData
+06011BE0 GFTR_SetTransFunc
+06011BF4 bufif_func
+06011C24 GFBF_GetTranData
+06011C4C GFBF_GetNumData
+06011C7C GFBF_GetSrcPk
+06011CA4 GFBF_GetSctData
+06011CC8 GFBF_RtnPk
+06011CF0 gfbf_getSctDt
+06011CFC GFCB_Setup
+06011E1C GFCB_Close
+06011E44 GFCB_GetLenData
+06011EF0 GFCB_GetLenRoom
+06011EFC GFCB_SetFilt
+06011F64 GFCB_DeleteAllData
+06011F8C GFCB_Tell
+06011F9C gfcb_getSctNum
+06011FEC GFCB_Seek
+060120E8 GFCB_GetSrcPack
+060121C8 GFCB_GetSctData
+06012200 GFCB_GetDstPack
+0601220C GFCB_RtnPk
+06012254 GFCB_MovePickup
+06012270 GFCB_SetCon
+060122A4 GFCB_GetPickup
+060122CC GFCB_IsPuOwner
+060122E4 GFCB_UngetPickup
+060122FC GFCD_SetCdbfs          ; (1 or 0): whether to use the file system of the CD block ?
+06012328 GFCD_Init
+0601252C GFCD_AllocFilt
+06012568 GFCD_FreeFilt
+06012598 GFCD_AllocBuf
+060125CC GFCD_FreeBuf
+06012670 GFCD_GetBaseFad
+060126A4 GFCD_GetPickup
+060126D8 GFCD_UngetPickup
+06012704 GFCD_IsPuOwner
+06012728 GFCD_SetFilt
+060127EC GFCD_GetFilt
+06012834 GFCD_SetCon
+0601288C GFCD_Play
+060128EC GFCD_GetLenData
+06012954 GFCD_ReqData
+060129B0 GFCD_EndData
+060129F8 GFCD_DelSctData
+06012A50 GFCD_CheckDelSctData
+06012A80 GFCD_GetStat
+06012B34 GFCD_MovePickup
+06012B80 GFCD_MoveSctData
+06012BF4 GFCD_CheckMove
+06012C18 GFCD_GetSctInfo
+06012C60 GFCD_ChgDir
+06012CD4 GFCD_SetFiltCon
+06012DBC GFCD_GetFileInfo
+06012E98 GFCD_GetBufSiz
+06012ED0 GFCD_ExecServer        ; goes on with the command under way; the gfcd_do... are its kinds
+06012FA4 gfcd_isIdleTask
+06013030 gfcd_doTask            ; by the kind of the command
+060130DC GFCD_SetTimer
+060130F0 GFCD_WaitServer        ; until it is through
+0601312C gfcd_doSetFiltTsk
+060132F0 gfcd_doSetConTsk
+06013380 gfcd_doGetLenDataTsk
+060134D4 gfcd_doReqDataTsk
+06013574 gfcd_doDelSctDataTsk
+060136A8 gfcd_doMoveSctTsk
+0601380C gfcd_doChgDirTsk
+06013A08 gfcd_doSetFiltConTsk
+06013B4C gfcd_checkEflag
+06013B70 gfcd_initCdbMng
+06013BF0 gfcd_setStat
+06013C1C GFCD_SetCsctFunc
+06013C38 GFCD_ChkScdqFlag
+06013C5C GFCD_ClrScdqFlag
+06013C78 GFCD_WaitScdqFlag
+06013CBC GFCD_WaitPause         ; until the drive stands
+06013D0C CDSUB_UpdStatus        ; (status): keeps it for CDC_GetLastStat
+06013D24 CDSUB_UpdCdstat
+06013D44 CDSUB_CdCmd            ; a command to the CD block, and the status from its answer
+06013DB4 CDSUB_GetCdstat
+06013DF4 CDSUB_RspToCdstat      ; (answer, where): the status taken apart
+06013E3C CDSUB_SoftTimer        ; (how long)
+060144E4 analyPos               ; (a place on the CD, where): in three bytes for the CD block: sector, track and index, or as it was
+060146E0 chkEselUpdStatus       ; (command, answer): -1 if the selector isn't through yet
+06014A00 __ashiftrt_r4_31       ; and of 32: only the sign is left
+06014C76 __ashrsi3_30           ; a case of __ashrsi3, reached by its table
+06014C8A __ashrsi3_23           ; the same
+060151F4 _read                  ; (file, where, how many): by __trap34, as the others here
+06015214 _lseek
+06015234 _write
+06015254 _close
+060152EC _fstat                 ; always a character device
+060152FC _open
+0601531C _creat
+0601533C _unlink                ; always -1
+06015348 isatty                 ; always 1
+06015354 _exit
+06015374 _kill                  ; _exit with 0xDEAD
+06015398 _getpid                ; always 1
+060153A4 _raise                 ; does nothing
+060153B0 _stat
+060153D0 _chmod
+060153F0 _chown
+06015414 _utime
+06015434 _fork
+0601544C _wait
+06015468 _execve
+06015488 _execv
+060154A4 _pipe
+060154C0 __trap34               ; (number, three more): the debugger does it, by trapa 34
+060154D4 abort                  ; raise(6), then _exit, for ever
+060154F8 raise                  ; (signal)
+06015518 _raise_r
+0601554C _kill_r
+06015584 _getpid_r
+06015640 MasterStack
+06015644 SlaveStack
+06015648 MaxVertices
+0601564A MaxPolygons
+0601564C SortList
+06015650 SortListSize
+06015654 TransList
+06015658 Zbuffer
+0601565C SpriteBuf
+06015660 SpriteBufSize
+06015664 Pbuffer
+06015668 CommandBuf
+0601566C CLOfstBuf
+06015670 PCM_Work
+0601BB80 slGetSmpcSemaphore     ; 0 if the SMPC was free, else -1
+0601BB8A slSendSmpcSemaphore
+0601BB98 slGetPortDir1
+0601BBA0 slGetPortDir2
+0601BBA8 slSetPortDir1
+0601BBD2 slSetPortDir2
+0601BC0C slGetPortData1
+0601BC14 slGetPortData2
+0601BC1C slSetPortData1
+0601BC26 slSetPortData2
+0601BC38 slGetPortSelect1
+0601BC42 slGetPortSelect2
+0601BC4C slSetPortSelect1
+0601BC80 slSetPortSelect2
+0601BCBC slGetPortExt1
+0601BCC6 slGetPortExt2
+0601BCD0 slSetPortExt1
+0601BD00 slSetPortExt2
+0601BD38 slGetSmpcComTbl
+0601BD48 smpc_com_tbl
+0601BD8C slIntBackCondition
+0601BDCE slIntBackSelect
+0601BDEC slIntBackPortMode
+0601BE0C slSmpcGetShooting
+0601BE74 slSmpcDirectAccess     ; light guns on the two ports, by SynchCount. This and SlCalc_Light_Tex aren't quite the library's compared with
+0601BEDC slClearPeripheral
+0601BEF4 slInitPeripheral       ; clears what is known of the pads
+0601BF86 slSetResultBuffer
+0601BFB2 slRequestQueue
+0601C006 slCheckIntBackReq
+0601C012 slCheckIntBackSet
+0601C01E slIntBackCancel
+0601C03E slSetIntBack
+0601C048 slCheckReset
+0601C052 slClearReset
+0601C078 slUpdateResetCount
+0601C0A0 slSetPeripheral        ; the raw data of a pad as slGetPeripheral shows it
+0601C140 slSetResultData
+0601C1A2 slSetDirectResult
+0601C218 slSmpcCashSend         ; the commands that wait go to the SMPC while there is time in the vertical blank; then takes over the pads
+0601C2D4 slSmpcCashBlow         ; all commands that wait go to the SMPC
+0601C358 slSendSmpcCommand      ; (command): waits for the SMPC, writes the registers
+0601C394 smpc_cpr_tbl
+0601C3B0 slGetOptimize
+0601C3BA slSetOptimize
+0601C3E0 slGetPortMode1
+0601C3EC slGetPortMode2
+0601C3FA slSetPortMode1
+0601C438 slSetPortMode2
+0601C478 slExecBasicCommand     ; a kind of command, by smpc_exe_tbl, as those below
+0601C494 slExecSystemReset
+0601C4B4 slExecClockChange
+0601C4E8 slExecGetStatus
+0601C520 slExecGetPeripheral
+0601C56C slExecSetMemory
+0601C58E slExecSetTime
+0601C610 smpc_exe_tbl
+0601C634 Smpc_Status
+0601C638 Smpc_Result
+0601C640 Smpc_ResultSize
+0601C643 Per_Connect2
+0601C644 SmpcCommandCash
+0601C664 SmpcStatusBuf
+0601C678 SmpcResultBuf
+0601C878 SmpcPeripheralBuf
+0601CB54 NoOperation_synch      ; three do nothing, all NoOperation at Sega
+0601CB64 NoOperation_int
+0601CE9E write_acs_prog
+0601CED6 write_acs_prog_bit
+0601CF0A write_acs_prog_vsc
+0601CF2C bm_tbl_b
+0601CF3C cycle_zoom_tbl
+0601CF40 cycle_col_tbl
+0601CF48 cycle_char_limit_tbl
+0601CF58 cycle_mask_again_tbl
+0601CF60 bitmap_bank_use_tbl
+0601CF74 slSetTVMode            ; (mode): slSetSprTVMode and slSetScrTVMode
+0601CF7C slSetSprTVMode         ; (mode): VDP1's side
+0601D252 PCM_EndCheck           ; frees the slPCMOn channels whose sound has ended
+0601D2AA Sound_Trans            ; sends the sound commands to the driver
+0601D30E RetPCMBuf              ; gives a channel of slPCMOn back
+0601D388 rand_src
+0601D38C BitFieldTbl
+0601D394 FieldTbl
+0601D3A8 PCM_Buf
+0601D448 Sound_Buf
+0601D502 slCharNbg3
+0601D540 slPageNbg3
+0601D740 DMAModeTbl
+0601D77C slCurScrn              ; (screen): where slPrint writes
+0601D7B4 scrn_tbl
+0601D7C8 CurrentScreen
+0601D898 slInitScroll           ; VDP2 as SGL starts with
+0601D9B8 setASC_1to8            ; (from, to, characters, color): one bit a dot to eight
+0601D9E8 setASC_4to8            ; four bits a dot to eight
+0601DA18 set_rotparms
+0601DA7C scroll_DMA_Trans       ; (from, to, how much): by the SH-2's channel 0; Sega's name is DMA_Trans too
+0601DAEC clear_data
+0601DAF8 TVSizeTbl
+0601DB78 TVModeTbl
+0601DB98 default_rot_tbl
+0601DBF8 default_reg_tbl
+0601DD18 SetColor
+0601DD30 ColorTbl
+0601DD50 SGL_ASCII_CG
+0601E150 s____
+0601E168 SEGA_Logo_CG
+0601E6CC slSetSoundEffect
+0601E710 slGetHelpWindow
+0601E71C slSetHelpWindow
+0601E770 DMA_ScuSetPrm          ; (settings, mode, channel)
+0601E7B8 DMA_SCU_PRM0
+0601E7CC DMA_SCU_PRM1
+0601E7E0 DMA_SCU_PRM2
+0601E7F4 DMA_ScuStart           ; (channel)
+0601E87C CSH_Purge              ; (address, bytes): out of the cache
+0601E89C DMA_ScuGetStatus       ; (where, channel)
+0601E8D0 slDMAStatus            ; 1 while slDMACopy's channel works
+0601E8DC slPerInitButton
+0601E8E6 slPerSetButton
+0601E8FE slPerReserved
+0601E958 slPerSaturnPad         ; each kind of pad has its routine, by smpc_pfr_tbl
+0601E984 slPerSaturnLacing
+0601E9C0 slPerSaturnAnalog
+0601EA02 slPerSaturnMouse
+0601EAB0 smpc_mtr_tbl
+0601EADA slPerSaturnShooting
+0601EB28 smpc_str_tbl
+0601EB30 slPerSaturnKeyBoard
+0601EB6E slPerMega3ButtonPad
+0601EB9A slPerMega6ButtonPad
+0601EBC6 slExtDigitalDev
+0601EC18 slExtAnalogDev
+0601EC1C slExtPointingDev
+0601EC48 slExtKeyBoardDev
+0601EC4C slExtMegaDriveDev
+0601EC50 slPerUnknownDev
+0601EC5E slPerNotConnect
+0601ECBC smpc_pfr_tbl_f
+0601ECCC smpc_pfr_tbl
+0601ED0C smpc_ptf_tbl
+0601ED4C slComPrmIntBack
+0601ED60 slComPrmSetMemory
+0601ED76 slComPrmSetTime
+0601EE3E rbank_set              ; sl1MapRA's, for the bank the map is in
+0601EE80 set_imask              ; (0-15): the SH-2's interrupt mask
+0601EE94 get_imask
+0601EEA0 InitSlaveSH            ; starts the second SH-2
+0601EEC0 SlaveSHMain            ; the second SH-2 waits here for a routine in SlaveCommand
+0601EF08 SlaveCommand
+0601EF0C SlaveState
+0601EF10 SlaveParam
+0601EF80 MatrixBuf
+0601F340 SlaveControl           ; the second SH-2 takes the commands that slSynch and others leave; comjmp_tbl has them
+0601F3A4 comjmp_tbl
+0601F3EC sbNoOperation
+0601F3F0 sbUseOperation         ; calls the game's routine: slSlaveFunc's command
+0601F41C clrZbuf                ; the depth table: 128 longs
+0601F42E init_CLoffset          ; the brightness tables
+0601F484 sbZdspLevel
+0601F498 sbSetPerspective
+0601F4AA sbSetLight
+0601F4B6 sbNearClipFlag
+0601F4BA sbPolygonPutLevel
+0601F4BE sbWindowClipLevel
+0601F4C2 sbInitialize           ; the center, window and perspective that a TV mode starts with
+0601F5CE sbSetWindow
+0601F642 sbResetPointer
+0601F660 sbSelectWindow
+0601F6B6 ZmaxcntX4
+0601F6D0 CashOn                 ; empties the SH-2's cache and turns it on
+0601F6FC ErasePolygonData
+0601F710 IntFuncScu0            ; the end of the SCU's copy 0
+0601F722 IntFuncScu1
+0601F734 IntFuncScu2
+0601F746 BlankIn                ; the start of the vertical blank: copies, the game's routine
+0601F872 DMA_Trans              ; (from, to, how much): by the SH-2's channel 1
+0601F89E BlankOut               ; its end
+0601FA00 slInitInterrupt        ; sets the vectors and the masks
+0601FAC4 NoOperation_pcm
+0601FAC8 PCM_control            ; slPCMOn's eight channels: the step of each, by the table PCTRMode
+0601FAE2 trans_bank06           ; part 6, once the sound chip is out of that half
+0601FB4C trans_bank01           ; a channel's place in sound RAM is filled in eleven parts: this is 1 to 5 and 7 to 10
+0601FBB0 trans_bank11           ; part 11, once the sound chip is in the other half
+0601FC56 clear_bank11
+0601FC7E clear_bank06
+0601FC90 clear_bank01           ; the same with silence, after the end
+0601FCF4 PCM_Trans
+0601FD4A scuDMAWait             ; until the SCU's copies are through
+0601FD60 PCM_CpuTrans
+0601FDAC PCTRMode
+0601FE2C trnsofsttbl
+0601FE6C slInitSprite           ; empties VDP1's list and the buffers
+0601FFA0 sbMakeDMATable         ; the list that sends the sprites to VDP1
+060200AE End_Sprite
+060200E0 sbMakePolygon          ; a model's part done with the matrix alone, ahead of sbCalcPolygon ?
+060202C8 sbCalcPolygon          ; a model: turns its points, sorts its polygons and lights them ?
+0602044C Matrix_buf
+06020590 SlSBase_CEN            ; depth by the middle; also MIN, MAX, BFR (as the one before); _N for a near clip
+060205CC SlSBase_MIN
+06020610 SlSBase_MAX
+06020654 SlSBase_BFR
+06020678 SlSBase_CEN_N
+060206BC SlSBase_MIN_N
+06020708 SlSBase_MAX_N
+06020754 SlSBase_BFR_N
+0602077E SlSBase_NEAR
+060207FC sC1024M
+060207FE sC1023
+06020800 SlSBase_tbl            ; jumps for each kind of polygon: depth, texture, light
+06021000 SetTexture             ; a texture's address, size and color into VDP1's command
+0602100C SetPolygon             ; the same without a texture
+06021014 SetPosition            ; the four corners into VDP1's command
+06021022 SetPosition2
+0602104C stvtc_4                ; the corners in the order for a turn or mirror, by SlVertChangeTbl
+06021104 stvtc_3
+06021118 SlCalc_Light           ; the light on a polygon, as a gouraud entry
+06021196 SlCalc_Light_PAL
+060211CE SlCalc_Light_Tex
+06021230 SlClipCheck            ; is any of it on the screen?
+060212CA SlClipOut
+060212D0 SlVertChangeTbl
+06021310 stvtc_1
+06021324 stvtc_2
+06021338 stvtc_0
+06021348 SlCalcDepthFlat        ; depth cueing
+0602138C DepthArea
+06021390 SetJmp
+06021394 EntryZbuf              ; puts the sprite in the list by its depth
+060213F2 sbMakeSprite           ; slDispSprite's work: left out if its middle is outside the window
+06021458 sbMakeRotSprite        ; a sprite with sizes and an angle, by ZoomBaseTable
+060214AC ZoomBaseTable
+060214EC Zoom_CB
+060214F6 Zoom_CT
+06021572 Zoom_LB
+0602157A Zoom_RB
+06021582 Zoom_RT
+06021584 Zoom_RBT
+06021588 Zoom_Vert
+0602158C Zoom_LT
+060215EC Zoom_RC
+060215F6 Zoom_LC
+06021672 Zoom_ZZ
+0602167E Zoom_CC                ; the point that stays: C middle, L left, R right, T top, B bottom
+06021804 sbSortEntry            ; puts a sprite in the list by depth
+06021840 slGetSmpcStatus
+0602187C slGetSmpcResult
+060218A4 slSmpcIntBack          ; the SMPC's interrupt: takes the pads' data
+06021930 slSetDepthLimit        ; (limit, step, kinds)
+0602195C slSetDepthTbl
+06021988 VramAddr
+0602198C DepthWorkArea
+06021AD0 IntPrioMask
+06023AC8 pcm_flag_dma_use
+06023ACC pcm_pwork_addr
+06023AD0 pcm_pwork_size
+06023AD4 pcm_count_32
+06023AD8 pcm_last_count
+06023AE0 adr_sys_info_tbl
+06023AE4 adr_host_int_work
+06023AE8 adr_snd_area_crnt
+06023AEC adr_song_stat
+06023AF0 adr_tl_vl
+06023AF4 adr_tl_hz_vl
+06023AF8 adr_pcm
+06023AFC adr_seq
+06023B04 hirq_flag
+06023B08 gftr_sdmaFrac
+06023B14 cd_stat
+06023B24 heap_end               ; _sbrk's
+06024770 PCM_lib_stm_init
+06024810 pcm_err_func
+06024818 pcm_err_obj
+06024820 pcm_version
+06024840 pcm_set_info_adpcm_fp
+06024848 pcm_chunk_adpcm_fp
+06024850 pcm_play_address_last
+06024858 snd_adr_sys_int_work
+06024864 gfs_mng_ptr
+06024868 gfs_use_scudma
+0602486C gfcf_fad
+06024870 gfcf_stat
+06024874 gfcd_fatal_err
+06024878 gfcd_work
+0602487C gfcd_playflag
+06024880 errno
+06024884 end                    ; of the program and its variables: the heap starts here
+060FFC00 SYSTEM_CTRL            ; SGL's own variables: gbr points here
+060FFC13 SynchCount             ; frames until slSynch may go on
+060FFCB0 Resolution
+060FFCBB DMASt_SCU0
+060FFCC0 CTRL_SCROLL
+060FFCD0 VDP2_CYCA0L
+060FFDE0 SCROLL_PTR
+060FFE1C RotScrParA
+060FFEFC Window1_data
+060FFF00 Window2_data
+060FFF18 Win1Zlimit
+060FFF28 Center1_data
+060FFF2C Center2_data
+060FFF90 SmpcComWtPtr
+060FFF94 SmpcComRdPtr
+060FFF98 SmpcResOffset
+060FFF9C SmpcDirOffset
+060FFFA0 SmpcResPointer
+060FFFA4 SmpcPerPointer
+060FFFA8 SmpcIntBackData
+060FFFAC SmpcMemSetData
+060FFFB0 SmpcTimeSetData
+060FFFB8 SmpcSemaphore
+060FFFB9 SmpcChangeFlag
+060FFFBA SmpcControlFlag
+060FFFBB SmpcResetCount
+060FFFBC SmpcComNumber
+060FFFBD SmpcIntBackCom
+060FFFBE SmpcPerControl
+060FFFBF SmpcPerCommand
+060FFFC0 SmpcPortDir1
+060FFFC1 SmpcPortDir2
+060FFFC2 SmpcPortSelect
+060FFFC3 SmpcPortExt
+060FFFC4 SmpcPerMode
+0601FBA2 dma_list_end           ; the end of the loop before it, that a branch goes to ?
 
 [title]
 06026000 title_main
@@ -598,9 +1283,20 @@
 0602B374 slScrPosNbg1
 0602B380 slScrWindow0           ; (left, top, right, bottom)
 0602B39C slScrWindowMode        ; (screen, how)
-0602B53C matrix_set_position    ; (x, y, z)
+0602B53C slLoadTranslate        ; (x, y, z)
 0602B70C slDispSprite
 0602BA88 slWindow               ; (left, top, right, bottom, how far, middle x, y)
+
+# --- stages 6 and 7, the menus and the ending
+060273E4 draw_unused_number     ; (number): two digits right of the choices; nothing uses it
+060283EA pad_text_places        ; not a routine: column and row of each of the 20 texts of the pad menu
+0602843A pad_text_orders        ; for each pad type, which text goes to each of the 20 places
+06029328 save_pad_pressed       ; copies the pad; 1 if A, C or START was pressed; nothing uses it
+0602A0B8 put_kanji_16           ; (number, where): its four characters of 16 colors; nothing uses it
+0602A0EC put_kanji_256          ; (first character, where): four of 256 colors, two numbers each; nothing uses it
+0602B3A8 slScrDisp
+0602FC6C SpriteEntry            ; puts a sprite in the list SGL sorts by depth
+06026018 title_main_2           ; calls title_run; nothing uses it
 
 [select]
 06026000 select_main
@@ -656,6 +1352,24 @@
 06030788 slColRate              ; (screen, rate)
 0602C490 slWindow               ; (left, top, right, bottom, how far, middle x, y)
 
+# --- stages 6 and 7, the menus and the ending
+06030770 slColorCalcOn
+06030878 slLight
+060308A8 slInitGouraud
+060308DC slMakeGouraud
+0603099C slPutPolygonX
+060309E2 slGouraudTblCopy
+06030A3A slSetGouraudTbl
+06030A40 slSetGouraudColor
+06030AB8 slSetAmbient
+06030ADC slSetFlatColor
+06030D7C slScrWindowMode        ; (screen, how)
+06032FE4 slInversMatrix         ; only takes the current matrix; goes on in the next
+06032FE6 slInversMatrix_2       ; (matrix, in r0): the rest of slInversMatrix, which can be called by itself
+060333A8 slCalcVector
+060333CC DMA_ScuMemCopy
+060260B8 select_main_2          ; calls select_main; nothing uses it
+
 [movie]
 06026000 movie_main
 06026024 play_movie             ; BS_OP.CPK
@@ -679,14 +1393,14 @@
 06026CD8 CPK_CompleteDisp
 06026D3C CPK_SetErrFunc
 06026E38 CPK_PreloadHeader
-06026ED4 CPK_SetVolume          ; (movie, 0 to 15) ?
+06026ED4 CPK_SetColor           ; (movie, 15 or 24 bits)
 060267D0 CPK_Task ; (movie)
-0602702C CPK_SetStartTrgSize    ; (movie, bytes) ?
+0602702C CPK_SetStartTrgSize    ; (movie, bytes)
 06027138 CPK_CreateStmMovie     ; (settings, stream)
 060272DC CPK_DestroyStmMovie
-0602D6DC STM_Init               ; (streams, directory entries, work memory) ?
+0602D6DC STM_Init               ; (groups, streams, work memory)
 0602D700 STM_OpenGrp
-0602D9F4 STM_Finish             ; ?
+0602D9F4 STM_Reset              ; closes everything
 0602DC44 STM_OpenFid            ; (group, file, key, loop or not)
 0602DEF0 STM_Close
 0602EAB8 STM_SetErrFunc
@@ -695,6 +1409,358 @@
 060A14EC stream_group
 
 # The seven stages are the same program with other enemies and maps: names go in stage1 if it has the routine.
+
+# --- the movie player
+060262FC movie_file_error_text
+06026458 movie_error_text
+06026670 CPK_Finish             ; closes the library
+06026688 CPK_CreateMemMovie     ; (settings): the CPK handle of a film that is already in memory; 0 if it fails
+06026780 CPK_DestroyMemMovie    ; (movie)
+0602686C CPK_Stop               ; (movie)
+06026898 CPK_Pause              ; (movie, on, off or at the next key frame): whether it is
+060268C8 CPK_GetTime            ; (movie): how far it is, in the film's own units
+0602693C CPK_SetPcmStreamNo     ; (movie, number)
+06026980 CPK_SetPan             ; (movie, 0 to 31)
+060269B0 CPK_SetVolume          ; (movie, 0 to 7)
+060269E0 CPK_SetSpeed           ; (movie, speed, with sound or not)
+06026A10 CPK_EntryNext          ; (movie): the one to play next
+06026A28 CPK_Change             ; goes on to the entered movie at once
+06026AE4 CPK_CheckChange        ; whether CPK_Change can: 0 yes, 1 too little data, 2 none entered, 3 too large a header
+06026B48 CPK_SetLoadNum         ; (movie, sectors): how many to read at a time
+06026B84 CPK_GetTimeScale       ; (movie): the film's units in a second
+06026CA0 CPK_IsKeyframe         ; (movie): whether the frame to show is a whole one
+06026D24 CPK_GetErr             ; the last error
+06026D54 CPK_SetCpu             ; (1 the master alone, 3 both)
+06026D6C CPK_GetWriteBuf        ; (movie, free up to the end, free in all): where the next data goes
+06026DA4 CPK_NotifyWriteSize    ; (movie, bytes): that many were put in its buffer
+06026DE0 CPK_PreloadMovie       ; (movie, bytes): how many are read before the start
+06026E20 memPreloadMovie        ; for a film in memory: nothing to read
+06026E2C memSetLoadNum          ; for a film in memory: nothing
+06026F04 CPK_SetKeyOutRange     ; (movie, range): the color that is see-through
+06026F34 CPK_SetSilenceRate     ; (movie, rate)
+06026F64 CPK_SetTrModePcm       ; (movie, 0 CPU, 1 the CPU's DMA, 3 the SCU's DSP): how sound is copied
+06026FB0 CPK_SetTrModeCd        ; (movie, 0 CPU, 1 the CPU's DMA, 2 the SCU's): how the disc's data is copied
+06026FF0 memSetTrMode           ; for a film in memory: nothing
+06026FFC CPK_AllocScuDsp        ; takes the SCU's DSP, for copying: whether it could
+06027014 CPK_FreeScuDsp         ; gives it back
+0602705C CPK_GetStockSize       ; (movie, in the ring buffer, in all): bytes that wait
+0602708C memGetStockSize        ; the same for a film in memory
+060270B0 CPK_GetStockTime       ; (movie, in the ring buffer, in all): the time that lasts
+060270E0 memGetStockTime        ; the same for a film in memory
+06027104 stmInit                ; clears its variables, once
+0602734C CPK_StmCreate          ; (movie, stream): sets the routines that read for it
+0602739C CPK_StmSetLoadNum      ; (movie, sectors)
+060273C4 CPK_StmStart           ; (movie)
+060273DC CPK_StmTask            ; (movie): runs the stream server, if that is asked for
+06027410 cpkstm_loadBuf         ; (movie): copies what the CD block has to the movie's buffer
+0602744C cpkstm_waitDma         ; (movie): until the copy is done
+060274C4 cpkstm_loadDummy       ; a transfer routine that takes nothing
+060274D0 cpkstm_loadDmaCpu      ; (movie, stream, sectors): transfer routine, by the CPU's DMA
+06027638 dmaCpuMemCopy4         ; (to, from, longs)
+060276CC dmaCpuResult           ; whether it is done
+0602771C cpkstm_loadDmaScu      ; (movie, stream, sectors): transfer routine, by the SCU's DMA
+06027868 dmaScuMemCopy          ; (to, from, longs)
+060278F0 dmaScuResult           ; whether it is done
+0602797C cpkstm_loadCpu         ; (movie, stream, sectors): transfer routine, by the CPU
+06027A68 CPK_StmPreloadMovie    ; (movie, bytes)
+06027B4C CPK_StmSetTrMode       ; (movie, how): which transfer routine
+06027BA8 CPK_StmChgTask         ; (mode): 0: CPK_Task runs the whole server; else it only copies its own stream
+06027BB8 CPK_SetStmServerCall   ; (on or off): whether CPK_Task reads from the stream itself
+06027BC8 CPK_StmGetStockSize    ; (movie, in the ring buffer, in all)
+06027C20 CPK_StmGetStockTime    ; (movie, in the ring buffer, in all)
+06027CA4 cpk_InitErr
+06027CC8 CPK_MeSetErrCode       ; (code): keeps it and calls the error routine
+06027D30 CPK_MeGetErrCode
+06027D40 CPK_MeSetErrFunc       ; (routine, its argument)
+06027D58 CPK_MeSetCpu           ; (which)
+06027D80 cpk_InitPcm            ; does nothing
+06027D8C CPK_MeSetTrModePcm     ; (movie, how)
+06027D9C cpk_version_text       ; "CPK Version 1.20 1995-10-05"
+06027DB8 CPK_MeInit
+06027E90 CPK_MeFinish
+06027EF4 cpk_CountUpVblCnt      ; (movie): counts vertical blanks, by the speed
+06027F84 CPK_MeVblIn            ; for each movie: counts, and follows the sound
+06027FFC CPK_MeCreate           ; (settings): a free handle of the 32
+06028280 CPK_MeDestroy          ; (movie)
+06028318 CPK_MeGetWrite         ; (movie, free up to the end, free in all): where
+060283A4 CPK_MeRenewWrite       ; (movie, bytes): moves the write place on, round the ring
+06028448 cpk_ChkCopyFlop        ; (movie, from, bytes): a piece that runs over the end of the ring is made whole behind it
+06028480 cpk_RenewRead          ; (movie, bytes): moves the read place on, round the ring
+06028518 cpk_RenewRead2         ; (movie, bytes): the same, or once the DMA in progress ends
+06028550 CPK_MeGetStockSize     ; (movie)
+0602856C CPK_MeGetStockTime     ; (movie)
+060285A4 CPK_MeGetPara          ; (movie): its settings
+060285B4 CPK_MeGetStatus        ; (movie): its state
+060285C4 CPK_MeGetHeader        ; (movie): the film's header
+060285D8 CPK_MeStart            ; (movie)
+060285E8 cpk_RemoveReturnNoise  ; (work, settings, header): repeats the first sample behind the sound buffer
+06028648 CPK_MeAllocScuDsp
+0602867C CPK_MeFreeScuDsp
+060286A0 cpk_CheckDma           ; (movie): what to do when a copy of sound ends
+06028820 cpk_WaitDmaFinish      ; (movie)
+06028868 CPK_MeStop             ; (movie)
+060288A0 cpk_PauseOn            ; (movie)
+060289FC cpk_PauseOff           ; (movie)
+06028AC4 CPK_MePause            ; (movie, how)
+06028B30 cpk_HeaderProcess      ; (movie): reads the film's header once it is there
+06028D90 cpk_StartTimer         ; (movie)
+06028E7C CPK_MeSetDecodeTiming  ; (movie, wait until it is time or not)
+06028E98 CPK_MeSetColor         ; (movie, bits)
+06028EA8 CPK_MeSetPan           ; (movie, pan)
+06028ECC CPK_MeSetVolume        ; (movie, volume)
+06028EF0 CPK_MeSetSpeed         ; (movie, speed, sound)
+06028F24 CPK_MeSetCkeyCutoff    ; (movie, level)
+06028F34 CPK_MeSetSilenceRate   ; (movie, rate)
+06028F44 CPK_MeSetKomaotoshi    ; (movie, may frames be dropped or not)
+06028F54 CPK_MeSetStartTrgSize  ; (movie, bytes)
+06028F60 cpk_CheckSeamless      ; (movie, next): whether the next can follow without a gap: same size, same sound
+06028FF8 cpk_StartNext          ; (movie): starts the next
+060290D0 CPK_MeEntryNext        ; (movie)
+060290E0 CPK_MeGetEntryNext
+060290F0 CPK_MeCheckChange
+060291B0 CPK_MeChange
+060291E4 CPK_MeGetHandle        ; (number): the movie, or 0
+06029214 CPK_MeIsCreate         ; (movie): whether it is one
+06029248 cpk_RequestDispFrameOn ; (state, time): a frame is ready to show
+060292E4 CPK_MeRequestDispFrameOff ; (movie): it was shown
+0602934C cpk_AudioProcess       ; (movie): the next piece of sound, to the sound memory
+06029728 cpk_FillSilence        ; (movie): silence behind the sound
+06029894 cpk_CheckKomaotoshi    ; (movie): whether the frame has to be dropped, being late
+06029900 cpk_VideoProcess       ; (movie): the next frame
+06029C8C CPK_MeTask             ; (movie)
+06029FB4 cpk_InitClock
+06029FDC cpk_GetCount           ; the CPU's timer, made 32 bits
+0602A050 cpk_StartClock         ; (movie)
+0602A0A0 cpk_GetClock           ; (movie)
+0602A0F4 cpk_GetTimePcm         ; (movie): the time, by the sound played
+0602A1D0 CPK_MeGetTime          ; (movie)
+0602A920 CPK_MeGetTimeTotal     ; (movie): since the first film
+0602AA04 cpk_AudioSize2Sample   ; (header, bytes)
+0602AA44 cpk_Offset2Time        ; (header, offset): the time of what is there in the film
+0602AB08 CPKD_SetMode           ; (on or off)
+0602AB18 CPKD_SetPrintAddr      ; (from, to): where the notes go
+0602AB5C CPKD_Init
+0602ABB0 cpkd_CheckPrintAddr    ; goes back to the start at the end
+0602AC00 CPKD_PrintStr          ; (text)
+0602AC54 CPKD_PrintData         ; (long)
+0602AC8C cpk_InitVideo          ; makes the clamp tables
+0602ACEC cpk_MakeCodeBook24     ; for 24-bit color
+0602AF74 cpk_SeeThrough24       ; the color that is see-through
+0602B00C cpk_SeeThrough15       ; the same for 15-bit color
+0602B0C4 cpk_DecIntra24         ; a key frame's strip, 24-bit color
+0602B250 cpk_DecInter24         ; another frame's strip, 24-bit color
+0602B40C cpk_InitProcessTbl
+0602B454 cpk_CallProcessCopyCodebook ; (what to do)
+0602B484 cpk_CallProcessMakeCodebook ; (what to do)
+0602B4C0 cpk_CallProcessSeeThrough ; (what to do)
+0602B520 cpk_CallProcessDecode  ; (what to do)
+0602B584 cpk_ExecProcessTblOne  ; on one CPU
+0602B614 cpk_ExecDual1          ; the first CPU's strip
+0602B64C cpk_SlaveFunc          ; what the slave CPU runs
+0602B698 cpk_RequestSlave       ; (routine)
+0602B6CC cpk_WaitSlaveFinish
+0602B6F0 cpk_ExecDual2Slave
+0602B734 cpk_ExecDual2          ; two strips, one on each CPU
+0602B784 cpk_ExecDual3Slave
+0602B7F0 cpk_ExecDual3          ; three strips on two CPUs
+0602B850 cpk_ExecProcessTblDual ; on both CPUs
+0602B898 cpk_VideoSampleCvid    ; a Cinepak frame: its strips, and what each needs, to the table; then does it
+0602BCEC cpk_VideoSampleNone    ; a frame that isn't compressed
+0602BFD8 cpk_bit_msk            ; bit 0 to 31, a long each
+0602C058 cpk_bittbl             ; bit 0 to 7, a byte each
+0602C060 cpk_MemsetWord
+0602C07C cpk_MemsetDword
+0602C098 cpk_MemcpyDword
+0602C0BC cpk_MemmoveByte
+0602C100 cpk_MemmoveDword
+0602C148 cpk_RotateByte         ; (spare place, from, how many, by how many)
+0602C194 cpk_RotateDword        ; (spare place, from, how many, by how many)
+0602C1E4 logtbl                 ; each byte's number of bits
+0602C2E4 cpk_Wait               ; (turns)
+0602C2F8 cpk_4ksampleProcess    ; (streams): each time the sound driver went another 4096 samples on
+0602C380 cpk_InitPolling        ; (stream)
+0602C3AC cpk_Polling            ; asks the sound driver how far it is
+0602C414 cpk_GetSmplingRatePcmLevel ; (movie): the rate, with the speed
+0602C45C cpk_ChangePcmPara      ; (movie): volume, pan and rate, while it plays
+0602C5AC cpk_StartPcm           ; (movie)
+0602C7A0 cpk_StopPcm            ; (movie)
+0602C86C cpk_RotatePcmbuf       ; (movie)
+0602C8FC cpk_GetPcmWrite        ; (movie, ...): where the next sound goes, and how much fits
+0602C9AC cpk_RenewPcmWrite      ; (movie, bytes)
+0602CA14 cpk_InitScuDspDma      ; loads the DSP's program
+0602CA30 cpk_TransScuDspDma     ; (to, from, longs)
+0602CA46 cpk_WaitCompletedScuDspDma
+0602CA54 cpk_IsCompletedScuDspDma
+0602CB04 cpk_MakeCodeBook15from24
+0602CDA8 cpk_DecIntra15         ; a key frame's strip
+0602CED4 cpk_DecInter15         ; another frame's strip
+0602D028 stm_version            ; its text
+0602D048 stmmng_init            ; (groups, streams, work memory)
+0602D0D4 stmmng_getUnuseGrp     ; a free group
+0602D14C stmmng_getUnuseStm     ; a free stream
+0602D184 STMMNG_GetLstFad       ; (group): the last sector of its last stream
+0602D1B4 STM_SetGfcdErr         ; (what GFCD answered): as STM's own error
+0602D218 stmmng_setStmLst       ; (group, stream): in both its lists: by place on the disc, and by filter
+0602D340 stm_getFmode           ; (key): which parts of it count
+0602D388 stm_getDefaultFilt     ; (key, file, conditions): the filter for a stream
+0602D3E0 stmmng_initStm
+0602D56C stmmng_unuseGrp        ; (group)
+0602D580 STMMNG_RemoveFlt       ; (stream): its filter, out of the chain
+0602D618 stmmng_unuseStm        ; (stream)
+0602D680 STMMNG_ResetLstStm     ; (group): finds its last stream again
+0602D744 stminit_close          ; (stream)
+0602D938 STM_CloseGrp           ; (group): with all its streams
+0602D9E8 stm_aborttrans         ; does nothing
+0602DA78 stminit_open
+0602DBA0 stminit_openFid        ; (group, file, key, loop or not)
+0602DCD0 STM_OpenFrange         ; (group, sectors, key, loop or not): the stream of a part of the disc
+0602DDB4 stminit_setTrFad       ; (stream, sector): that sector is the next to copy
+0602DDF4 STM_SetTrFad           ; (stream, sector)
+0602DE5C STM_OpenResi           ; (group, file, key, sector): a stream that stays in the CD block
+0602DF54 STM_SetKey             ; (stream, key): file, channel and kind of its sectors
+0602E024 STMERR_SetFunc         ; (number of the call): kept for the error routine
+0602E038 STMERR_SetCode         ; (code)
+0602E05C STMERR_CheckFatalErr   ; as an answer
+0602E0D4 STMERR_Exec            ; calls the error routine
+0602E108 STM_GetStmNum          ; (group)
+0602E178 STM_GetStmHndl         ; (group, number): the stream
+0602E1F0 STM_SetCdbufFunc       ; (group, stream, sectors, routine, its argument): what to call when that many are there
+0602E264 STM_GetInfo            ; (stream, file, sectors, buffer, key): its group
+0602E3C4 STM_ConnectCdbuf       ; (stream with the key, stream with the buffer)
+0602E444 STM_MoveCdbuf          ; (from, first, how many, to)
+0602E4E4 STM_EraseCdbuf         ; (stream, first, how many)
+0602E59C STM_SctToWord          ; (stream, sectors)
+0602E61C STM_WordToSct          ; (stream, words)
+0602E70C STM_SetAlias           ; (alias, stream): another name for a stream
+0602E7A4 STM_UnsetAlias         ; (alias)
+0602E7EC STM_SetTrGate          ; (stream, on or off): lets its data through
+0602E85C STM_SetTrPara          ; (stream, sectors): the most at a time
+0602E8C4 STM_SetTrMode          ; (stream, how)
+0602E938 STM_GetSctInfo         ; (stream, which, where to)
+0602E9E4 STM_GetLoopCnt         ; (group): times round
+0602EA30 STM_GetExecStat        ; (group, sector it is at): what the server does
+0602EAD0 STM_GetErrStat         ; (where to)
+0602EAF4 stmmng_isNoCdFile      ; (group)
+0602EB2C stmmng_isAllResi       ; (group): whether all its streams stay in the CD block
+0602EB64 stm_execCsct           ; (group): whether enough sectors are there for the routine of STM_SetCdbufFunc
+0602EBC4 stm_setErr             ; (state of the drive): as STM's error
+0602EC28 stmtsk_setExecGrp      ; (group): a step of the change to it
+0602EDC4 STM_NwSetExecGrp       ; (group): the same as STM_SetExecGrp, without waiting
+0602EE48 stmsvr_isTrans         ; (stream)
+0602EE60 STM_IsTrans            ; (stream): whether it is copying
+0602EEB8 stm_setReadFalse       ; (group): streams that start after this sector aren't being read
+0602EF0C stm_resetTrbuf         ; (group): all its streams go back to their start, with empty buffers
+0602EF4C stm_resetTrflag        ; (group): streams that were read to the end go back to their start
+0602EF94 stmsvr_setLoop         ; (group, from, how often)
+0602F0AC stm_setReadTrue        ; (group): streams from this sector on are being read
+0602F118 STMSVR_SetReadEnd      ; (group): what the drive has gone past is read
+0602F1B4 stm_checkArea          ; (group, sector): whether a stream still wants it, or 0 if there is none left
+0602F21C stm_getLoopFad         ; (group): where the loop starts
+0602F244 stm_getReadParam       ; (group, ...): where to go, and what to read
+0602F438 stm_putPlayCmd         ; (group, go to, last, change allowed): play commands to the drive
+0602F4A8 stm_read               ; (group)
+0602F580 STMSVR_GetNumCdbuf     ; (stream)
+0602F5E4 STM_GetNumCdbuf        ; (stream): sectors that wait in the CD block
+0602F640 stm_getStat            ; (group)
+0602F720 stmsvr_execTrans       ; (stream)
+0602F770 stm_execCdbufFunc      ; (group): calls it if it is time to
+0602F7A4 stm_trans_sub          ; (group)
+0602F9D4 stm_resetAcp           ; (group): all its streams to their start
+0602FA04 stm_trans              ; (group)
+0602FAC0 STM_ExecServer         ; reads and copies a step on: whether it is done
+0602FC14 STM_MovePickup         ; (stream, sectors in it): the drive goes there
+0602FD08 STM_Recover            ; after the lid was open: goes on
+0602FD40 STM_IsComplete         ; (stream): whether all of it is copied
+0602FDE0 STM_ExecTrans          ; (stream): copies what there is
+0602FEB4 stm_trFunc             ; what GFS calls for a stream: calls the stream's own routine
+0602FED8 STM_SetTrFunc          ; (stream, routine, its argument): who takes the data
+0602FF98 STM_StartTrans         ; (stream, step): where to read the data from
+0603000C stmtrn_setTrBuf
+06030094 STM_SetTrBuf           ; (stream, where, units, unit size)
+0603012C STMTRN_ResetTrBuf      ; (stream)
+06030188 STM_ResetTrBuf         ; (stream): empty again
+060301DC STM_GetLenTrBuf        ; (stream): how much is in it
+0603023C STMTRN_IsTrBufFull     ; (stream)
+06030260 STM_IsTrBufFull        ; (stream)
+060302B8 STL_GetCurFad          ; where the drive is
+060302E0 STL_GetPlayArea        ; (range of a file, first sector, last sector)
+06030338 STL_FlowIn             ; (group): plays from its place to the end of the last stream
+060303BC STL_StopIn             ; (group): the drive stops there
+060303FC STL_Recover            ; (pickup's user)
+06030430 STL_MovePlaypos        ; (group, sector): goes to it
+06030480 STL_ChgPlayEnd         ; (group, sector): plays up to it
+060304E0 STL_GetSctInfo
+0603055C STL_GetActSiz
+0603059C STL_DeleteSctData
+060305EC STL_CsctGetSctNum      ; (filter): sectors in it, asked while others are
+0603061C STL_CsctGetFreeSctnum  ; free sectors in the CD block
+0603064C STL_WaitCsct           ; until the CD block has counted, or gives up
+060306A0 DMA_ScuMemCopy         ; (to, from, bytes): waits for the last one
+06030760 slSetSprite            ; (sprite command, z)
+060307D8 slDispHex              ; (number, where)
+06030804 DMA_CpuStop            ; (channel)
+06030834 DMA_CpuSetComPrm       ; goes on into DMA_CpuSetPrm
+06030838 DMA_CpuSetPrm          ; (settings, channel)
+060308D4 DMA_CpuStart           ; (channel)
+06030954 DMA_CpuGetComStatus    ; (where to)
+06030964 DMA_CpuGetStatus       ; (channel, where to)
+06030988 DMA_CpuResult          ; whether it is done
+060309A0 DMA_CpuMemCopy4        ; (to, from, longs)
+060309B4 SpriteEntry            ; a sprite command to the lists, by its z
+060309F4 slDispHex_end_copy     ; not a routine: a loose copy of the end of slDispHex behind SGL's last file; nothing uses it
+06030A04 movie_files            ; the names of the ten films, 16 bytes each, then their titles
+06030B30 dma_cpu_dis_adr        ; where the copy goes: its cache is cleared after it
+06030B34 dma_cpu_cnt
+06030B38 dma_scu_dis_adr
+06030B3C dma_scu_cnt
+06030B40 dma_start_flg
+06030B44 cpk_flag_cpu_dma_use
+06030B48 cpk_flag_scudsp_dma_use
+06030B4C cpk_flag_scudsp_alloc
+06030B50 cpk_flag_scudspdma_prg_loaded
+06030B54 cpk_count_32
+06030B58 cpk_last_count
+06030B5C cpk_slave_working
+06030B60 cpk_slave_func
+06030B70 movie_picture_bytes    ; width x height x 2, what each frame sends to VDP1
+06030B80 movie_sprite           ; its VDP1 command
+06030BA0 stream_work            ; the memory STM_Init gets
+06031320 movie_picture          ; the frame the decoder makes
+06054320 movie_ring_buffer      ; 4B000 bytes
+0609F320 movie_work             ; the handle's memory (CpkWork)
+060A14F0 CPK_lib_stm_init
+060A14F4 cpkstm_trans_mode
+060A14F8 cpkstm_dma_scu_start
+060A14FC cpkstm_exec_cpk
+060A1500 cpkstm_dma_cpu_start
+060A1504 cpkstm_server_call
+060A1510 cpk_cnt_vbl_in
+060A1514 cpk_err_func
+060A1518 cpk_system_status
+060A151C cpk_cpu
+060A1520 cpk_hn_mask            ; a bit for each handle in use
+060A1524 cpk_hn_next
+060A1530 cpk_hn_tbl             ; 32 handles
+060A15B0 cpk_version
+060A15D0 cpk_err_code
+060A15D4 cpk_err_obj
+060A15E0 cpkd_sys               ; "cpkd_sys_start", then mode, first, last and next address, times round
+060A15F0 cpkd_sys_mode          ; 1: writes notes for the makers
+060A15FC cpkd_sys_print_addr
+060A1610 cpk_kikakuka_0_31_tbl  ; 32 longs of 0, then 0 to 31, then 32 of 31: clamps a color
+060A1690 cpk_kikakuka_0_31_mid  ; the 0 to 31 in it
+060A1710 cpk_kikakuka_0_31_high ; the 31s in it
+060A1790 cpk_process_copy_cb_tbl
+060A17B0 cpk_kikakuka_0_255_tbl ; the same for 0 to 255
+060A1BB0 cpk_kikakuka_0_255_mid
+060A1FB0 cpk_kikakuka_0_255_high
+060A23B0 cpk_process_tbl        ; what to do for each of up to three strips, 80 bytes each
+060A2430 cpk_process_tbl_2      ; its second strip
+060A24B0 cpk_process_tbl_3      ; its third strip
+060A2530 cpk_pcm_play_address_last ; for each stream
+060A2538 stm_mng_ptr            ; STM's memory (StmMng)
+060A2540 stm_cmd_area
+060A2548 movie_variables_end    ; where the clearing at the start of play_movie stops
 [stage1]
 06026000 stage_main
 # --- messages over the game
@@ -826,19 +1892,19 @@
 06038F88 run_object             ; (routine, number)
 # --- what the kinds of objects do: each is called with the object's number
 06044130 obj_debug              ; X Y Z and so on: looks at the memory and makes objects, for the developers
-0603F550 obj_bomb_flash         ; a big ball of light that grows ?
+0603F550 obj_bomb_flash         ; a big ball of light that grows; kind 7, also as the boss is destroyed
 0603F384 obj_item_box           ; when it breaks, an item is left
-0603EBAC obj_navigator          ; the stage's navigator to pick up ?
+0603EBAC obj_navigator          ; the stage's navigator to pick up
 0603EDE4 obj_item               ; argument 0, 1 points; 2-4 energy; 5-7 a weapon
 0603E9DC obj_boss_start         ; removes the others, starts the boss's music, then makes the boss
 0603E964 obj_falling
 0603E344 obj_explosion          ; the argument has its size and parts
 0603F790 obj_debris
-0603FD5C obj_gun_turret         ; turns to the player and shoots ?
-06040310 obj_tank               ; goes along the roads and shoots ?
-0603FC14 check_road             ; (position): from the map ?
-0603FC84 check_road_ahead       ; (position, direction 0-3) ?
-0604014C choose_road            ; (number, turn back or not): direction, or -1 ?
+0603FD5C obj_gun_turret         ; turns to the player and shoots
+06040310 obj_tank               ; goes along the roads and shoots
+0603FC14 check_road             ; (position): from the map
+0603FC84 check_road_ahead       ; (position, direction 0-3)
+0604014C choose_road            ; (number, turn back or not): direction, or -1
 06044B40 obj_debug_walk         ; moved by the pad, to test collide_with_map
 # --- the enemies' shots
 0605F7F0 shots                  ; 64 of 112 bytes
@@ -945,13 +2011,13 @@
 0602BFB8 add_vectors            ; (x y z, x y z, where to)
 0602BFD8 rotate_by_player       ; (x y z, where to)
 0602C17C pshot_gun              ; kind 0
-0602C5DC pshot_weapon_1         ; kind 1 ?
-0602C838 pshot_beam             ; kind 2 ?
-0602FECC pshot_spread           ; kind 3: one of three directions, by its argument ?
-0602ED1C pshot_homing           ; kind 6: follows an object ?
-0602E144 pshot_ring             ; kind 12 ?
-0602E780 pshot_shadow           ; kind 10: stays on the ground under the player ?
-0602CDA4 pshot_sword            ; kind 15 ?
+0602C5DC pshot_flame            ; kind 1: the Flame Blaster: a ball of fire that flies straight on
+0602C838 pshot_bezier           ; kind 2: the Bezier Blaster: a chain of parts along bezier_points
+0602FECC pshot_napalm           ; kind 3: the Napalm Blaster: three at once, one for each direction (its argument); each ends in a blast
+0602ED1C pshot_homing           ; kind 6: the plane's missiles, up to 8: circle it while B is held, then follow their object
+0602E144 pshot_ring             ; kind 12: rings behind it when it bursts forward
+0602E780 pshot_shadow           ; kind 10: on the ground under the player
+0602CDA4 pshot_sword            ; kind 15: always there: what the machine holds; its step 1 is the sword, and with weapon 2 it aims the Bezier Blaster
 06030240 new_player_shot_from   ; (kind, position, argument, from the end or not, how many or 0, first free, how many free)
 0603036C new_player_shot        ; (kind, position, argument, from the end or not): its number, or -1
 0603039C new_player_effect      ; the same, from the last 8
@@ -1099,14 +2165,14 @@
 06038FB8 make_object_matrices
 06039224 object_task            ; runs them all; lists those that can hit
 # --- more kinds of objects
-06049330 obj_boss_stage_1       ; kind 64: 30 parts
-06046FF0 obj_signboard          ; kind 48: its text for the developers says KANBAN
-060475EC obj_building           ; kind 50: changes the height map when it is destroyed ?
-06046174 obj_bomber             ; kind 36: flies over and drops bombs ?
-06040E78 obj_diver              ; kind 19: dives at the player and crashes ?
-0604185C obj_antiair_gun        ; kind 21: two barrels, aims ahead of the player ?
-060482C8 boss_part_shoot        ; (number): one of the first boss's guns ?
-06048B50 boss_launch_missile    ; (number, which of the places) ?
+06049330 obj_boss_stage_1       ; kind 64: a walker with four legs, 30 parts (boss1_parts); its step: 0 walks, 1 turns, 4 destroyed, 5 leaps, 6 lands
+06046FF0 obj_signboard          ; kind 48: its text for the developers says KANBAN; flies off when hit
+060475EC obj_bridge             ; kind 50: a bridge between buildings, also in the height map; falls when destroyed
+06046174 obj_bomber             ; kind 36: flies over and drops bombs
+06040E78 obj_diver              ; kind 19: a jet that dives at the player and crashes
+0604185C obj_antiair_gun        ; kind 21: two barrels, aims ahead of the player
+060482C8 boss1_turret           ; (number): one of the 8 guns on its legs: aims, shoots kind 18; returns its number, or -1 once it is gone
+06048B50 boss1_launch_missile   ; (number of the pod, 0-5 which tube): shot kind 1
 06043760 message_task           ; the big words: 5 warning, 6 no more time, and so on
 0605F776 message_wanted
 # --- SGL
@@ -1132,8 +2198,8 @@
 0604DED4 slLine1ColSet
 0604DEE0 slLineColDisp
 0604DF18 slColRate              ; (screen, rate)
-0604DF24 slSpriteCColCond
-0604DF38 slSpriteCColNum
+0604DF24 slSpriteCCalcCond
+0604DF38 slSpriteCCalcNum
 0604DF48 slColorCalc
 0604DF58 slColorCalcOn
 0604DF64 slPriority             ; (screen, priority)
@@ -1143,26 +2209,26 @@
 0604E040 slRotZ
 0604E0B8 slGetMatrix
 0604E0D8 slLoadMatrix
-0604E0F4 matrix_set_position    ; (x, y, z): in the current matrix
+0604E0F4 slLoadTranslate        ; (x, y, z): in the current matrix
 0604E100 slCalcPoint            ; (x, y, z, answer)
 0604E12C slDispSprite           ; (x y z and scale, picture, angle)
 0604E228 slAtan                 ; (x, y)
 060502E0 slSin
 06050304 slCos
-06050328 sin_and_cos            ; for slRotX, slRotY and slRotZ
+06050328 GetSinCos              ; for slRotX, slRotY and slRotZ
 06054406 slPutSprite            ; (x y z and scale, picture, angle)
 06054564 slCheckOnScreen        ; (point, size): below 0 if it isn't on the screen
 0605462C slScale                ; (x, y, z)
-0605469C matrix_unit_rotation   ; (matrix, 0 for the current): its position stays
-060546D4 slBezier ; ?
+0605469C slUnitAngle            ; (matrix, 0 for the current): its position stays
+060546D4 slBezier
 06054768 slMultiMatrix
 06055A8C slRotX
-06055B04 slPutPolygon
+06055B04 slPutPolygonS
 06055DD8 slCurRpara
-06055DE8 slScrMatSet ; ?
-06056348 matrix_get_position    ; (where): of the current matrix
-060564B4 matrix_zero_position   ; (matrix, 0 for the current)
-060564CC slTan ; ?
+06055DE8 slScrMatSet
+06056348 slGetTranslate         ; (where): of the current matrix
+060564B4 slUnitTranslate        ; (matrix, 0 for the current)
+060564CC slTan
 # --- numbers with a point, by software (GCC's)
 0604BCA8 __pack_f
 0604BD78 __unpack_f
@@ -1214,23 +2280,666 @@
 0604D948 __mulsi3
 0604D96C __lshrdi3
 
+# --- stage 1 and what all stages have
+060272D4 fade_far_sprites       ; goes through SGL's list by depth and adds color bits by how far each is ?
+060296FC player_revive          ; the other form, full energy; never called ?
+060299A4 player_sword_task      ; state 1: 10 frames, then the sword is put away
+060299F4 player_sword_task_2    ; the same with 12 frames; never called
+06029ED0 player_face_boss       ; X, Y or Z in the boss battle: turns to the target for 24 frames; else levels its flight
+0602B0D4 player_picture_step    ; the picture by its animation, or the held one
+0602B524 player_panel_task      ; weapon, its energy and the charge on the panel; takes what items and warps left for it
+0602B76C make_player_shot_matrices
+0602C0B4 pshot_angles_between   ; (from, to, where to: two angles)
+0602C128 pshot_distance         ; (position, position)
+0602C7BC init_bezier_part       ; (number)
+0602CD58 interpolate            ; (from, to, how far: 0 to 1.0)
+0602DB60 choose_bezier_targets  ; (number of the sword): the nearest objects go to the work of its last 4 parts
+0602DD40 make_bezier_points     ; (number of the sword, where to): the curve through its parts, 8 points for each
+0602E294 pshot_hit_flash        ; kind 13: in place of the player for 8 frames when something hits it
+0602E340 pshot_ring_around      ; rings around the player; in no table: never used
+0602E50C pshot_thruster         ; kind 14: flames of the robot's dash and jump; argument: which way ?
+0602E650 pshot_explosion        ; kind 11: around the player as it is destroyed; argument: which picture, 0x2000 no sound
+0602E868 pshot_bomb             ; kind 4: the robot's charged bomb: thrown up, falls, ends in a blast
+0602E9C8 pshot_blast            ; kind 5: of a bomb, Napalm or missile: grows to the size its argument asks for, stays, shrinks
+0602FBE0 pshot_sword_trail      ; kind 8: grows and fades sword_trail_model; nothing makes one ?
+0602FCEC pshot_jet_flame        ; kind 9: behind the plane; bigger for a moment when the throttle goes up
+060303CC new_player_shot_old    ; (kind, position, argument, from the end or not): an older new_player_shot, never called
+060313A8 spark_missile_trail    ; kind 0
+060314D0 spark_lock_on          ; kind 1: the mark on the object (its argument) that a missile follows
+06031604 spark_sword_trail      ; kind 2: moves the points of sword_trail_model on
+06031854 spark_blink            ; kind 4: two pictures in turn while Z is not pressed; nothing makes one ?
+060318C0 spark_target_arrow     ; kind 3: by the player, points at the target (its argument) for 64 frames
+060319F0 spark_wake_maker       ; kind 5: makes kind 6 behind the player as it goes low over water
+06031B20 spark_wake             ; kind 6: two waves that part
+06031D4C collide_player_with_map ; (position, where it wants to go): in steps; below 0 ground, above 0 a ceiling
+06031F44 push_from_corner       ; (position, corner of the square, its slope, where to: the end point): 1, 0 or -1 ?
+06032068 push_player_from_walls ; (position, where to: by how much, , whether water counts): 1 pushed, -1 stuck
+0603297C push_player_from_floor ; (position, where to: by how much, 1 the ground or -1 a ceiling)
+0603312C check_map_old          ; (position): the same as check_map; never called
+06033CA0 direction_to_angles_2  ; the same as direction_to_angles; only draw_map's file has it, never called
+060349AC put_picture_32         ; (where, rows, columns, first character): 32 to a row, from the bottom if it is flipped
+06035644 find_radar_dots        ; objects and shots near the player, turned with it, to radar_dots
+0603593C draw_radar_dots        ; into the radar's characters, then to the VDP2
+06035AE8 draw_player_on_map     ; the player's mark on the radar and the big map
+06039A68 remove_object_parts    ; (number, which part, how many): takes them out of the chain
+06039B78 remove_object_part     ; (number, which part)
+06039B94 remove_parts_from      ; (number of the first part, how many)
+06039C8C remove_this_part       ; (number of the part)
+06039CA8 add_object_parts       ; (number, how many)
+06039DB4 add_object_part        ; (number)
+06039E2C free_all_enemies       ; kinds 16 and higher
+06039E88 kill_all_objects
+06039EC4 set_object_parents     ; (number, bytes: the parent of each part)
+0603A54C angles_to_player_xy    ; (position, where to: two angles): the first in the plane of x and y ?
+0603A644 angles_to_player_yz    ; the same in that of y and z ?
+0603A874 side_of_x              ; (x): 3, or 1 if it is below 0
+0603A88C side_of_z              ; (z): 2, or 0 if it is below 0
+0603A8A4 side_of_direction      ; (x, z): by the greater of the two
+0603A8E0 push_limit_to_circle   ; (side, x, z, radius squared, limits of the four sides)
+0603A99C nearest_point_of_square ; (side, x, z of its middle, where to: x, z)
+0603AA5C limit_by_square        ; (side, x, z of its middle, radius squared, limits): if it is near enough
+0603F20C obj_item_taken         ; kind 25: what obj_item becomes: its picture rises for 16 frames
+060407E8 obj_helicopter         ; kind 18: argument 1: three missiles; else a gun
+06041248 obj_flying_robot       ; kind 20: stops, aims a big gun and shoots three times
+06041DB4 init_message
+06041ED4 draw_big_digit         ; (digit, where): 5 by 5 characters
+06041F74 draw_letter            ; (letter, where, characters in a row): 3 by 3
+060429EC draw_left              ; LEFT
+06042A84 draw_targets_left      ; the number, big
+06042FC0 draw_continue_count    ; the number after CONTINUE
+06043084 draw_time_up           ; TIME UP
+0604318C message_fly_task       ; in, waits, out; 1 at the end
+06043234 message_target_destroyed ; then LEFT and the number, or MISSION COMPLETE
+0604332C message_target_cleared ; then LEFT and the number
+060433F8 message_warning
+06043460 message_mission_complete
+060434C8 message_mission_failure
+06043530 message_game_over
+06043598 message_continue
+06043600 message_continue_count
+06043668 message_time_up
+060436D0 call_message           ; (routine)
+060436E0 run_message            ; the one by message_shown
+06043988 reset_chain
+06043DEC debug_text_x           ; "X :": it is a text, though it can be read as code
+06043DF0 debug_text_y
+06043DF4 debug_text_z
+06043DF8 debug_text_n
+06043DFC debug_text_p
+06043E00 debug_text_u
+06044EB8 obj_tripod             ; kind 34: a gun turret that walks on three legs
+06045C3C obj_hover_gunner       ; kind 35: hovers low around its place, three shots side by side
+06046134 forget_object_place    ; (number): so that the stage's map can put it there again
+06046668 obj_flamethrower       ; kind 40: on the ground: a row of flames grows from it and swings
+06046C5C obj_target             ; kind 8: a target to destroy; argument its number, -1 the last one: comes when it alone is left, and starts the boss
+0604739C obj_floating_sign      ; kind 49: hangs in the air and turns a quarter now and then; argument: which model
+060479AC obj_rocket_tank        ; kind 51: a bottle-shaped tank; hit, it flies up like a rocket and explodes ?
+06047B84 obj_car                ; kind 52: argument 0-3 which; hit, it jumps up and explodes
+06047D70 obj_sailboat           ; kind 53: argument 0-2 which; hit, it turns over and explodes
+06047F58 boss1_check_ahead      ; (position, yaw): not 0 if it can't walk on
+06048038 boss1_check_sides      ; (position, yaw): 1 and 2 for the sides that are closed
+06048188 boss_side_of_player    ; (position, yaw, where to: distance): 0 in front or behind, 1 or 2 which side
+06048228 boss_side_of_player_2  ; the same as boss_side_of_player, never called
+0604862C boss1_belly_gun        ; (number): aims, shoots kind 16
+06048864 boss1_detach_part      ; (number): makes it an object of its own
+06048A3C boss1_break_part       ; (number): when its life is 0 it falls off; returns its number, or -1
+06048C54 boss1_bend_leg         ; (number of the foot, how far): turns the shin and the thigh to it
+06048D40 boss1_keep_foot_down   ; (boss, foot): never called
+06048DC4 boss1_hang_leg         ; (boss, foot): while it is in the air
+06048E34 boss1_walk_leg         ; (speed, foot, frame, 0 or not: long or short steps)
+06048F64 draw_boss1_gauge       ; (part, its life when full; -1 takes the gauge away)
+06048FE8 boss1_parts            ; 30 of 28 bytes: parent, model, x y z, order, three angles, shape, radius, height, life, points
+0604AFF8 obj_boss1_broken_part  ; kind 65: turns and falls, with smoke if its argument says so
+0604B130 shot_boss1_belly_gun   ; kind 16
+0604B2BC shot_unused_17         ; kind 17: only frees the object that has the shot's number; nothing makes one
+0604B2D4 shot_boss1_turret      ; kind 18: a flash, then a thin beam
+0604B540 obj_boss1_light_pillar ; kind 66: where the boss leaps: a pillar of light, then a ring of blasts that grows
+0604DAB0 slFrameClipSize
+0604DB00 slNearClipFlag
+0604DB16 slDispPlaneLevel
+0604DB2C slWindowClipLevel
+0604DC48 rpara_init
+0604DD94 slOverPatRA
+0604DEF0 slSpecialCCalcModeNbg1
+0604E270 atn_Xp_Yp_Xy           ; the eight ends of slAtan
+0604E276 atn_Xm_Yp_Xy
+0604E280 atn_Xp_Ym_Xy
+0604E28A atn_Xm_Ym_Xy
+0604E292 atn_Xp_Yp_xY
+0604E29C atn_Xm_Yp_xY
+0604E2A4 atn_Xp_Ym_xY
+0604E2AE atn_Xm_Ym_xY
+06054874 slPutPolygon
+06055412 check_polygon_in_window ; part of slPutPolygon; the name is ours
+060554F0 MsCalcDepthFlat
+060556D4 CalcVertices
+06055700 calc_vertices_loop     ; the name is ours
+06055A28 check_polygon_in_range ; (r1 to r4 its corners): leaves out what is over 1024 away; the name is ours
+06055BB0 slDispPolygon
+060562CC slScrMatConv
+060562F4 slLookR
+06056314 slDispCenterR
+06056388 slPrintFX
+06058628 SpriteEntry            ; counts one more sprite; if there are too many or it is out of depth, slPutSprite ends with 0
+06058754 slInversMatrix
+06058B20 sword_trail_points
+06058CB8 sword_trail_polygons
+06058F38 sword_trail_attributes
+060590B8 sword_trail_model      ; points, how many, polygons, how many, attributes
+060590C4 sword_trail_polygon_count
+060590C8 sword_trail_attributes_now
+0605A640 radar_dot_counts       ; for each of 5 kinds of dots
+0605A650 radar_dots             ; five pointers: where the next dot goes
+0605CA28 player_walk_speed      ; x y z: before it is turned by yaw
+0605CA4C player_acceleration    ; how much its speeds change in a frame toward the wanted ones; ends a kick back too
+0605CA6C player_slip            ; in flight: how far its way lags behind where it points
+0605CA7E player_charge_end      ; 1 B was let go: missiles start; -1 cancelled
+0605CA88 player_weapon_wanted   ; 1 more than its number, 0 for none
+0605CA8E player_sword_frames
+0605CA92 player_pitch_turn      ; in flight, -24 to 24: grows while the stick is held
+0605CA94 player_yaw_turn        ; the same; also how it banks
+0605CAA8 player_picture_held    ; shown in place of the animation's
+0605CAAA player_picture_hold    ; for so many frames
+0605CAB5 player_homing_count    ; missiles out in this charge
+0605CAB6 player_sword_shot      ; number of its pshot_sword
+0605CAB8 player_jet_flame       ; number of its pshot_jet_flame
+0605CAC1 player_face_boss_frames
+0605CAC2 player_shoot_wait      ; frames until it can shoot after a charged shot
+0605CAC4 player_throttle_wait
+0605CAE2 player_destroyed
+0605CAE4 player_shoot_count     ; frames of shooting: when the next shot comes
+0605EF50 player_warp            ; x y z: where an object wants the player to be, or 0
+0605EF5C player_warp_angles
+0605EF62 player_form_wanted     ; odd: the plane, even: the robot; 0 for none
+0605F0F4 blast_hits             ; hits of blasts, for the chain
+0605F774 message_step
+0605F778 message_wait           ; frames it stays; -1 for good
+0605F790 message_frame
+0605F798 chain_shown            ; 0 when there is none
+06067D74 flying_character_count
+060682E4 message_fly_step       ; 0 in, 1 waits, 2 out
+060682E6 message_on
+060682EC message_shown          ; 0-8: destroyed, cleared, complete, failure, warning, time up, continue, count, game over
+060682EE message_frames         ; that flying in takes
+060682F2 boss1_flash            ; the object that lights up as it is destroyed
+060682F4 boss1_leap_step        ; 0 on the ground, 1-6
+060682F5 boss1_leap_wait
+06068300 boss1_line_wanted      ; 1 until the navigator has said that it is half destroyed ?
+060683F0 message_characters
+06069420 flying_characters      ; 10 bytes each: character, from, to, now, out to: column and row
+06069E30 camera_wanted
+060B8000 bezier_points          ; also room for other work
+
 [stage2]
 06026000 stage_main
+
+# --- stages 2 and 3
+06044B40 obj_dome_turret        ; kind 32: a dome on the ground with one gun: turns to the player, a burst now and then
+06044EB4 free_drone_laser       ; (number of the drone)
+06044EF0 obj_drone              ; kind 34: flies about; at a player on foot below it, turns its laser on, else a fan of three shots
+06045308 obj_crab_walker        ; kind 33: a dome on two legs: walks near its place and shoots
+06045A68 heavy_turret_parts     ; 5 of 10 bytes: parent, model, x y z
+06045A9C obj_heavy_turret       ; kind 35: opens when the player is near: two guns by turns, and missiles
+060462A8 obj_target             ; kind 8: a target, with a mark over it; when shot: TARGET DESTROYED. The one with argument -1 shows only when it is the last
+060467B4 obj_target_shield      ; kind 9: a dome over a target, which can't be hurt until the balls that circle it are shot
+06046A7C obj_drone_laser        ; kind 40: the beam from the drone to the ground, that sweeps, and the light where it ends
+06046D38 obj_searchlight        ; kind 48: a picture that swings to and fro from its foot ?
+06046EC8 obj_floating_sign      ; kind 49: hangs in the air and turns; three pictures, by its argument; falls when shot
+060470D8 obj_ad_balloon         ; kind 50: a ball high up with a long banner under it; falls when shot
+06047294 obj_blimp              ; kind 51: an airship with a sign that changes; goes round in a big circle; falls when shot
+060474F8 obj_car                ; kind 52: a parked car, four sorts by its argument; flies up and explodes when shot
+060476E4 shot_dome_turret       ; shot kind 16: a turning ball of light
+0604787C detach_part            ; (number): its angles and place become the ones it has in the world, all parents added up
+06047928 boss_parts             ; 16 of 36 bytes: parent, model, x y z, turning order, angles, middle, shape, sizes, life, points, flag
+06047B68 obj_boss_stage_2       ; kind 64: 16 parts. +12 its step: 0 comes in, 1 circles the player, 2 to 5 the attacks, -1 destroyed
+0604A0E0 obj_boss_ember         ; kind 72: a small picture that sinks and turns: a badly hurt boss loses them ?
+0604A1F0 obj_boss_orb           ; kind 74: a ball that flies in bursts: once any way, then at the player, three in all
+0604A5BC obj_boss_beam          ; kind 76: a thick beam down to the ground, growing wider, of two parts: its start and the rest
+0604A804 shot_boss_missile      ; shot kind 24: follows the player once it is near; explodes (kind 4)
+0604CB94 slOverPatRA            ; (pattern): what is outside the turning screen
+0604D070 atn_Xp_Yp_Xy               ; slAtan ends in one of eight, by the signs and which is bigger: the angle from the table
+0604D076 atn_Xm_Yp_Xy               ; slAtan ends in one of eight, by the signs and which is bigger: r5 - it
+0604D080 atn_Xp_Ym_Xy               ; slAtan ends in one of eight, by the signs and which is bigger: - it
+0604D08A atn_Xm_Ym_Xy               ; slAtan ends in one of eight, by the signs and which is bigger: r5 + it
+0604D092 atn_Xp_Yp_xY               ; slAtan ends in one of eight, by the signs and which is bigger: r4 - it
+0604D09C atn_Xm_Yp_xY               ; slAtan ends in one of eight, by the signs and which is bigger: r4 + it
+0604D0A4 atn_Xp_Ym_xY               ; slAtan ends in one of eight, by the signs and which is bigger: r4 + r5 + it
+06066FB8 target_shield_down     ; a byte for each target: 1 once its shield is gone
+
+# --- the same as in stage 1, but for what they call or read
+06033CA0 direction_to_angles_2
+0604B1C8 __eqsf2
+0604B224 __nesf2
+0604B39C __lesf2
+0604BB98 __adddf3
+0604BFD8 __muldf3
+0604C194 __divdf3
+0604C328 __eqdf2
+0604C388 __nedf2
+0604C3E8 __gtdf2
+0604C44C __gedf2
+0604C4B0 __ltdf2
+0604C510 __ledf2
 
 [stage3]
 06026000 stage_main
 
+# --- stages 2 and 3
+06044B40 aim_at_ship_or_player  ; (position, where to: x y z): the ship if it is there and near, else the player
+06044BC4 robot_poses            ; 4 of 36 bytes: three angles for each part
+06044C54 robot_pose             ; (number, pose 0 to 3, how many frames, frame): bends its parts on the way there
+06044E94 robot_parts            ; 6 of 12 bytes: parent, model, x y z, turning order
+06044EDC obj_robot              ; kind 32: a robot on foot: runs, jumps up walls and down, stops to shoot
+06045860 obj_flag               ; kind 48: waves by moving the model's points; a short pole if its argument is below 0
+060459B8 train_parts            ; 12 of 26 bytes: flags, what can hit it, shape, sizes, parent, model, x y z, turning order, life, points
+06045AF0 obj_train              ; kind 33: 12 parts: cars with cannons; goes round a square track, each car turning at the corner; a car's gun can be shot away
+06046F08 obj_hopper             ; kind 34: a machine on legs that jumps about and shoots at the top of a jump
+06047380 obj_floating_gun       ; kind 35: a ball with a gun, in the air: shoots at the ship or the player
+0604763C obj_looping_fighter    ; kind 36: flies in, pulls up into half a loop, shoots back and leaves
+060479A0 pod_carrier_parts      ; 3 of 18 bytes: parent, model, x y z, turning order, radius, life, points
+060479D8 obj_pod_carrier        ; kind 37: flies with two pods that leave it, circle the player and shoot, and come back; the disc has no models 72 and 73 for it, so maybe not used ?
+0604878C new_ship_exhaust       ; (number)
+060487BC draw_ship_shield       ; (number, 0 draw or 1 clear): the gauge under SHIP SHIELD
+0604883C ship_parts             ; 5 of 10 bytes: parent, model, x y z
+06048888 obj_ship               ; kind 8: the spaceship to protect: takes off, flies off, or is lost; +74 its shield, that goes down by chance while the player is far
+06049708 obj_escort             ; kind 39: one of the two robots that fly beside the ship: argument 0 or 1
+0604997C twin_cannon_parts      ; 3 of 12 bytes: parent, model, x y z, turning order
+060499A0 obj_twin_cannon        ; kind 40: a standing turret with two long barrels that jump back at each shot; aims at the ship or the player
+06049D90 obj_hatch_turret       ; kind 41: a gun under a lid in the ground: turns up when the player is near
+0604A30C obj_ship_exhaust       ; kind 42: a flame behind the ship, for 4 frames; the argument is the ship's number
+0604A41C obj_crate              ; kind 49: a box or a barrel, by its argument: flies up and explodes when shot
+0604A634 draw_boss_gauge        ; (full life, number of the part with the life, or below 0 to clear)
+0604A710 boss_parts             ; 22 of 28 bytes: parent, model, x y z, turning order, sizes, life, points and so on
+0604A978 obj_boss_stage_3       ; kind 64. +12 its step: 0 to 7, 8 destroyed; parts by place in the chain at +B0
+0604C4FC boss_set_pose          ; (number, pose): at once
+0604C5A8 boss_keep_pose         ; (number): notes where its parts are now, to blend from there
+0604C624 boss_blend_pose        ; (number, pose, how far to 0x10000)
+0604C764 boss_pose_task         ; (number): the pose at +D0, +D2 how far, +D4 how fast; then the one at +D8
+0604C85C boss_clear_pose        ; (number): no pose wanted, how far 0
+0604C894 boss_turn_head         ; (number): the part at +B2 follows the player, by 512 a frame, within limits ?
+0604CA10 boss_bend_tube         ; (number, part it goes to, its first part): the eight pieces along a curve between the two
+0604CCF0 step_two_angles        ; (angles, wanted, step): the second within 0x2000; nothing calls it
+0604CD80 boss_pull_part         ; (part, number, yaw ?, pitch ?): a speed back when it is out of its limits; nothing calls it ?
+0604CF78 boss_fire_part         ; (part, argument, step): 0 makes a kind 70 there, then the part jumps aside and back; nothing calls it ?
+0604D058 cut_part               ; (number): out of its chain, to be an object by itself where it is
+0604D168 boss_lose_part         ; (number, part): once the part has no life: cuts it and lets it fall, as kind 65
+0604D27C boss_explode_parts     ; (number): cuts and explodes each part from the one at +B4 on; nothing calls it
+0604D308 free_boss_objects      ; all of kind 68 and higher; nothing calls it
+0604D3D4 vector_to_roll_pitch   ; (x y z, where to: two angles, around x and z); nothing calls it
+0604D434 obj_boss_falling_part  ; kind 65: falls and explodes
+0604D53C obj_boss_pillars       ; kind 68: eight tall pillars in a ring that grows and turns, over the ground
+0604D84C obj_boss_pod           ; kind 70: hangs on a part, flies off, turns over and shoots missiles any way; it is in no table: not used ?
+0604DB78 shot_boss_missile      ; shot kind 16: follows the player for its first 35 frames; explodes (kind 4)
+0604FE54 slOverPatRA            ; (pattern): what is outside the turning screen
+06050330 atn_Xp_Yp_Xy               ; slAtan ends in one of eight, by the signs and which is bigger: the angle from the table
+06050336 atn_Xm_Yp_Xy               ; slAtan ends in one of eight, by the signs and which is bigger: r5 - it
+06050340 atn_Xp_Ym_Xy               ; slAtan ends in one of eight, by the signs and which is bigger: - it
+0605034A atn_Xm_Ym_Xy               ; slAtan ends in one of eight, by the signs and which is bigger: r5 + it
+06050352 atn_Xp_Yp_xY               ; slAtan ends in one of eight, by the signs and which is bigger: r4 - it
+0605035C atn_Xm_Yp_xY               ; slAtan ends in one of eight, by the signs and which is bigger: r4 + it
+06050364 atn_Xp_Ym_xY               ; slAtan ends in one of eight, by the signs and which is bigger: r4 + r5 + it
+06057436 MsCalc_Light_PAL    ; from a table of SGL's polygon routines: adds the light to the color
+0605746E MsCalc_Light_Tex  ; the same table: sets the picture, and the light by color or by shading table ?
+0605C43C boss_pose_places       ; 12 poses of 96 bytes: x y z of eight parts
+0605C8BC boss_pose_angles       ; 12 poses of 54 bytes: three angles of nine parts
+0606C6C0 ship_object            ; its number, or -1: the enemies aim at it when it is nearer than 0x400
+0606C6C4 escort_objects         ; their numbers
+
+# --- the same as in stage 1, but for what they call or read
+06033CA0 direction_to_angles_2
+0604E490 __eqsf2
+0604E4EC __nesf2
+0604E664 __lesf2
+0604EE60 __adddf3
+0604F2A0 __muldf3
+0604F45C __divdf3
+0604F5F0 __eqdf2
+0604F650 __nedf2
+0604F6B0 __gtdf2
+0604F714 __gedf2
+0604F778 __ltdf2
+0604F7D8 __ledf2
+0604D35C boss3_angles_between   ; the same as angles_between
+
 [stage4]
 06026000 stage_main
+
+# --- stages 4 and 5
+06044B40 get_player_position    ; (not used, where to: x y z)
+06044B5C aim_ahead_of_player    ; (position, speed of the shot, where to: x y z): where the player will be; below 0 if it can't be told
+06044C14 add_to_vector          ; (x y z, x y z): adds the second to the first
+06044C34 subtract_from_vector   ; (x y z, x y z)
+06044C54 scatter_in_space       ; (number): each part flies off by itself, turning, as kind 62
+06044E3C obj_space_debris       ; kind 62: until its time is over or it hits something, then explodes
+06044EB8 obj_stinger            ; kind 32: flies at the player in turns, lifts its long sting and shoots
+06045318 obj_gone               ; kind 33: only frees itself
+06045330 obj_spiny_turret       ; kind 34: floats, turns to where the player will be, fast shots in bursts; leaves an item
+06045648 carrier_rocket_open    ; (number): the three covers fly off
+06045758 obj_carrier_rocket     ; kind 35: flies up, drops its three covers and launches missiles all around
+06045B00 obj_space_robot        ; kind 36: keeps in front of the player and shoots, then flies off
+06046170 obj_twin_gun           ; kind 37: on the ground, two barrels, kicks back
+06046598 obj_gone_2             ; kind 38: the same
+060465B0 obj_mines              ; kind 39: a group of mines; when one is hit the others go off one by one
+06046990 obj_homing_mine        ; kind 41: drifts toward a player who is near, else around its place
+06046C34 obj_ground_gun         ; kind 42: turns to the player, shots of kind 3
+06047000 obj_asteroids          ; kind 43: a group of rocks, turning; bounce off walls
+06047660 obj_nothing_40         ; kind 40: does nothing
+0604766C choose_bomb_targets    ; the radar shows the places while one is carried, else the explosives
+060476F0 bomb_shield_blank
+060476FC obj_bomb_place         ; kind 8: a cube; takes the explosive that comes near, then it counts as a target destroyed
+06047AB8 bomb_shield_text       ; BOM SHIELD
+06047AC4 obj_bomb               ; kind 9: one of four explosives: the plane carries it in front of itself, the robot lets it go; its shield is its life; comes back to its first place when destroyed or left behind
+06048564 base_explodes_camera   ; (number, 0-3 which way it moves; 0x8000 added: starts it)
+06048768 obj_base_explodes      ; kind 4: all four are placed: the camera goes to each place, everything explodes, then the boss
+06048C7C obj_growing_light      ; kind 56: a sprite that grows, then another that grows and shrinks
+06048E1C boss4_range            ; (number): how far the player is: 0 below 2048, 1 below 3072, 2
+06048E88 boss4_shapes           ; two of 16 places
+06048F48 boss4_change_shape     ; (number, shape it had, frame of 32): moves the parts from one shape to the other
+06049190 boss4_part_place       ; (number, where to): where a destroyed part burns
+06049254 boss4_part_falls       ; (number): burns, drops and explodes; 1 at its end
+060494D0 boss4_launch           ; (number, kind, position, argument, from the end or not): new_object with its angles
+06049538 boss4_make_matrices    ; (number): of all parts, to boss4_matrices
+06049638 boss4_guns             ; 19 of 16 bytes: kind - 72, part, place, angles
+06049768 boss4_place_guns       ; (number): makes those of its 19 guns that are near the player
+060499AC boss4_light_color_table ; 32 of four colors
+06049AAC boss4_light_colors     ; (0-31): four colors for its lights
+06049B14 boss4_parts            ; 16 of 28 bytes: model, place, size, life, points
+06049D1C obj_boss_stage_4       ; kind 64: loads its data; steps: 0 shown, 1 chooses, 2 to 5 attacks (4 changes its shape), -1 destroyed
+0604BF4C obj_fire_trail         ; kind 69: thrown up and falls, with a tail of sprites
+0604C234 obj_boss4_jet          ; kind 66: a flame behind the object in its argument; nothing makes it ?
+0604C3B8 obj_boss4_big_beam     ; kind 67: a thick beam that opens and closes in front of the object in its argument; nothing makes it ?
+0604C6BC boss4_gun_raise        ; (number, y): moves it along its own y
+0604C744 obj_boss4_small_gun    ; kind 72: shoots if the player is on its side
+0604C9A8 obj_boss4_six_way_gun  ; kind 73: six shots in a ring
+0604CC40 obj_boss4_turret       ; kind 74: turns to the player, fast shots
+0604D038 obj_boss4_turret_2     ; kind 75: the same with other models
+0604D430 obj_boss4_missile      ; kind 77: drops, then turns to the player three times
+0604D738 obj_boss4_torpedo      ; kind 78: long, with a jet; straight on until it hits or its time is over
+0604DA1C obj_boss4_spinner      ; kind 76: rises, spins, then flies straight at the player
+0604DD30 obj_boss4_tentacle     ; kind 68: grows out of where a part was, follows the player, its tip shoots kind 31
+0604E1F0 obj_shot_flash         ; kind 70: a ball of light that shrinks
+0604E2C0 shoot_snake_laser      ; (position, yaw, pitch): eight shots of kind 30 in a chain, and a flash
+0604E38C shot_snake_laser       ; kind 30: the first one turns to the player once, the others follow it
+0604E590 shot_star              ; kind 31: straight, turning
+06050774 slOverPatRA    ; Sega's, name not known: (pattern) shown outside of plane RA
+06050C50 atn_Xp_Yp_Xy          ; slAtan's jump table: one for each eighth of the circle
+06050C56 atn_Xm_Yp_Xy
+06050C60 atn_Xp_Ym_Xy
+06050C6A atn_Xm_Ym_Xy
+06050C72 atn_Xp_Yp_xY
+06050C7C atn_Xm_Yp_xY
+06050C84 atn_Xp_Ym_xY
+06058D80 slInnerProduct         ; (x y z, x y z)
+0606ABB1 boss4_tentacles_off    ; -1: they fall apart
+0606ABB4 bombs_placed           ; a byte for each of the four
+0606ABB8 bomb_objects           ; a byte for each: its object, -1 when it is away
+0606ACAF bomb_carried           ; also: the boss's line was said
+0606C800 boss4_matrices         ; 48 bytes a part
+
+# --- the same as in stage 1, but for what they call or read
+06033CA0 direction_to_angles_2
+0604EDB0 __eqsf2
+0604EE0C __nesf2
+0604EF84 __lesf2
+0604F780 __adddf3
+0604FBC0 __muldf3
+0604FD7C __divdf3
+0604FF10 __eqdf2
+0604FF70 __nedf2
+0604FFD0 __gtdf2
+06050034 __gedf2
+06050098 __ltdf2
+060500F8 __ledf2
 
 [stage5]
 06026000 stage_main
 
+# --- stages 4 and 5
+06044B80 set_vector             ; (x y z, number): all three
+06044B90 check_far_in_room      ; (position): -1 if it is too far from the player to go on
+06044BE0 forget_object          ; (number, argument): not to be placed again; the argument for all its parts
+06044C14 put_on_wall            ; (number): to the nearest wall, facing away from it; 1 if there was one
+06044D8C distance_to_wall       ; (position, yaw, pitch): to 512
+06044E80 put_on_ceiling         ; (position)
+06044ED8 put_on_ground_if_low   ; (number): put_on_ground, unless its y is above a bound from the height map ?
+06044F38 do_nothing             ; nothing uses it
+06044F44 do_nothing_2           ; nothing uses it
+06044F50 forget_object_root     ; (number): the whole is not to be placed again; nothing uses it
+06044F7C obj_drum               ; kind 43: only stands there; small, breaks
+06045050 obj_keycard            ; kinds 8 and 32: the one of this room: touched, it is taken and counts as a target destroyed
+06045238 obj_tripwire_gun       ; kind 33: on a wall; who crosses its thin beam is shot at
+0604561C dome_turret_parts      ; 3 of 18 bytes
+06045654 obj_dome_turret        ; kind 34: on the ground or a wall, turns and shoots, kicks back
+06045BE0 obj_spiked_disc        ; kind 35: flies after the player, bounces off walls
+06045EEC obj_disc_launcher      ; kind 36: opens when the player is near and lets out discs, as many as its argument
+060461EC popup_turret_parts     ; 6 of 14 bytes
+06046240 obj_popup_turret       ; kind 37: its guns come out when the player is near; leaves an item
+06046CCC obj_crusher            ; kind 38: falls from the ceiling on who is under it, then goes back up
+06046F30 spike_gate_parts       ; 3 of 20 bytes
+06046F6C obj_spike_gate         ; kind 39: two posts and a bar with spikes that swings when the player is near
+0604733C obj_idle_machine       ; kind 40: three parts, only stands there
+06047478 obj_wall_crawler       ; kind 41: goes over the ground, walls and ceiling, and shoots
+06047D28 obj_elevator           ; kind 42: always there: near one its door closes, and the player goes to another room
+060482AC obj_boss_door          ; kind 9: lamps for the keycards; opens when all five are taken, closes behind the player, then the boss
+06048744 put_characters         ; (where, step, columns, first, rows)
+0604877C draw_floor_number      ; (frames so far, -1 to clear): letters one by one, then the number of the room
+06048878 boss5_poses            ; 4 of 18 times three angles
+06048A28 boss5_pose             ; (number): turns its parts from one of four poses to the next
+06048C2C point_ahead_of_object  ; (number, where to, distance): in the direction it flies
+06048D24 boss5_first_parts      ; 10 of 30 bytes
+06048E50 boss5_second_parts     ; 21 of 30 bytes
+060490C8 boss5_init             ; (number): loads the data, sets the parts of the form that begins
+060497B4 boss5_first_form       ; (number): floats and turns; steps: 0 comes, 1 moves and shoots missiles, 2 jumps and shoots around, 3 its shell falls off
+0604A440 boss5_second_form      ; (number): flies through the hall; steps: 0 comes, 1 flies on, 2 and 3 turn, 4 to 7 attacks with kinds 76, 75, 74, 73, -1 destroyed
+0604BD04 obj_boss_stage_5       ; kind 64: runs the form it has
+0604BD9C check_boss5_hall       ; (position): -1 if it is outside of the hall
+0604BDDC point_between          ; (from, to, how far 0 to 1, where to)
+0604BE3C clip_to_boss5_hall     ; (from, to, where to): stops at its walls
+0604BF40 obj_nothing_72         ; kind 72: does nothing
+0604BF4C obj_boss5_crawler      ; kind 73: four legs; walks on the ground or the ceiling and shoots
+0604C40C obj_boss5_needle       ; kind 76: a flash, then a fast needle to the wall
+0604C650 obj_boss5_ball         ; kind 74: bounces around the hall eight times, then shrinks
+0604C8A8 obj_boss5_beam         ; kind 75: one of six from the boss's middle, to the walls
+0604CC94 obj_boss5_beam_splash  ; kind 77: where a beam starts to hit the wall
+0604CD78 boss5_ribbon_colors    ; (0-7): colors that run along them
+0604CDF8 obj_boss5_ribbon       ; kind 65: one of eight that hang from the first form; bends as it moves, with points of its own
+0604D42C obj_boss5_light        ; kind 66: a pillar of light and rings, as the boss comes
+0604F8B4 slOverPatRA
+0604FD90 atn_Xp_Yp_Xy
+0604FD96 atn_Xm_Yp_Xy
+0604FDA0 atn_Xp_Ym_Xy
+0604FDAA atn_Xm_Ym_Xy
+0604FDB2 atn_Xp_Yp_xY
+0604FDBC atn_Xm_Yp_xY
+0604FDC4 atn_Xp_Ym_xY
+0605BD9C elevators              ; two of 10 bytes a room: x, z, room it goes to, which one there, yaw
+0606B9A0 boss5_ribbon_points    ; 8 of 25 points
+0606C300 boss5_ribbon_models    ; 8 of 20 bytes
+
+# --- the same as in stage 1, but for what they call or read
+06033CA0 direction_to_angles_2
+0604DEEC __eqsf2
+0604DF48 __nesf2
+0604E0C0 __lesf2
+0604E8BC __adddf3
+0604ECFC __muldf3
+0604EEB8 __divdf3
+0604F04C __eqdf2
+0604F0AC __nedf2
+0604F10C __gtdf2
+0604F170 __gedf2
+0604F1D4 __ltdf2
+0604F234 __ledf2
+
 [stage6]
 06026000 stage_main
 
+# --- stages 6 and 7, the menus and the ending
+06044B90 flat_distance_to_player; (position): without the height
+06044BD4 set_parts_argument     ; (number, argument): for all parts of the object
+06044C14 shoot_snake            ; (position, yaw, pitch): eight shots of kind 16, linked
+06044CD0 obj_car_or_crate       ; kind 63: stands there: one of two cars, with argument 0 one of two crates
+06044DE4 giant_snap_to_start    ; (giant 0-3, position): puts it exactly on its start when it is within 0x80 of it
+06044E50 obj_giant_manager      ; kind 33: one for the stage: moves the four along their routes while nobody is near, makes one (kind 8) when the player is within 0x500
+060451B4 giant_aim_foot         ; (foot, its place: three words): where on the ground the foot goes next, and where it comes from
+06045260 giant_move_foot        ; (foot): one frame of its step, in an arc
+0604533C giant_join_leg         ; (foot, leg or -1): turns and stretches the leg between body and foot
+06045480 giant_gun_task         ; (gun or -1): follows the player and shoots
+06045844 giant_place_foot       ; (foot, its place): puts it there at once
+06045890 giant_check_part       ; (part): the part, or -1 once it has been shot off
+060458F4 giant_part_places      ; x y z for each part
+06045954 giant_foot_places      ; x y z of the four feet; the angles of the three guns follow
+06045984 obj_giant              ; kinds 8 and 32: 16 parts: walks and turns by its route, stops to fire its beam; falls apart when its core is destroyed
+060472D0 obj_giant_beam         ; kind 34: a thick beam from the gun (its argument), three parts: grows longer; hurts
+06047618 obj_hover_tank         ; kind 35: two parts: body and two guns; drives after the player and shoots; with another argument than 0 it stands still
+06047E38 obj_hover_bike         ; kind 36: low over the snow, leans in turns, shoots three at once; crashes after a turn when destroyed
+060483EC obj_fighter            ; kind 37: plane: shoots pairs, drops bombs on a player near the ground
+06048A00 obj_flying_snake       ; kind 38: winged head and three tail parts that follow it; flies into the player; may shoot shot_snake at a plane
+06049030 obj_snow_spray         ; kind 39: (which of three models, and its speed in the high byte): what vehicles throw up; eight frames
+060491D0 shot_snake             ; kind 16: the first (argument 0) follows the player, the others take the place of the one before
+060493EC boss6_set_pose         ; (number, pose): each part's place and angles for the start of a movement
+060494A4 boss6_animations       ; number of steps and first pose of each
+060494C8 boss6_animate          ; (number): puts the parts between the poses of its animation (work 17), at step work 18 of 32
+06049850 boss6_hit_often        ; (number): 1 when it was hit in more than 8 frames without a pause of 8
+060498E8 boss6_player_range     ; (number): 0 within 0x200, 1 within 0x400, 2 farther
+06049954 boss6_parts            ; 24 bytes a part
+06049B64 obj_boss_stage_6       ; kind 64: 22 parts
+0604D914 obj_boss6_bomb         ; kind 72: flies, and on the ground becomes a spinning dome that grows, then shrinks
+0604DBDC obj_boss6_sword_trail  ; kind 78: (the blade): a band drawn behind the sword
+0604DF7C obj_boss6_jet          ; kind 73: the flame of its engines
+0604E118 shot_boss6_bolt        ; kind 30: turns after the player for 32 frames once it is within 0x200
+0604E3C4 shot_boss6_missile     ; kind 31: (speed, and frames to wait in the high byte): follows the player for 120 frames; can be shot down
+0604E768 obj_boss6_snow_spray   ; kind 74: like obj_snow_spray; four frames
+060509F4 slOverPatRA
+06050ED0 atn_Xp_Yp_Xy           ; the parts of slAtan, by the signs of x and y and which is larger
+06050ED6 atn_Xm_Yp_Xy
+06050EE0 atn_Xp_Ym_Xy
+06050EEA atn_Xm_Ym_Xy
+06050EF2 atn_Xp_Yp_xY
+06050EFC atn_Xm_Yp_xY
+06050F04 atn_Xp_Ym_xY
+06058334 CalcVertices
+0605CEDC giant_starts           ; four of 6 bytes: x, z, yaw
+0605CEF4 giant_routes           ; four of 32 bytes: high 4 bits 0 walk, 1 turn; low 4 how far; 0 begins again
+0605CF74 giant_parts            ; 18 bytes a part: parent, flags, life, turning order, shape, radius, height, model, points
+0605D194 boss6_trail_model
+0605D1A8 boss6_poses            ; 252 bytes each: x y z and three angles for each of 21 parts
+0606C3A8 giant_states           ; a byte for each: 0 far away, 1 there, 2 there and firing, below 0 destroyed
+0606C420 boss_start_wanted      ; the last giant was destroyed: the next frame makes obj_boss_start
+0606C49F boss6_half_said        ; the navigator has said that it is nearly beaten
+0606DEE0 camera                 ; which of cameras
+0606DFE0 boss6_trail_points     ; the points of the sword's band
+
+# --- the same as in stage 1, but for what they call or read
+06033CA0 direction_to_angles_2
+0604F028 __eqsf2
+0604F084 __nesf2
+0604F1FC __lesf2
+0604F9F8 __adddf3
+0604FE38 __muldf3
+0604FFF4 __divdf3
+06050188 __eqdf2
+060501E8 __nedf2
+06050248 __gtdf2
+060502AC __gedf2
+06050310 __ltdf2
+06050370 __ledf2
+
 [stage7]
 06026000 stage_main
+
+# --- stages 6 and 7, the menus and the ending
+06031D4C get_ceiling_height     ; (x, z): from ceiling_heights in room 0, else 0x200
+06031DAC get_ceiling_height_at  ; (position)
+06031DCC move_player_inside     ; (old position, new position): in small steps, pushed out of walls, floor and ceiling; below 0 when it touched the floor, above 0 the ceiling
+060320BC push_out_of_walls      ; (position, where to put the push): -1 if there is no way out
+060328A8 push_out_of_floor_or_ceiling; (position, where to put the push, 1 floor or -1 ceiling)
+06033054 check_off_map_or_solid ; (position): not 0 when it is off the map or inside something
+06033084 put_building           ; (where in the height map, its entry): this stage's own version
+0603366C load_map_around        ; this stage's own version
+060448C0 stop_at_walls          ; (position, speed, how far ahead, 1 to bounce): a bit for each direction in which it hit something
+06044C48 obj_barrel             ; kind 63: stands there
+06044D30 boss_7_check_part      ; (boss, part or -1): the part, or -1 once it has been shot off; the first two bosses use it
+06044D90 boss_7_1_launcher_task ; (boss, part): shoots a missile when work 28 of the boss is set
+06044E78 boss_7_1_arm_task      ; (boss, part): sends its flying arm off when work 30 of the boss is set
+06044F08 obj_boss_7_1           ; kind 32: 9 parts
+06045960 obj_boss_7_1_arm       ; kind 33: arm and its flame: flies at the player, then back to its place
+06045F58 obj_boss_drone         ; kind 34: small one that the first two bosses send out: goes about and shoots, then flies straight on
+060462A0 boss_7_2_turret_task   ; (part): follows the player, shoots spinning ones
+0604644C boss_7_2_cannon_task   ; (part): shoots fast ones in twos
+06046690 boss_7_2_launcher_task ; (part): missiles, only at the plane
+06046848 boss_7_2_flamer_task   ; (part): shot_flame, only at the robot
+0604695C obj_boss_7_2           ; kind 36: 16 parts
+06047310 shot_flame             ; kind 16: flame of 16 frames
+06047480 wall_gun_parts
+060474A4 obj_wall_gun           ; kind 37: base and gun, on the floor or the ceiling; follows the player and shoots
+06047914 obj_roller             ; kind 38: thick roller that rolls to and fro between walls (argument & 3: its size); can't be destroyed
+06047AE4 obj_crawler            ; kind 39: body on four feet and a gun; goes along the walls and shoots
+06048374 check_far_inside       ; (position): -1 more than 0x580 from the player in x or z
+060483B4 obj_room_doors         ; kind 8: the way from one room to the next: opens when the room is won, closes behind the player and changes the room
+06048ADC obj_last_navigator_door; kind 9: closed wall in room 0 until six navigators are cleared; with exactly six the last navigator stands there instead
+06048C4C boss_7_3_animate       ; (number): puts its parts between two of boss_7_3_poses
+06048FF4 boss_7_3_fold          ; (number, angle, angle more for the height): makes all parts narrower and lower by the sines
+060490BC boss_7_3_tail_task     ; (number): each part after the seventh hangs from the one before it and drags behind
+0604924C boss_7_3_parts         ; 26 bytes a part
+060494A4 obj_boss_7_3           ; kind 56: 23 parts
+0604A554 check_off_boss_room    ; (position): -1 outside the third boss's room
+0604A590 obj_boss_7_3_ball      ; kind 57: thrown ball; bursts into a fan of shots or missiles
+0604A848 obj_boss_7_3_shock_ring; kind 58: ring round where it hits the ground
+0604A94C obj_boss_7_3_pillar    ; kind 59: pillar that goes along the ground, rising and sinking
+0604AAEC obj_boss_7_3_ball_trail; kind 60: (number of the pole): ball that shrinks where the pole's end was; shoots once
+0604AC60 step_by_4              ; (value, wanted): the value, up to 4 nearer
+0604AC90 last_boss_parts        ; 32 bytes a part: model, x y z, turning order, three angles, middle, shape, radius, height, what is special
+0604AFB0 last_boss_start        ; (number): loads its music and voices, makes the parts
+0604B478 last_boss_act          ; (number): its attacks by step: 0 waits and talks, 1 chooses, 2 mines, 3 bits, 4 beams, 5 bombs, 6 turns and shoots, -1 changes to the second form, -2 dies
+0604CDC4 last_boss_move         ; (number): flies about, small shots, gauge, end of each form, and all parts' angles
+0604DDE0 obj_last_boss          ; kind 64: 25 parts
+0604DEA0 stop_at_last_room      ; (from, to, where to put it): cuts the line at the walls, floor and ceiling of the last boss's room
+0604DFA4 obj_last_boss_wheel    ; kind 72: (number of the boss): eight blades in a wheel round it
+0604E1A8 obj_last_boss_mine     ; kind 73: sinks, floats after the player, then bursts into a fan of shots
+0604E50C obj_last_boss_bomb     ; kind 74: drops, slides along the floor, then a spinning blast that grows and shrinks
+0604E880 last_boss_bit_choose_side; (number): by chance, from which side it shoots
+0604E8FC obj_last_boss_bit      ; kind 75: (which of two): one of its cannons: flies round the player, shoots three times, goes back
+0604EEF4 obj_last_boss_beam     ; kind 76: two ends and the beam between them, as far as the player or a wall
+0604F2D8 shot_last_boss_bolt    ; kind 30: (speed): turns after the player for 32 frames once it is within 0x200
+0604F580 shoot_last_boss_snake  ; (position, yaw, pitch): four shots of kind 31, linked
+0604F63C shot_last_boss_snake   ; kind 31: the first (argument 0) follows the player, the others take the place of the one before
+0604F880 obj_goal_crystal       ; kind 68: crystal in a pillar, after the last boss: when the player comes near it speaks, and the stage ends
+0604FAF4 last_boss_talk_times   ; frames speaking and silent by turns; -1 next face, 0 the end
+0604FB66 last_boss_talk_times_after; the same for the talk after the fight
+0604FB94 last_boss_face_file    ; "PW07.DAT"
+0604FBA0 last_boss_voice_file   ; "VCDM.DAT"
+0604FBAC obj_last_boss_talk     ; kind 6: (0 before the fight, 1 after): the boss's face and voice, the camera between it and the player
+060522F4 slOverPatRA
+060527D0 atn_Xp_Yp_Xy           ; the parts of slAtan, by the signs of x and y and which is larger
+060527D6 atn_Xm_Yp_Xy
+060527E0 atn_Xp_Ym_Xy
+060527EA atn_Xm_Ym_Xy
+060527F2 atn_Xp_Yp_xY
+060527FC atn_Xm_Yp_xY
+06052804 atn_Xp_Ym_xY
+06059C34 CalcVertices
+0605D574 ceiling_heights        ; a word for each square of 0x400, in units of 16
+0605E7FC boss_7_1_parts         ; 18 bytes a part
+0605E89E boss_7_1_part_places   ; x y z for each part
+0605E8D4 boss_7_2_parts         ; 18 bytes a part
+0605E9F4 boss_7_2_part_places   ; x y z for each part
+0605EA54 room_doors             ; for each room 12 bytes: x, z and direction of the way in and of the way out
+0605EA9C boss_7_3_poses         ; 84 bytes each: x y z and three angles for each of 7 parts
+
+# --- the same as in stage 1, but for what they call or read
+06050940 __eqsf2
+0605099C __nesf2
+06050B14 __lesf2
+06051310 __adddf3
+06051750 __muldf3
+0605190C __divdf3
+06051AA0 __eqdf2
+06051B00 __nedf2
+06051B60 __gtdf2
+06051BC4 __gedf2
+06051C28 __ltdf2
+06051C88 __ledf2
 
 [ending]
 06026000 ending_main
@@ -1253,6 +2962,51 @@
 0602AEBC set_window_1
 0602AEEC set_window_2
 0602B048 run_part
+
+# --- the movie player
+0602BA28 CPK_Finish             ; closes the library
+0602BBE0 CPK_VblIn
+0602BC50 CPK_Pause              ; (movie, on, off or at the next key frame): whether it is
+0602BD38 CPK_SetPan             ; (movie, 0 to 31)
+0602BD68 CPK_SetVolume          ; (movie, 0 to 7)
+0602BD98 CPK_SetSpeed           ; (movie, speed, with sound or not)
+0602BDC8 CPK_EntryNext          ; (movie): the one to play next
+0602BE9C CPK_CheckChange        ; whether CPK_Change can: 0 yes, 1 too little data, 2 none entered, 3 too large a header
+0602C0DC CPK_GetErr             ; the last error
+0602C10C CPK_SetCpu             ; (1 the master alone, 3 both)
+0602C2BC CPK_SetKeyOutRange     ; (movie, range): the color that is see-through
+0602C2EC CPK_SetSilenceRate     ; (movie, rate)
+0602C3B4 CPK_AllocScuDsp        ; takes the SCU's DSP, for copying: whether it could
+0602C3CC CPK_FreeScuDsp         ; gives it back
+0602CF60 CPK_StmChgTask         ; (mode): 0: CPK_Task runs the whole server; else it only copies its own stream
+0602CF70 CPK_SetStmServerCall   ; (on or off): whether CPK_Task reads from the stream itself
+0602D0E8 CPK_MeGetErrCode
+0602E488 CPK_MeEntryNext        ; (movie)
+060323E0 stm_version            ; its text
+06035A60 slScrTransparent
+06035A68 slPriority             ; (screen, priority)
+
+# --- stages 6 and 7, the menus and the ending
+06026018 run_ending             ; ending_loop, then what is to run next
+060265EC part_stage_head        ; kind 0 of select: slides in from above and below
+06027168 part_briefing_title    ; kind 8 of select: slides in from below
+06027280 part_briefing_arrow    ; kind 9 of select: blinks while there is more to read
+060273AC part_briefing_map      ; kind 10 of select: the stage's model turns
+0602744C part_briefing_target   ; kind 11 of select: the target's model rises, turns, and changes for the next
+060279E8 part_briefing_mark     ; kind 12 of select: a place on the map
+06027D9C part_navigator_names   ; kind 14 of select: seven names, the chosen one bright
+0602844C part_navigator_data    ; kind 15 of select: writes about the navigator, letter by letter
+06028B50 open_stream_group      ; STM_Init for 12 streams, and one group for all movies
+0602C1D8 memPreloadMovie        ; what a movie in memory has for CPK_PreloadMovie: returns 0
+0602C1E4 memSetLoadNum          ; the same for CPK_SetLoadNum
+0602C3A8 memSetTrMode           ; the same for CPK_SetTrModeCd
+0602C87C cpkstm_loadDummy       ; stands for a stream's reading when the movie is destroyed: returns 0
+0602D138 cpk_InitPcm
+06032DA0 stm_aborttrans
+0603A4BC DMA_CpuSetComPrm
+0603A6D0 movie_files            ; BS_OP.CPK, MAIN_ED.CPK and one for each navigator, 16 bytes each
+06028C00 movie_stream_close     ; calls STM_Close
+06028C18 movie_vblank           ; calls CPK_VblIn
 
 [ranking]
 06026000 ranking_main
@@ -1315,5 +3069,17 @@
 0602A2D0 slScrMosaicOn          ; (screens)
 0602A2DC slScrMosSize           ; (across, down)
 
+# --- the movie player
+0602A220 slColorCalcOn
+
 [error]
 06026000 error_main
+
+# --- the movie player
+06026018 error_main_2           ; the same as error_main; nothing uses it
+0602624C init_error_screen      ; the text, 16 characters a line
+060264BC error_loop             ; shows the text of next_program and waits: 0, 1 until the console is reset; 2: A goes on, B leaves for the CD player; 3: B goes on; 4, 5: goes on at once
+06026C60 slScrTransparent       ; (which planes): their color 0 is drawn
+06026C68 slPriority             ; (plane, number)
+06026C80 error_texts            ; 0 no backup memory, 1 no cartridge memory, 2 no room, 3 can't load, 4 no room for the new record, 5 can't save
+06026CA0 error_text_length

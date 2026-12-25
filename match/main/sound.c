@@ -1,12 +1,12 @@
 #include "game.h"
 
-extern u8 SND_StopSnd(void), SND_StopDsp(void), sound_change_map(u8 map);
+extern u8 SND_OffAllSound(void), SND_StopDsp(void), SND_ChgMap(u8 map);
 extern s16 sound_map;
 extern void slSynch(void);
 
 u8 sound_try_all_off(u8 map)
 {
-    return SND_StopSnd();
+    return SND_OffAllSound();
 }
 
 u8 sound_try_dsp_stop(u8 map)
@@ -17,7 +17,7 @@ u8 sound_try_dsp_stop(u8 map)
 u8 sound_try_change_map(u8 map)
 {
     sound_map = map;
-    return sound_change_map(map);
+    return SND_ChgMap(map);
 }
 
 void sound_set_map(u8 map)

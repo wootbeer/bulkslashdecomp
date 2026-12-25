@@ -18,3 +18,68 @@
 06014A38
 06014A3A
 06014A40
+# SGL's, told from Sega's library (the same bytes there): called through tables, or found one instruction off without this
+06004002        # slStartSGL: the start, one instruction later
+0601BDEC        # slIntBackPortMode
+0601BE74        # slSmpcDirectAccess
+0601BEDC        # slClearPeripheral
+0601C358        # slSendSmpcCommand
+0601CB54        # NoOperation
+0601CB64        # NoOperation
+0601CF7C        # slSetSprTVMode
+0601D502        # slCharNbg3
+0601D540        # slPageNbg3
+0601EBC6        # slExtDigitalDev
+0601EC18        # slExtAnalogDev
+0601EC48        # slExtKeyBoardDev
+0601EC4C        # slExtMegaDriveDev
+0601EEC0        # SlaveSHMain
+0601F340        # SlaveControl
+0601F3EC        # sbNoOperation
+0601F4BA        # sbPolygonPutLevel
+0601F4C2        # sbInitialize
+0601F660        # sbSelectWindow
+0601FAC4        # NoOperation
+0601FAE2        # trans_bank06
+0601FB4C        # trans_bank01
+0601FBB0        # trans_bank11
+0601FC56        # clear_bank11
+0601FC7E        # clear_bank06
+0601FC90        # clear_bank01
+0601FD60        # PCM_CpuTrans
+06020590        # SlSBase_CEN
+060205CC        # SlSBase_MIN
+06020610        # SlSBase_MAX
+06020654        # SlSBase_BFR
+06020678        # SlSBase_CEN_N
+060206BC        # SlSBase_MIN_N
+06020708        # SlSBase_MAX_N
+06020754        # SlSBase_BFR_N
+0602077E        # SlSBase_NEAR
+06021000        # SetTexture
+0602100C        # SetPolygon
+06021014        # SetPosition
+06021022        # SetPosition2
+0602104C        # stvtc_4
+06021104        # stvtc_3
+06021230        # SlClipCheck
+060212CA        # SlClipOut
+06021310        # stvtc_1
+06021324        # stvtc_2
+06021338        # stvtc_0
+060214EC        # Zoom_CB
+060214F6        # Zoom_CT
+06021572        # Zoom_LB
+0602157A        # Zoom_RB
+06021582        # Zoom_RT
+06021584        # Zoom_RBT
+06021588        # Zoom_Vert
+0602158C        # Zoom_LT
+060215EC        # Zoom_RC
+060215F6        # Zoom_LC
+06021672        # Zoom_ZZ
+0602167E        # Zoom_CC
+# SGL: pieces of slPutPolygonX that a table of its own points to (the other stages have them too, still as data)
+[stage3]
+06057436
+0605746E

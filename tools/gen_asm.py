@@ -60,7 +60,9 @@ class Writer:
         constant = {}
         for a, n in c.pools.items():
             if n == 4:
-                constant[a] = self.label(m.long(a))
+                v = m.long(a)
+                constant[a] = local[v] if v in local and v not in c.functions and v not in self.names \
+                    else self.label(v)
         for a in self.names:
             if m.has(a):
                 self.label(a)
