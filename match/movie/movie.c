@@ -2,8 +2,8 @@
 #include "game.h"
 
 extern u8 dma_cpu_dis_adr[], movie_files[], movie_picture[], movie_variables_end[], movie_file_error_text[], stream_work[], movie_error_text[];
-extern u8 movie_ring_buffer[], movie_work[], data_0602AB4C[], cpk_process_copy_cb_tbl[], cpk_process_tbl_2[];
-extern s8 data_060FFC12;
+extern u8 movie_ring_buffer[], movie_work[], cpk_process_copy_cb_tbl[], cpk_process_tbl_2[];
+extern s8 SynchConst;
 extern s32 movie_picture_bytes, stream_group, BIOS_EXIT_TO_CDPLAYER[], cpkstm_server_call, cpkstm_trans_mode, cpk_err_func[], cpk_err_obj;
 extern s32 cpk_hn_next, cpkd_sys[], stm_mng_ptr;
 extern s16 movie_sprite[];
@@ -31,7 +31,7 @@ void play_movie(void)
 
     for (p = dma_cpu_dis_adr; p < movie_variables_end; p++)
         *p = 0;
-    data_060FFC12 = 1;
+    SynchConst = 1;
     slIntFunction(0);
     slIntFunction(movie_vblank);
     slInitSynch();
@@ -351,7 +351,7 @@ void CPKD_SetMode(s32 on)
 
 void CPKD_Init(void)
 {
-    strncpy(cpkd_sys, data_0602AB4C, 16);
+    strncpy(cpkd_sys, "cpkd_sys_start", 16);
     CPKD_SetMode(0);
     CPKD_SetPrintAddr(0x4000000, 0x47FFFF0);
 }

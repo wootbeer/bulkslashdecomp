@@ -12,8 +12,8 @@
 #define PAD_L 0x0008
 #define PAD_R 0x0080
 
-extern u16 data_06023430, data_060235E8, data_0602363A, data_06023634;
-extern u16 data_06023432, data_0602356E, data_0602356C, data_06023526;
+extern u16 button_robot_left, button_robot_right, button_robot_turn_left, button_robot_turn_right;
+extern u16 button_plane_left, button_plane_right, button_plane_turn_left, button_plane_turn_right;
 extern u16 button_a, button_b, button_c, button_x, button_y, button_z;
 extern u16 button_up_2, button_up, button_down_2, button_down;
 
@@ -41,14 +41,14 @@ void set_buttons(u16 layout)
     buttons[6] = PAD_UP;
     buttons[7] = PAD_DOWN;
     p = &turns[layout & 3];
-    data_06023430 = p->a;
-    data_060235E8 = p->b;
-    data_0602363A = p->c;
-    data_06023634 = p->d;
-    data_06023432 = p->e;
-    data_0602356E = p->f;
-    data_0602356C = p->g;
-    data_06023526 = p->h;
+    button_robot_left = p->a;
+    button_robot_right = p->b;
+    button_robot_turn_left = p->c;
+    button_robot_turn_right = p->d;
+    button_plane_left = p->e;
+    button_plane_right = p->f;
+    button_plane_turn_left = p->g;
+    button_plane_turn_right = p->h;
     button_a = buttons[0];
     button_b = buttons[1];
     button_c = buttons[2];

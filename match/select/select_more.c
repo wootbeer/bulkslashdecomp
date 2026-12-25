@@ -6,9 +6,9 @@ extern s16 stage, menu_frames;
 extern s32 slCos(), slSin(), slMulFX();
 extern s16 data_06014F7E;
 extern Part parts[64];
-extern s8 data_06022513;
+extern s8 stage_low;
 extern u8 stage_cleared[];
-extern SelectMenu data_06014F7C;
+extern SelectMenu menu_state;
 extern void free();
 
 void part_stage_globe(s16 number)
@@ -26,7 +26,7 @@ void part_stage_globe(s16 number)
         for (i = 0; i <= 1; i++) {
             parts[part].draw_flags |= -32640;
             parts[part].model = 7;
-            if (data_06014F7C.step == i)
+            if (menu_state.step == i)
                 parts[part].frame = 0;
             else
                 parts[part].frame = 1;
@@ -39,7 +39,7 @@ void part_stage_globe(s16 number)
             globe++;
             part = parts[part].after;
         }
-        if (data_06014F7C.step <= 1)
+        if (menu_state.step <= 1)
             for (i = 0; i <= 5; i++) {
                 parts[part].turn_order = 2;
                 parts[part].model = i;
@@ -74,8 +74,8 @@ void part_stage_globe(s16 number)
         parts[part].position.x = (parts[part].position.y = (parts[part].position.z = 0));
         parts[part].offset.x = 0x400000;
         parts[part].hidden = -1;
-        if (data_06014F7C.step <= 1)
-            parts[part].parent = data_06022513 + 2;
+        if (menu_state.step <= 1)
+            parts[part].parent = stage_low + 2;
         else
             parts[part].parent = 2;
         parts[part].color = 192;
@@ -85,7 +85,7 @@ void part_stage_globe(s16 number)
     }
     switch (parts[number].step) {
     case 0:
-        if (data_06014F7C.step <= 1) {
+        if (menu_state.step <= 1) {
             part = number;
             for (i = 0; i <= 1; i++) {
                 parts[part].angle.y += speeds[parts[part].work[1]];
@@ -105,25 +105,25 @@ void part_stage_globe(s16 number)
             parts[part].scale.x = (parts[part].scale.y = (parts[part].scale.z = slMulFX(parts[number].work[0] * 1024, 0x20000)));
         }
         if (++parts[number].work[0] == 64)
-            if (data_06014F7C.step <= 1) {
+            if (menu_state.step <= 1) {
                 parts[number].step++;
                 parts[number].work[0] = 0;
-                if (!data_06014F7C.step) {
+                if (!menu_state.step) {
                     parts[number].work[1] = parts[number].angle.y;
-                    data_06014F7C.move = -1;
+                    menu_state.move = -1;
                 } else {
                     parts[number].work[1] = parts[parts[number].after].angle.y;
-                    data_06014F7C.move = 1;
+                    menu_state.move = 1;
                 }
             } else
                 parts[number].step = 2;
         break;
     case 1:
-        if (data_06014F7C.step)
+        if (menu_state.step)
             i = parts[number].after;
         else
             i = number;
-        if (data_06014F7C.move > 0) {
+        if (menu_state.move > 0) {
             part = (u16)(places[stage] + parts[number].work[1] + 0x4000);
             parts[i].angle.y = parts[number].work[1] - slMulFX(parts[number].work[0] << 12, part);
         } else {
@@ -133,11 +133,11 @@ void part_stage_globe(s16 number)
         if (++parts[number].work[0] > 16) {
             parts[number].work[1] = parts[i].angle.y;
             parts[number].step++;
-            data_06014F7C.move = 0;
+            menu_state.move = 0;
         }
         break;
     case 2:
-        if (data_06014F7C.move) {
+        if (menu_state.move) {
             parts[number].step = 1;
             parts[number].work[0] = 0;
             parts[number].work[2] = 1;
@@ -152,8 +152,8 @@ void part_stage_globe(s16 number)
         }
         if (parts[number].step != 2) {
             parts[part].hidden = -1;
-            if (data_06014F7C.step <= 1)
-                parts[part].parent = data_06022513 + 2;
+            if (menu_state.step <= 1)
+                parts[part].parent = stage_low + 2;
             else
                 parts[part].parent = 2;
             parts[number].work[3] = 8;

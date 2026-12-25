@@ -1,8 +1,8 @@
 /* Parts */
 #include "menu.h"
 
-typedef struct { u16 picture, flags, color, gouraud, mode; } Sprite;
-extern s16 data_06039020[], data_060366D0[], data_060FFC70;
+typedef struct { u16 picture, flags, color, gouraud, mode; } PartSprite;
+extern s16 window_edges[], part_draw_modes[], window_depth;
 extern Part parts[64];
 extern u8 free_part_count;
 extern s8 free_parts[], part_counts[];
@@ -13,22 +13,22 @@ extern s32 slPushMatrix(), slPopMatrix(), rotate_matrix(), slPutSprite(), slPutP
 
 void set_window_1(s16 left, s16 top, s16 right, s16 bottom, s16 middle_x, s16 y)
 {
-    data_06039020[0] = left;
-    data_06039020[1] = top;
-    data_06039020[2] = right;
-    data_06039020[3] = bottom;
-    data_06039020[4] = middle_x;
-    data_06039020[5] = y;
+    window_edges[0] = left;
+    window_edges[1] = top;
+    window_edges[2] = right;
+    window_edges[3] = bottom;
+    window_edges[4] = middle_x;
+    window_edges[5] = y;
 }
 
 void set_window_2(s16 which, s16 value, s16 amount, s16 mode, s16 extra, s16 extra2)
 {
-    data_06039020[6] = which;
-    data_06039020[7] = value;
-    data_06039020[8] = amount;
-    data_06039020[9] = mode;
-    data_06039020[10] = extra;
-    data_06039020[11] = extra2;
+    window_edges[6] = which;
+    window_edges[7] = value;
+    window_edges[8] = amount;
+    window_edges[9] = mode;
+    window_edges[10] = extra;
+    window_edges[11] = extra2;
 }
 
 void init_parts(void)
@@ -246,7 +246,7 @@ void draw_part(s8 number)
     s32 on_screen[2];
     s32 *models;
     s32 *p;
-    Sprite sprite;
+    PartSprite sprite;
     s32 model, shape;
 
     while (number >= 0) {
@@ -261,7 +261,7 @@ void draw_part(s8 number)
                 sprite.flags = ((parts[number].sprite_flags & 4) << 6) | 0x1080;
                 sprite.color = parts[number].color;
                 sprite.gouraud = 0;
-                sprite.mode = data_060366D0[((u16)parts[number].sprite_flags >> 8) & 15] | ((parts[number].sprite_flags & 3) << 4) | 2;
+                sprite.mode = part_draw_modes[((u16)parts[number].sprite_flags >> 8) & 15] | ((parts[number].sprite_flags & 3) << 4) | 2;
                 switch (parts[number].draw_flags & 0x300) {
                 case 0:
                     slPutSprite(place, &sprite, parts[number].sprite_angle);
@@ -302,12 +302,12 @@ void draw_parts(void)
     s8 i;
 
     slPushMatrix();
-    slWindow(data_06039020[0], data_06039020[1], data_06039020[2], data_06039020[3], data_060FFC70, data_06039020[4], data_06039020[5]);
+    slWindow(window_edges[0], window_edges[1], window_edges[2], window_edges[3], window_depth, window_edges[4], window_edges[5]);
     for (i = 0; i <= 63; i++) {
         if (parts[i].flags & 1 && parts[i].flags & 2 && parts[i].flags < 0 && !(parts[i].flags & 2048))
             draw_part(i);
     }
-    slWindow(data_06039020[6], data_06039020[7], data_06039020[8], data_06039020[9], data_060FFC70, data_06039020[10], data_06039020[11]);
+    slWindow(window_edges[6], window_edges[7], window_edges[8], window_edges[9], window_depth, window_edges[10], window_edges[11]);
     for (i = 0; i <= 63; i++) {
         if (parts[i].flags & 1 && parts[i].flags & 2 && parts[i].flags < 0 && parts[i].flags & 2048)
             draw_part(i);

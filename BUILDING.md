@@ -35,3 +35,10 @@ Needs that compiler, Cygnus 2.7-96Q3 for the Saturn, which isn't in the repo: pu
 - `tools/codemap.py`: finds the code; run it for how much of each program is code
 - `tools/names.py`: names, and the same routine in several programs
 - `tools/gen_asm.py`: makes the assembly, and counts the names
+- `tools/left.py`: which of the game's routines have no matching C yet
+
+For finding C that matches (these need `pycparser`):
+- `tools/autodraft.py`: a first draft of each routine, in `build/draft/`
+- `tools/trydraft.py PROGRAM FILE`: compiles several versions of a routine and shows how far each is from the original
+- `tools/permute.py PROGRAM ROUTINE`: makes small changes to a draft until it matches
+- `tools/adopt.py PROGRAM`: puts the drafts that match in `match/`, in the files that `match/files.txt` lists

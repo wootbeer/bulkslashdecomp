@@ -1,24 +1,67 @@
 /* Map */
 #include "stage.h"
 
-typedef struct { s16 x, height, z; u16 kind; } Placed;
 typedef struct { s32 heights; s8 x, z, width, depth; } Shape;
-typedef struct { u16 count; s16 number, x, z; Placed buildings[15]; } MapSquare;
 extern struct { s16 width, height, depth; } building_sizes[];
-extern s16 data_0605C9C4, stage, highest_y, data_0605C86C, data_0605C97C, data_0605C9BA, data_0605C9BE, data_0605CAF2, data_0605F0F2;
-extern s16 data_0605C9B6, data_0605DEF0, data_0605EF3A, room, data_0605A750, data_0605C9B2, data_0605C9B4, data_0605C9BC, data_0605C9C2;
-extern s16 data_0605C9C6, data_0605C9CC, data_0605C9E4, data_0605DE60, data_0605DE62, data_0605F0F6, data_0605F0F8, view_distance, data_0605DEEE;
-extern s16 room_shown;
-extern s32 data_0605C868, data_0605EF68, data_0605C9D4, data_0605CAEC, data_0605EF3C, data_0605EFA8;
-extern u16 data_0605C860, data_0605C9E8, data_0605DE64, data_0605EF6C, camera;
+extern s16 default_ground_type, stage, highest_y, map_column_to_z, map_shift_x, map_square_x, map_column_to_x, map_row_left, map_shift_z;
+extern s16 map_square_z, map_column_left, lowest_y, room, map_unused_1, map_unused_3, map_unused_2, map_unused_5, map_unused_7, map_unused_4;
+extern s16 map_unused_8, map_unused_9, map_unused_6, map_unused_10, view_distance, far_fade_distance, room_shown;
+extern s32 map_middle_z, map_middle_x, map_before_z, map_before_x, sky_move_x, sky_x, sky_y, sky_move_y;
+extern u8 building_hidden[], ground_matrix[];
+extern MapSquare *map_parts;
 extern Player player;
-extern u8 building_hidden[], data_0605C980[];
-extern MapSquare *data_0605A218;
+extern u16 map_row_x, map_row_to_x, map_row_to_z, map_column_x, map_column_z, map_row_z, camera;
 extern Camera cameras[4];
 extern Matrix view_matrix;
-extern void load_map_square(), follow_map(), slLoadMatrix(), slTranslate(), slCurRpara(), slDispCenterR(), slGetMatrix(), slGetTranslate();
-extern void slLoadTranslate(), slLookR(), slRotX(), slScale(), slScrMatConv(), slScrMatSet(), slUnitMatrix(), sl16MapRA();
 extern s32 slAtan(), slSquart(), slConvert3Dto2D(), slCos(), slMulFX(), place_objects_around();
+extern void slLoadMatrix(), slTranslate(), slCurRpara(), slDispCenterR(), slGetMatrix(), slGetTranslate(), slLoadTranslate(), slLookR(), slRotX();
+extern void slScale(), slScrMatConv(), slScrMatSet(), slUnitMatrix(), sl16MapRA();
+
+s32 push_from_corner(position, corner, slope, end_point)
+    Vector *position;
+    Vector *corner;
+    s16 *slope;
+    Vector *end_point;
+{
+    struct 
+{ s32 x; s32 y; } d;
+    struct 
+{ s32 x; s32 y; } e;
+    s32 t, result;
+
+    d.x = slope[0] * 0x10000 + corner->x - position->x;
+    d.y = slope[1] * 0x10000 + corner->y - position->y;
+    t = -(d.x * slope[2] + d.y * slope[3]) >> 1;
+    e.x = t * slope[2] + d.x;
+    e.y = t * slope[3] + d.y;
+    if (((e.x < 0) ? (-e.x) : (e.x)) <= 0xB404F) {
+        t = 0;
+        if (slope[2] >= 0) {
+            if (d.x > e.x)
+                t = 1;
+            if (slope[2] * 0x100000 + d.x < e.x)
+                t = -1;
+        } else {
+            if (d.x < e.x)
+                t = 1;
+            if (slope[2] * 0x100000 + d.x > e.x)
+                t = -1;
+        }
+        if (!t) {
+            position->x += slope[3] * 0xB404F + e.x;
+            position->y += e.y - slope[2] * 0xB404F;
+        } else if (t > 0) {
+            end_point->x = d.x;
+            end_point->y = d.y;
+        } else {
+            end_point->x = slope[2] * 0x100000 + d.x;
+            end_point->y = slope[3] * 0x100000 + d.y;
+        }
+        result = (t) ? (-1) : (1);
+    } else
+        result = 0;
+    return result;
+}
 
 s32 get_ground_type(at)
     Vector *at;
@@ -34,7 +77,7 @@ s32 get_ground_type(at)
         if (z >= 0 && z <= 0x4000)
             return types[z | x];
     }
-    return data_0605C9C4;
+    return default_ground_type;
 }
 
 s32 check_off_map(position)
@@ -42,11 +85,11 @@ s32 check_off_map(position)
 {
     s32 result;
 
-    if ((u32)(position->x - data_0605EF68 + 0x6000000) > 0xBFFFFFF)
+    if ((u32)(position->x - map_middle_x + 0x6000000) > 0xBFFFFFF)
         result = 1;
     else
         result = 0;
-    if ((u32)(position->z - data_0605C868 + 0x6000000) > 0xBFFFFFF)
+    if ((u32)(position->z - map_middle_z + 0x6000000) > 0xBFFFFFF)
         result = 1;
     if ((u32)(position->x - 0x10100000) > 0x1FDFFFFF)
         result = 1;
@@ -128,7 +171,7 @@ s32 check_map_old(Vector *place)
     return top;
 }
 
-void put_building(s16 *to, Placed *placed)
+void put_building(s16 *to, PlacedBuilding *placed)
 {
     u16 *from;
     s16 *line;
@@ -184,6 +227,35 @@ void put_building(s16 *to, Placed *placed)
     } while (z-- > 0);
 }
 
+void load_map_square(u16 column, u16 row2, s32 column_to, s32 row_to)
+{
+    s16 *squares;
+    s16 *to;
+    s16 *row;
+    s32 i, j, at;
+    u16 count;
+
+    column_to &= 7;
+    row_to &= 7;
+    squares = height_map + ((column_to << 5) + (row_to << 13));
+    row = squares - 256;
+    for (i = 0; i < 32; i++) {
+        to = (row += 256);
+        for (j = 0; j < 32; j++)
+            *(to++) = 0;
+    }
+    column -= 8;
+    row2 -= 8;
+    if ((column | row2) <= 16) {
+        at = (column & 15) + (~row2 & 15) * 16;
+        if ((stage == 2 || stage == 3 || stage == 4 || stage == 6) && building_hidden[(s16)map_parts[at].number])
+            return;
+        row2 = map_parts[at].count;
+        while (row2--)
+            put_building(squares, &map_parts[at].buildings[row2]);
+    }
+}
+
 void fill_map_heights(s32 x, s32 z, s32 width, s32 depth, u16 height)
 {
     s32 i, column;
@@ -204,51 +276,100 @@ void fill_map_heights(s32 x, s32 z, s32 width, s32 depth, u16 height)
     } while (--depth > 0);
 }
 
+void follow_map(void)
+{
+    s32 x, z, moved, d, near;
+    s16 value, value2;
+
+    moved = 0;
+    x = player.position.x & 0x3E000000;
+    z = (near = player.position.z & 0x3E000000);
+    d = x - map_before_x;
+    if (d) {
+        map_before_x = x;
+        map_shift_x = (!(d & 0x4000000)) ? (map_shift_x + 1) : (map_shift_x - 1);
+    }
+    near -= map_before_z;
+    if (near) {
+        map_before_z = z;
+        map_shift_z = (!(near & 0x4000000)) ? (map_shift_z + 1) : (map_shift_z - 1);
+    }
+    if (map_shift_x > 7)
+        map_shift_x -= 8;
+    else if (map_shift_x < 0)
+        map_shift_x += 8;
+    if (map_shift_z > 7)
+        map_shift_z -= 8;
+    else if (map_shift_z < 0)
+        map_shift_z += 8;
+    map_square_x = x >> 25;
+    map_square_z = z >> 25;
+    near = (player.position.x + 0x1000000) & 0x3E000000;
+    d = near - map_middle_x;
+    if (d)
+        map_middle_x = near;
+    moved |= d;
+    near = (player.position.z + 0x1000000) & 0x3E000000;
+    d = near - map_middle_z;
+    if (d)
+        map_middle_z = near;
+    if (d | moved) {
+        value = (player.position.x & 0x1000000) ? (4) : (-4);
+        value2 = (player.position.z & 0x1000000) ? (4) : (-4);
+        map_column_to_x = (map_row_to_x = (value + map_square_x) & 7);
+        map_column_to_z = (map_row_to_z = (value2 + map_square_z) & 7);
+        map_column_x = (map_row_x = ((x >> 25) + value) & 31);
+        map_column_z = (map_row_z = ((z >> 25) + value2) & 31);
+        map_row_left = (value2 > 0) ? (-8) : (8);
+        map_column_left = (value <= 0) ? (8) : (-8);
+    }
+}
+
 void follow_map_task(void)
 {
-    if (data_0605CAF2) {
-        load_map_square(data_0605C9E8, data_0605DE64, data_0605C9BA, data_0605C97C);
-        if (data_0605CAF2 > 0) {
-            data_0605DE64 = (data_0605DE64 + 1) & 31;
-            data_0605C97C = (data_0605C97C + 1) & 7;
-            data_0605CAF2--;
+    if (map_row_left) {
+        load_map_square(map_column_x, map_column_z, map_column_to_x, map_column_to_z);
+        if (map_row_left > 0) {
+            map_column_z = (map_column_z + 1) & 31;
+            map_column_to_z = (map_column_to_z + 1) & 7;
+            map_row_left--;
         } else {
-            data_0605DE64 = (data_0605DE64 - 1) & 31;
-            data_0605C97C = (data_0605C97C - 1) & 7;
-            data_0605CAF2++;
+            map_column_z = (map_column_z - 1) & 31;
+            map_column_to_z = (map_column_to_z - 1) & 7;
+            map_row_left++;
         }
     }
-    if (data_0605F0F2) {
-        load_map_square(data_0605C860, data_0605EF6C, data_0605C86C, data_0605C9BE);
-        if (data_0605F0F2 > 0) {
-            data_0605C860 = (data_0605C860 + 1) & 31;
-            data_0605C86C = (data_0605C86C + 1) & 7;
-            data_0605F0F2--;
+    if (map_column_left) {
+        load_map_square(map_row_x, map_row_z, *((s16 *)(&map_row_to_x)), *((s16 *)(&map_row_to_z)));
+        if (map_column_left > 0) {
+            map_row_x = (map_row_x + 1) & 31;
+            *((s16 *)(&map_row_to_x)) = (*((s16 *)(&map_row_to_x)) + 1) & 7;
+            map_column_left--;
         } else {
-            data_0605C860 = (data_0605C860 - 1) & 31;
-            data_0605C86C = (data_0605C86C - 1) & 7;
-            data_0605F0F2++;
+            map_row_x = (map_row_x - 1) & 31;
+            *((s16 *)(&map_row_to_x)) = (*((s16 *)(&map_row_to_x)) - 1) & 7;
+            map_column_left++;
         }
     }
 }
 
 void load_map_around(void)
 {
-    s16 value3[12] = {-192, -192, -256, -384, -256, -512, -512, -512, -512, -512, -512, -512};
-    s32 i, value, value2, j;
+    s16 value2[12] = {-192, -192, -256, -384, -256, -512, -512, -512, -512, -512, -512, -512};
+    s32 i, value, map_column_to_x_now, j;
 
     follow_map();
-    data_0605C9B6 = (player.position.x >> 25) & 31;
-    data_0605EF3A = (player.position.z >> 25) & 31;
-    *((s16 *)(&data_0605C9E8)) = (data_0605C9BA = data_0605C9B6 - 3);
-    *((s16 *)(&data_0605DE64)) = (data_0605C97C = data_0605EF3A - 3);
+    map_square_x = (player.position.x >> 25) & 31;
+    map_square_z = (player.position.z >> 25) & 31;
+    *((s16 *)(&map_column_x)) = (map_column_to_x = map_square_x - 3);
+    *((s16 *)(&map_column_z)) = (map_column_to_z = map_square_z - 3);
     for (i = 0; i <= 6; i++) {
-        value = *((s16 *)(&data_0605C9E8));
-        value2 = data_0605C9BA;
+        value = *((s16 *)(&map_column_x));
+        map_column_to_x_now = map_column_to_x;
         for (j = 0; j <= 6; j++)
-            load_map_square(value++ & 31, *((s16 *)(&data_0605DE64)) & 31, value2++ & 7, data_0605C97C & 7);
-        (*((s16 *)(&data_0605DE64)))++;
-        data_0605C97C++;
+            load_map_square(value++ & 31, *((s16 *)(&map_column_z)) & 31, map_column_to_x_now++ & 7, map_column_to_z & 7);
+        (*((s16 *)(&map_column_z)))++;
+        map_column_to_z++;
     }
     if (player.position.x & 0x1000000) {
         i = 4;
@@ -257,37 +378,37 @@ void load_map_around(void)
         i = -4;
         value = 1;
     }
-    *((s16 *)(&data_0605C9E8)) = (*((s16 *)(&data_0605C860)) = data_0605C9B6 + i);
+    *((s16 *)(&map_column_x)) = (*((s16 *)(&map_row_x)) = map_square_x + i);
     if (player.position.z & 0x1000000) {
         i = 4;
-        value2 = -1;
+        map_column_to_x_now = -1;
     } else {
         i = -4;
-        value2 = 1;
+        map_column_to_x_now = 1;
     }
-    *((s16 *)(&data_0605DE64)) = (*((s16 *)(&data_0605EF6C)) = data_0605EF3A + i);
+    *((s16 *)(&map_column_z)) = (*((s16 *)(&map_row_z)) = map_square_z + i);
     for (i = 0; i <= 7; i++) {
-        load_map_square(*((s16 *)(&data_0605C9E8)) & 31, *((s16 *)(&data_0605DE64)) & 31, *((s16 *)(&data_0605C9E8)) & 7, *((s16 *)(&data_0605DE64)) & 7);
-        load_map_square(*((s16 *)(&data_0605C860)) & 31, *((s16 *)(&data_0605EF6C)) & 31, *((s16 *)(&data_0605C860)) & 7, *((s16 *)(&data_0605EF6C)) & 7);
-        *((s16 *)(&data_0605C9E8)) += value;
-        *((s16 *)(&data_0605EF6C)) += value2;
+        load_map_square(*((s16 *)(&map_column_x)) & 31, *((s16 *)(&map_column_z)) & 31, *((s16 *)(&map_column_x)) & 7, *((s16 *)(&map_column_z)) & 7);
+        load_map_square(*((s16 *)(&map_row_x)) & 31, *((s16 *)(&map_row_z)) & 31, *((s16 *)(&map_row_x)) & 7, *((s16 *)(&map_row_z)) & 7);
+        *((s16 *)(&map_column_x)) += value;
+        *((s16 *)(&map_row_z)) += map_column_to_x_now;
     }
-    data_0605C9B6 = (data_0605EF3A = 0);
-    data_0605CAF2 = (data_0605F0F2 = 0);
-    data_0605C9BA = (*((u16 *)(&data_0605C86C)) = 0);
-    data_0605C97C = (*((u16 *)(&data_0605C9BE)) = 0);
-    *((s16 *)(&data_0605C9E8)) = (*((s16 *)(&data_0605C860)) = 0);
-    data_0605CAF2 = (data_0605F0F2 = (*((s16 *)(&data_0605DE64)) = (*((s16 *)(&data_0605EF6C)) = 0)));
+    map_square_x = (map_square_z = 0);
+    map_row_left = (map_column_left = 0);
+    map_column_to_x = (map_row_to_x = 0);
+    map_column_to_z = (map_row_to_z = 0);
+    *((s16 *)(&map_column_x)) = (*((s16 *)(&map_row_x)) = 0);
+    map_row_left = (map_column_left = (*((s16 *)(&map_column_z)) = (*((s16 *)(&map_row_z)) = 0)));
     if (stage == 4)
-        highest_y = value3[room];
+        highest_y = value2[room];
     else if (stage == 3)
         highest_y = -2304;
     else
         highest_y = -2048;
     if (stage == 3)
-        data_0605DEF0 = 512;
+        lowest_y = 512;
     else
-        data_0605DEF0 = 0;
+        lowest_y = 0;
 }
 
 void init_map(void)
@@ -339,9 +460,9 @@ void init_map(void)
         x = 0x1000;
         number = first;
         for (j = 0; j < 16; j++) {
-            data_0605A218[square].x = x;
-            data_0605A218[square].z = z;
-            data_0605A218[square].number = number;
+            map_parts[square].x = x;
+            map_parts[square].z = z;
+            map_parts[square].number = number;
             square++;
             number++;
             x += 512;
@@ -351,14 +472,14 @@ void init_map(void)
     }
     i = 0;
     load_map_around();
-    data_0605C9C4 = numbers[stage];
-    data_0605C9B2 = (data_0605DE62 = 0);
-    data_0605C9BC = (data_0605A750 = 0);
-    data_0605DE60 = (data_0605F0F8 = 0);
-    data_0605C9E4 = (data_0605C9C6 = 0);
-    data_0605F0F6 = (data_0605C9C2 = 0);
-    data_0605C9CC = (data_0605C9B4 = 0);
-    data_0605CAF2 = (data_0605F0F2 = 0);
+    default_ground_type = numbers[stage];
+    map_shift_x = (map_shift_z = 0);
+    map_unused_2 = (map_unused_1 = 0);
+    map_unused_9 = (map_unused_10 = 0);
+    map_unused_8 = (map_unused_7 = 0);
+    map_unused_6 = (map_unused_5 = 0);
+    map_unused_4 = (map_unused_3 = 0);
+    map_row_left = (map_column_left = 0);
     for (j = 0; j < 256; j++)
         building_hidden[j] = i;
 }
@@ -400,7 +521,7 @@ void draw_ground(s32 matrix, s32 value)
     Vector place, place2;
 
     slCurRpara(0);
-    slLoadMatrix(data_0605C980);
+    slLoadMatrix(ground_matrix);
     slScrMatSet();
     slLoadMatrix((u8 *)(&view_matrix));
     if (value) {
@@ -415,10 +536,10 @@ void draw_ground(s32 matrix, s32 value)
         slTranslate(0, 0, -0x80000);
     }
     slScrMatConv();
-    slGetMatrix(data_0605C980);
+    slGetMatrix(ground_matrix);
     slCurRpara(1);
     slLookR(0, 0);
-    slDispCenterR(data_0605CAEC, data_0605EF3C);
+    slDispCenterR(sky_x, sky_y);
     slLoadMatrix(matrix);
     slGetTranslate(&place);
     place.y = 0;
@@ -433,16 +554,16 @@ void draw_ground(s32 matrix, s32 value)
             place2.y = 512;
     } else
         place2.y -= 256;
-    data_0605CAEC = cameras[camera].yaw * 2048 + data_0605C9D4;
+    sky_x = cameras[camera].yaw * 2048 + sky_move_x;
     if (stage != 3) {
-        data_0605EF3C = place2.y * 0x10000 + data_0605EFA8;
-        data_0605C9D4 += 0x4000;
+        sky_y = place2.y * 0x10000 + sky_move_y;
+        sky_move_x += 0x4000;
         if (stage == 5) {
-            data_0605EF3C += 0x40000;
-            data_0605C9D4 += 0x4000;
+            sky_y += 0x40000;
+            sky_move_x += 0x4000;
         }
     } else
-        data_0605EF3C = cameras[camera].roll * 2048 + data_0605EFA8 - 0x500000;
+        sky_y = cameras[camera].roll * 2048 + sky_move_y - 0x500000;
 }
 
 void room_task(void)
@@ -471,7 +592,7 @@ void room_task(void)
     }
     if (stage == 6) {
         view_distance = distances[room][0];
-        data_0605DEEE = distances[room][1];
+        far_fade_distance = distances[room][1];
     }
     load_map_around();
     sl16MapRA(pictures[plan][room]);

@@ -3,11 +3,11 @@
 
 extern Target targets[16];
 extern s8 object_destroyed[];
-extern s16 targets_left, stage, data_0605A63A, paused, radar_dot_counts[];
+extern s16 targets_left, stage, target_asked, paused, radar_dot_counts[];
 extern Player player;
-extern s32 big_map_shown, data_060596D8;
+extern s32 big_map_shown, map_hidden;
 extern u8 bezier_points[];
-extern u16 camera, pad_new, pad_now[], *radar_dots[], data_060B8A00[];
+extern u16 camera, pad_new, pad_now[], *radar_dots[], radar_dot_work[];
 extern u32 slSquart();
 extern s32 slDispSprite(), slMulFX(), clear_radar();
 extern void draw_radar_dots(), find_radar_dots(), radar_task(), slDMAXCopy();
@@ -94,25 +94,25 @@ void map_task(void)
 
     *((s32 *)bezier_points) = 0;
     slDMAXCopy(bezier_points, bezier_points, 2304, 17);
-    if (!paused && !data_060596D8 && !camera && ~pad_new & 112)
-        data_0605A63A = 1;
+    if (!paused && !map_hidden && !camera && ~pad_new & 112)
+        target_asked = 1;
     if (stage != 4 && stage != 6 && ~pad_now[0] & 112)
-        data_060596D8 = 64;
-    if (data_060596D8) {
-        data_060596D8--;
+        map_hidden = 64;
+    if (map_hidden) {
+        map_hidden--;
         big_map_shown = 0;
     } else
         big_map_shown = 1;
     if (big_map_shown) {
         radar_dot_counts[0] = (radar_dot_counts[1] = (radar_dot_counts[2] = (radar_dot_counts[3] = 0)));
         radar_dot_counts[4] = (radar_dot_counts[5] = 0);
-        radar_dots[0] = data_060B8A00;
+        radar_dots[0] = radar_dot_work;
         radar_dots[1] = radar_dots[0] + 256;
         radar_dots[2] = radar_dots[1] + 256;
         radar_dots[3] = radar_dots[2] + 256;
         radar_dots[4] = radar_dots[3] + 256;
         find_radar_dots();
-        radar_dots[0] = data_060B8A00;
+        radar_dots[0] = radar_dot_work;
         radar_dots[1] = radar_dots[0] + 256;
         radar_dots[2] = radar_dots[1] + 256;
         radar_dots[3] = radar_dots[2] + 256;

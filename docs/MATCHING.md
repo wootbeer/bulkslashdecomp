@@ -115,3 +115,47 @@ from r4 is `Vector d; d.x = a - b;`.
 - A struct of 4-byte things is copied by a routine of its own, one of bytes by `memcpy`.
 - A menu's variables are one struct: a member is read again after a store through a pointer.
 - `volatile`: `BIOS_BUP_VECTOR_ADDRESS`, `voice_pcm`, `slave_steps`.
+
+## Which register, which stack slot
+
+The compiler can say why: `-dl -dg -dL` write what the register and loop passes found.
+
+- A variable's priority is `floor(log2(uses)) * uses / life`. A use in a loop counts once more for each loop it is in. The
+  highest takes its register first, the lowest numbered that is free.
+- `do { ... } while (0)`, as macros have it, counts as a loop: what is inside weighs more. `push_player_from_walls` and
+  `find_radar_dots` need one. A constant used inside is loaded before it, unless a variable is read first:
+  `do { x = at.z; at.z = x + 0x100000; } while (0);`.
+- A constant or address is lifted out of a loop as long as `threshold * uses * life >= instructions in the loop`; the
+  threshold falls with each one lifted. A few instructions more (`around[n] = 0; around[n] |= a; around[n] |= b;`) and the last is
+  not lifted any more.
+- What has no register gets its stack slot in the order of declaration, then what was pushed out, by the register it had.
+  Two variables in one slot were pushed out of the same register.
+- An expression with a result that is needed twice in a call: `f(x, a + (y = b + 28) & 63)` keeps the order that the sum in one
+  expression loses.
+- To keep two values from being joined, set the local more than once, or use one local for several things.
+
+## And more
+
+- Whether a routine has a result is seen where it is called: the address in r0, r12 or r13 means a result (`s32`, or none
+  declared), r1 or r2 `void`. Its width counts too: ends of `case`s with calls are joined only if the results have the same
+  type (`music_play` is `s16`, `sound_play` `s32`).
+- Addresses outside the program are casts of constants, not variables: `((s32 *)0x06056000)[model]`.
+- A test that can't fail (`if (time < 0)` after an unsigned division, `x / 512` of what is never negative) leaves no code, but
+  what was in registers before it is loaded again after it.
+- `s16 lag = a - b; x * (lag >> 7)`; `abs()` is built in and differs from the macro; `abs((u16)(a - b))`.
+- `*p++` three times; `count = i = 0;`; `x = y = z = 0` stores z first.
+- `player.blink--; player.hidden = player.blink & 1;`, `n = work[4] - 2; work[4] = n; if (work[4] <= 0)`,
+  `state = work[3]--; if (!state)`, `x--; if (!x)`, `if (!--x)`, `if (!x--)`: all of them differ.
+- `x = -256; if (c) x = 256;`, `if`/`else` and `?:` differ. So do two `case`s with the same body and one body for both.
+- `angle += turn > limit ? limit : turn;`, `up = field; field = (up += a) > most ? most : up;`
+- `{ s16 last = count - 1; choice = step(choice, by, last); }`: the argument in a variable is worked out before the others are loaded.
+- An array's initialiser with mostly zeros is a `memset` and stores, otherwise a `memcpy`. A string written in a call lies
+  between the routine's tables and its code.
+- `Vector *to = &dark, *from = &clear;` when the addresses of locals are worked out before they are needed.
+- One local used for a value and then for what is made of it: `level = slDivFX(...); level = (s16)(slMulFX(most, level) >> 16);`.
+  Two locals put the result in another register (`cd_music_task`).
+- `((x | 0x2000) & 0xE000) >> 13`: with the mask before the shift there is no `extu.w`.
+- `angle = turn <= step ? angle + turn : old + step;` with `old` a copy; `(u32)x >> 16` is `shlr16`, a cast `swap.w`;
+  `>> 16 >> 4` is not `>> 20`.
+- An empty `if` leaves its `tst`. `if (kind) switch (kind)` tests twice.
+- A text that two routines have is there once if they are in the same file: they were in the original.

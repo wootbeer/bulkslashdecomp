@@ -1,14 +1,7 @@
 /* by itself: its declarations differ from the others' */
 #include "menu.h"
 extern u16 stages_cleared;
-extern s8 data_06022513;
-typedef struct { s16 f0; } Of_navigator;
-extern Of_data_06021FD5 data_06021FD5[];
-typedef struct { u8 f0; u8 pad0[11]; } Of_data_06021FD5;
-extern Of_data_06021FD4 data_06021FD4[];
-typedef struct { u8 f0; u8 pad0[11]; } Of_data_06021FD4;
-typedef struct { s8 x[2]; } Block2b;
-typedef struct { s32 score; s8 stage, navigator, name[4]; } Ranking;
+extern s8 stage_low;
 extern Ranking rankings[];
 extern s16 navigator;
 
@@ -27,7 +20,7 @@ void add_to_ranking(u16 place, s32 score, s8 *name)
     }
     rankings[i].score = score;
     if (stages_cleared <= 6)
-        rankings[i].stage = data_06022513;
+        rankings[i].stage = stage_low;
     else
         rankings[i].stage = 7;
     if (navigator >= 0)
@@ -39,3 +32,6 @@ void add_to_ranking(u16 place, s32 score, s8 *name)
     rankings[i].name[2] = name[2];
     rankings[i].name[3] = 0;
 }
+
+
+

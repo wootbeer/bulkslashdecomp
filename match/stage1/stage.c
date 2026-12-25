@@ -2,18 +2,20 @@
 #include "stage.h"
 
 typedef struct Sprite { u8 pad[6]; u16 color; u8 pad2[22]; u16 depth; struct Sprite *next; } Sprite;
-extern Sprite **data_060FFC38;
-extern s16 data_0605DEEE, data_06021FC4, data_0605EFB0[], room, stage, ear[], demo, demo_pads[], pad_now_copy, frame_count, continue_step[];
-extern s16 continue_wait, message_wanted;
+extern Sprite **sorted_sprites;
+extern s16 far_fade_distance, debug_on, stage_fades[], room, room_shown, stage, view_distance, ear[], demo, demo_pads[], pad_now_copy;
+extern s16 frame_count, continue_step[], continue_wait, message_wanted, bonus_step[], bonus_on;
+extern u16 camera, camera_wanted, camera_asked, ground_color_low, ground_color_high, pad_before, pad_new, pad_new_copy, pad_now[], strength;
+extern u16 button_down, button_up, button_up_2, button_robot_left, button_plane_left, button_plane_right[], button_robot_right[], button_down_2[];
+extern s32 player_speed, player_fall_speed, score;
+extern u8 VDP2_CCRSD[], demo_pads_file[];
 extern Player player;
 extern s8 object_destroyed[];
 extern Camera cameras[4];
-extern u16 camera, pad_before, pad_new, pad_new_copy, pad_now[], button_down, button_up, button_up_2, data_06023430, data_06023432;
-extern u16 data_0602356E[], data_060235E8[], button_down_2[];
-extern u8 data_06091000[];
+extern Bonus bonus;
 extern void slBack1ColSet(), start_masked_color_fade(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
-extern s32 stop_color_fade(), new_object(), start_color_fade(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slDispSprite(), fill_text();
-extern s32 say_line(), slLocate(), text_locate();
+extern s32 start_color_fade(), stop_color_fade(), new_object(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slDispSprite(), fill_text();
+extern s32 say_line(), slLocate(), text_locate(), draw_score(), put_picture(), sound_play();
 
 void fade_far_sprites(void)
 {
@@ -23,8 +25,8 @@ void fade_far_sprites(void)
     s16 *row;
     u16 i, shade;
 
-    list = data_060FFC38;
-    list += data_0605DEEE;
+    list = sorted_sprites;
+    list += far_fade_distance;
     for (i = 0; i < 32; i += 16) {
         row = &shades[i];
         for (sprite = *(list++); sprite; sprite = sprite->next)
@@ -45,19 +47,49 @@ void slave_done(void)
 s32 show_time_bar(color)
     u16 color;
 {
-    if (data_06021FC4)
+    if (debug_on)
         slBack1ColSet(0x25E3FFFE, color);
+}
+
+void init_stage_colors(void)
+{
+    s16 look[7][4] = {{28, 5649, 3080, 1024}, {27, 5392, 3080, 1024}, {24, 5136, 3080, 1024}, {26, 6165, 4364, 1536}, {31, 6679, 4878, 2048}, {26, 6165, 4364, 1536}, {24, 5136, 3080, 1024}};
+    s16 colors[7][2] = {{0x7EB5, 0x3949}, {0, 0x2000}, {40, 74}, {0, 0}, {0, 0}, {0, 0}, {0, 0}};
+    FIXED speeds[7][2] = {{0x10000, 0xC0000}, {0x10000, 0xC0000}, {0x10000, 0xC0000}, {0, 0}, {0x10000, 0xC0000}, {0x10000, 0xC0000}, {0x10000, 0xC0000}};
+    s16 distances[7][2] = {{1408, 4}, {1792, 5}, {2048, 6}, {1536, 4}, {896, 2}, {1792, 5}, {1152, 3}};
+    Vector unused;
+    s16 *to;
+    u16 i;
+
+    camera = 0;
+    camera_wanted = 0;
+    camera_asked = 0;
+    to = VDP2_CCRSD;
+    for (i = 0; i < 4; i++)
+        *(to--) = look[stage][i];
+    ground_color_low = colors[stage][0];
+    ground_color_high = colors[stage][1];
+    view_distance = distances[stage][0];
+    far_fade_distance = distances[stage][1];
+    stage_fades[0] = start_color_fade(4, 414, 4510, 1, 0, 16);
+    stage_fades[1] = start_color_fade(4, 430, 0x11AE, 1, 0, 16);
+    stage_fades[2] = start_color_fade(4, 366, 0x116E, 1, 0, 16);
+    stage_fades[3] = start_color_fade(4, 1090, 0x1442, 1, 0, 16);
+    player_speed = speeds[stage][0];
+    player_fall_speed = speeds[stage][1];
+    room = 0;
+    room_shown = -1;
 }
 
 void stop_stage_fades(void)
 {
-    s16 i, value;
+    s16 i, stage_fade;
 
     for (i = 0; i <= 3; i++) {
-        value = data_0605EFB0[i];
-        if (value >= 0)
-            stop_color_fade(value);
-        data_0605EFB0[i] = 0;
+        stage_fade = stage_fades[i];
+        if (stage_fade >= 0)
+            stop_color_fade(stage_fade);
+        stage_fades[i] = 0;
     }
 }
 
@@ -145,7 +177,7 @@ s32 demo_pad(frame)
 
 void load_demo_pad(void)
 {
-    slDMACopy(data_06091000, demo_pads, 0x1000);
+    slDMACopy(demo_pads_file, demo_pads, 0x1000);
     slDMAWait();
 }
 
@@ -283,6 +315,114 @@ void draw_big_number(s16 *where, u8 *digits, u16 character)
     } while (i >= 0);
 }
 
+s32 bonus_task(void)
+{
+    u8 digits[12];
+    s32 n, to, shown, n_now;
+    s16 most;
+
+    n = bonus_step[0];
+    n_now = n;
+    if (n_now <= 15) {
+        to = n_now;
+        to--;
+        shown = to << 10;
+        shown += 0x25E5E000;
+        to <<= 10;
+        to += 0x25E78000;
+        slDMACopy(shown, 0x060B8000, 1024);
+        slDMACopy(0x060B8000, to, 1024);
+        bonus_step[0]++;
+        if (bonus_step[0] > 8) {
+            bonus_step[0] = 16;
+            bonus.count = 0;
+            bonus.unknown_2 = 0;
+        }
+    } else
+        switch (bonus_step[0] - 16) {
+        case 0:
+            if (!(bonus.unknown_2 & 3)) {
+                switch (bonus.count) {
+                case 0:
+                    put_picture(text_locate(12, 4), 2, 10, 0x8C80);
+                    break;
+                case 1:
+                    put_picture(text_locate(24, 4), 2, 2, (s16)(stage * 2) + 0x8CC0);
+                    break;
+                case 2:
+                    put_picture(text_locate(20, 7), 2, 10, 0x8CA0);
+                    break;
+                case 3:
+                    bonus_step[0]++;
+                    bonus.count = -1;
+                    break;
+                }
+                bonus.count++;
+            }
+            break;
+        case 1:
+            if (!bonus.count) {
+                put_picture(text_locate(12, 10), 2, 4, 0x8C20);
+                put_picture(text_locate(17, 10), 2, 5, 0x8C24);
+            }
+            bonus.count++;
+            shown = bonus.energy_points * bonus.count;
+            shown = (u32)shown >> 4;
+            split_digits(shown, digits);
+            draw_big_number(text_locate(22, 10), digits, 0x8C00);
+            if (bonus.count > 15) {
+                bonus_step[0]++;
+                bonus.count = 0;
+            }
+            break;
+        case 2:
+            if (!bonus.count) {
+                put_picture(text_locate(12, 14), 2, 4, 0x8C40);
+                put_picture(text_locate(17, 14), 2, 5, 0x8C24);
+            }
+            bonus.count++;
+            shown = bonus.time_points * bonus.count;
+            split_digits(shown = (u32)shown >> 4, digits);
+            draw_big_number(text_locate(22, 14), digits, 0x8C00);
+            if (bonus.count > 15) {
+                bonus_step[0]++;
+                bonus.count = 0;
+            }
+            break;
+        case 3:
+            put_picture(text_locate(17, 18), 2, 5, 0x8C60);
+            split_digits(bonus.total, digits);
+            draw_big_number(text_locate(22, 18), digits, 0x8C00);
+            score += bonus.total;
+            if (0xF423F < (u32)score)
+                score = 0xF423F;
+            draw_score();
+            if (bonus.energy < 0x1000) {
+                shown = (u32)(bonus.total * 2048) / 20000;
+                most = 1024;
+                if (strength > 0x3FFF)
+                    most >>= 1;
+                player.energy_change += (most += shown);
+            }
+            bonus_step[0]++;
+            bonus.unknown_2 = 0;
+            break;
+        case 4:
+            if (bonus.unknown_2 == 16)
+                if (bonus_on) {
+                    put_picture(text_locate(13, 22), 2, 14, 0x8CE0);
+                    sound_play(24);
+                }
+            if (bonus.unknown_2 > 96) {
+                clear_bonus();
+                bonus_step[0] = 0;
+            }
+            break;
+        }
+    bonus.unknown_2++;
+    return bonus_step[0];
+}
+
 void read_stick(s16 *left_right, s16 *up_down)
 {
     *left_right = (*up_down = 0);
@@ -291,18 +431,18 @@ void read_stick(s16 *left_right, s16 *up_down)
             *up_down = 1;
         if (!(pad_now[0] & button_down_2[0]))
             *up_down = -1;
-        if (!(pad_now[0] & data_06023430))
+        if (!(pad_now[0] & button_robot_left))
             *left_right = -1;
-        if (!(pad_now[0] & data_060235E8[0]))
+        if (!(pad_now[0] & button_robot_right[0]))
             *left_right = 1;
     } else {
         if (!(pad_now[0] & button_up))
             *up_down = 1;
         if (!(pad_now[0] & button_down))
             *up_down = -1;
-        if (!(pad_now[0] & data_06023432))
+        if (!(pad_now[0] & button_plane_left))
             *left_right = -1;
-        if (!(pad_now[0] & data_0602356E[0]))
+        if (!(pad_now[0] & button_plane_right[0]))
             *left_right = 1;
     }
 }

@@ -1,62 +1,61 @@
 /* Briefing */
 #include "menu.h"
 
-typedef struct { s16 step, move, choice, part, silent, time, frame, wait, typing, type_frames, type_at, type_column, type_row, type_color, briefing_frame, briefing_wait; } SelectMenu;
-extern s16 briefing_letter, briefing_letter_count, briefing_wait[], data_06014F96[], data_0603C568, data_0603C580[], data_0603C584, data_0603C588;
-extern s16 data_06014F9A, data_06014F98, data_06014F88, data_06014F86, data_06014F84, menu_frames, select_result;
-extern s32 data_060FFD34;
-extern SelectMenu data_06014F7C;
+extern s16 briefing_letter, briefing_letter_count, briefing_wait[], briefing_lines_wanted, briefing_column, briefing_scroll[];
+extern s16 briefing_lines_left, briefing_row, menu_frames, select_result;
+extern s32 VDP2_SCYIN0;
+extern SelectMenu menu_state;
 extern u16 menu_pad_new, menu_pad_now;
 extern void free(), menu_frame(), init_briefing(), slSynch(), slTVOn();
 extern s32 put_kanji_16(), slLocate(), load_animation(), read_menu_pad(), sound_play(), soft_reset_asked(), start_color_offset_fade();
 
 void briefing_type(void)
 {
-    s16 *p;
-    s16 *p2;
-    s32 text, value, briefing_letter_now, value2, value3, value4;
+    s16 *briefing_lines_left2;
+    s16 *briefing_lines_left3;
+    s32 text, briefing_row_now, briefing_letter_now, value, value2, briefing_column_now;
 
     text = slLocate(2, 6);
     if (!briefing_wait[0] && !(--(*((s16 *)free)))) {
-        value4 = text + data_0603C568 * 4;
-        value = value4 + data_0603C588 * 256;
+        briefing_column_now = text + briefing_column * 4;
+        briefing_row_now = briefing_column_now + briefing_row * 256;
         briefing_letter_now = briefing_letter;
         briefing_letter = briefing_letter_now + 1;
-        put_kanji_16((s16)briefing_letter_now, value);
-        if (++data_0603C568 == 10) {
-            data_0603C568 = 0;
-            data_0603C588++;
-            p = &data_0603C584;
-            if (!(--(&data_0603C584)[0])) {
+        put_kanji_16((s16)briefing_letter_now, briefing_row_now);
+        if (++briefing_column == 10) {
+            briefing_column = 0;
+            briefing_row++;
+            briefing_lines_left2 = &briefing_lines_left;
+            if (!(--(&briefing_lines_left)[0])) {
                 briefing_wait[0] = 1;
-                value2 = 3;
-                *p = value2;
-            } else if (data_0603C588 > 2) {
-                value2 = 4;
-                p = data_0603C580;
-                *p = value2;
+                value = 3;
+                *briefing_lines_left2 = value;
+            } else if (briefing_row > 2) {
+                value = 4;
+                briefing_lines_left2 = briefing_scroll;
+                *briefing_lines_left2 = value;
             }
         }
         *((s16 *)free) = 4;
     }
     if (briefing_letter >= briefing_letter_count) {
-        if (data_06014F96[0]) {
-            briefing_letter_count += data_06014F96[0];
-            data_06014F96[0] = 0;
-            data_0603C568 = 0;
-            data_0603C588++;
+        if (briefing_lines_wanted) {
+            briefing_letter_count += briefing_lines_wanted;
+            briefing_lines_wanted = 0;
+            briefing_column = 0;
+            briefing_row++;
             briefing_wait[0] = 1;
-            p2 = &data_0603C584;
-            value3 = 3;
+            briefing_lines_left3 = &briefing_lines_left;
+            value2 = 3;
         } else {
-            p2 = briefing_wait;
-            value3 = -1;
+            briefing_lines_left3 = briefing_wait;
+            value2 = -1;
         }
-        *p2 = value3;
+        *briefing_lines_left3 = value2;
     }
-    if (data_0603C580[0]) {
-        data_060FFD34 += 0x40000;
-        data_0603C580[0]--;
+    if (briefing_scroll[0]) {
+        VDP2_SCYIN0 += 0x40000;
+        briefing_scroll[0]--;
     }
 }
 
@@ -67,46 +66,46 @@ void briefing_step(void)
     briefing_type();
     read_menu_pad();
     if (~menu_pad_now & 3584 && !briefing_wait[0])
-        data_06014F7C.step = 1;
+        menu_state.step = 1;
     if (~menu_pad_new & 3584 && briefing_wait[0] > 0) {
         briefing_wait[0] = 0;
-        if (data_0603C588 > 2)
-            data_0603C580[0] = 4;
+        if (briefing_row > 2)
+            briefing_scroll[0] = 4;
     }
-    data_06014F7C.silent = 0;
+    menu_state.silent = 0;
     if (!(menu_pad_now & 0x4000))
-        data_06014F7C.silent = -1;
+        menu_state.silent = -1;
     if (!(menu_pad_now & 0x8000))
-        data_06014F7C.silent = 1;
-    data_06014F7C.time = 0;
+        menu_state.silent = 1;
+    menu_state.time = 0;
     if (!(menu_pad_now & 0x1000))
-        data_06014F7C.time = -1;
+        menu_state.time = -1;
     if (!(menu_pad_now & 0x2000))
-        data_06014F7C.time = 1;
-    data_06014F7C.frame = 0;
+        menu_state.time = 1;
+    menu_state.frame = 0;
     if (!(menu_pad_now & 8))
-        data_06014F7C.frame = -1;
+        menu_state.frame = -1;
     if (!(menu_pad_now & 128))
-        data_06014F7C.frame = 1;
+        menu_state.frame = 1;
     if (~menu_pad_new & 3584 && briefing_wait[0] < 0) {
         sound_play(1);
         select_result = 1;
     }
-    if (!data_06014F7C.briefing_wait) {
+    if (!menu_state.briefing_wait) {
         if (!(menu_pad_new & 256))
             select_result = -1;
     } else
-        data_06014F7C.briefing_wait--;
+        menu_state.briefing_wait--;
     if (!briefing_wait[0]) {
         if (!(menu_frames & 3)) {
-            load_animation(0, data_06014F7C.briefing_frame++);
-            if (data_06014F7C.briefing_frame == 12)
-                data_06014F7C.briefing_frame = 1;
+            load_animation(0, menu_state.briefing_frame++);
+            if (menu_state.briefing_frame == 12)
+                menu_state.briefing_frame = 1;
         }
-    } else if (data_06014F7C.briefing_frame != 9 && data_06014F7C.briefing_frame != 1 && !(menu_frames & 3)) {
-        load_animation(0, data_06014F7C.briefing_frame++);
-        if (data_06014F7C.briefing_frame == 12)
-            data_06014F7C.briefing_frame = 1;
+    } else if (menu_state.briefing_frame != 9 && menu_state.briefing_frame != 1 && !(menu_frames & 3)) {
+        load_animation(0, menu_state.briefing_frame++);
+        if (menu_state.briefing_frame == 12)
+            menu_state.briefing_frame = 1;
     }
 }
 

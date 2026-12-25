@@ -1,8 +1,8 @@
 #include "game.h"
 
 extern u8 VDP2_VRAM[], VDP2_CRAM[], loading_map[], loading_tiles[], loading_colors[];
-extern u16 ram_060B8000[], ram_060B8002[], ram_060B8C00[];
-extern s16 ram_060FFD90, ram_060FFD92;
+extern u16 file_buffer[], file_buffer_next[], loading_map_work[];
+extern s16 VDP2_WCTLA, VDP2_WCTLB;
 extern int slScrAutoDisp(int), slDynamicFrame(int);
 extern void slSetScrTVMode(int), slBack1ColSet(void *, int), slColOffsetOn(int), slTVOff(void), slSynch(void);
 extern void slCharNbg0(int, int), slPageNbg0(void *, void *, int), slPlaneNbg0(int);
@@ -32,19 +32,19 @@ void show_loading_screen(int page)
     slPlaneNbg0(0);
     slMapNbg0(map, map, map, map);
     slScrPosNbg0(0, 0);
-    ram_060B8000[0] = first;
-    slDMAXCopy(ram_060B8000, ram_060B8002, 0xC00, 7);
-    slDMAXCopy(loading_map, ram_060B8C00, 0x400, 7);
+    file_buffer[0] = first;
+    slDMAXCopy(file_buffer, file_buffer_next, 0xC00, 7);
+    slDMAXCopy(loading_map, loading_map_work, 0x400, 7);
     slDMAWait();
-    p = ram_060B8C00;
+    p = loading_map_work;
     for (i = 0; i < 0x200; i++)
         *p++ += first;
     slDMAXCopy(loading_tiles, font, 0x1000, 7);
     slDMAXCopy(loading_colors, VDP2_CRAM, 32, 7);
-    slDMAXCopy(ram_060B8000, map, 0x1000, 7);
+    slDMAXCopy(file_buffer, map, 0x1000, 7);
     slDMAWait();
-    ram_060FFD90 = 0;
-    ram_060FFD92 = 0;
+    VDP2_WCTLA = 0;
+    VDP2_WCTLB = 0;
     slScrAutoDisp(1);
     slSynch();
     slTVOn();

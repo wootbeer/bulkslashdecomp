@@ -1,6 +1,5 @@
 /* by itself: its declarations differ from the others' */
 #include "stage.h"
-extern u8 WORK_RAM_LOW[];
 typedef struct { s16 flags, hit, matrix_flags, hit_by; u16 kind; s16 number; u8 damage_type, shape; u16 radius, height; s16 value; FIXED position[3], speed[3], offset[3], hit_from[3], scale[3]; s16 middle[3]; u16 turn_order; s16 angle[3]; u8 parts, root; s8 before, after; u8 index, parent; s16 hidden; u16 model, frame; s16 sprite_flags; u16 color; ANGLE sprite_angle; FIXED sprite_scale; s16 life; u16 points, age, unknown_7A; s16 argument; u16 damage; FIXED m[3][3], place[3]; s16 work[32]; } ObjectArrays;
 extern void add_to_vector();
 extern s32 angles_between(), angles_to_vector(), check_far(), check_map(), explode_object(), free_object_parts(), new_object(), slRandom();
@@ -123,3 +122,6 @@ void obj_asteroids(s8 object)
         }
     }
 }
+
+
+

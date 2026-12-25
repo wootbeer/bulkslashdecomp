@@ -6,11 +6,11 @@ typedef struct { s32 volume, pan; } SoundMap;
 extern void *volatile voice_pcm;
 extern void *PCM_CreateMemHandle();
 extern Voice voice_list[];
-extern SoundMap data_06021A50[];
-extern s32 data_06023F20[], voice_file, voice_left, voice_samples, voice_samples_played;
-extern s8 data_060FFC12;
+extern SoundMap sound_map_mix[];
+extern s32 voice_pcm_setup[], voice_file, voice_left, voice_samples, voice_samples_played;
+extern s8 SynchConst;
 extern s16 sound_map, voice_playing, voice_reading, voice_starting, voice_step, voice_wait;
-extern u16 data_06023B34, voice_number;
+extern u16 voice_block, voice_number;
 extern u32 voice_bytes_read;
 extern s32 GFS_Fread(), GFS_NwCdRead(), GFS_NwExecOne(), GFS_NwFread(), GFS_NwStop(), GFS_Seek(), PCM_GetPlayStatus(), PCM_GetTime();
 extern void GFS_NwGetStat(), PCM_DestroyMemHandle(), PCM_NotifyWriteSize(), PCM_SetVolume(), PCM_Start(), PCM_Stop(), voice_pcm_task();
@@ -44,7 +44,7 @@ void voice_task(void)
             if (status)
                 return;
             voice_reading = 1;
-            data_06023B34 = 0;
+            voice_block = 0;
             voice_bytes_read = 0;
             voice_samples = voice_list[voice_number].samples;
             voice_left = voice_samples / 367;
@@ -93,11 +93,11 @@ void voice_task(void)
             if (!done)
                 return;
         case 7:
-            if ((voice_wait -= data_060FFC12) > 0)
+            if ((voice_wait -= SynchConst) > 0)
                 return;
-            data_06023F20[3] = data_06021A50[sound_map].volume;
-            data_06023F20[4] = data_06021A50[sound_map].pan;
-            voice_pcm = PCM_CreateMemHandle(data_06023F20);
+            voice_pcm_setup[3] = sound_map_mix[sound_map].volume;
+            voice_pcm_setup[4] = sound_map_mix[sound_map].pan;
+            voice_pcm = PCM_CreateMemHandle(voice_pcm_setup);
             PCM_NotifyWriteSize(voice_pcm, voice_list[voice_number].size);
             PCM_SetVolume(voice_pcm, 6);
             PCM_Start(voice_pcm);
@@ -109,7 +109,7 @@ void voice_task(void)
                 return;
             voice_playing = 1;
             voice_wait = 0;
-            data_06023B34 = 2;
+            voice_block = 2;
             voice_starting = 0;
             voice_step = 0;
             return;
@@ -121,16 +121,16 @@ void voice_task(void)
         voice_samples_played = time;
         if (voice_file && voice_reading && voice_playing > 0) {
             bytes = (time >> 12) % 6;
-            if (data_06023B34 % 6 != bytes)
+            if (voice_block % 6 != bytes)
                 if (voice_bytes_read < voice_list[voice_number].size) {
                     size = voice_list[voice_number].sectors * 2048 - voice_bytes_read;
                     if (size > 0x1000)
                         size = 0x1000;
-                    to = (u8 *)0x260BA000 + data_06023B34 % 6 * 0x1000;
+                    to = (u8 *)0x260BA000 + voice_block % 6 * 0x1000;
                     size = GFS_Fread(voice_file, 2, to, size);
                     if (size >= 0) {
                         voice_bytes_read += size;
-                        data_06023B34++;
+                        voice_block++;
                     }
                 } else {
                     GFS_NwStop(voice_file);

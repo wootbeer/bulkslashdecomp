@@ -1,11 +1,10 @@
 /* Stage objects */
 #include "stage.h"
 
-typedef struct { u16 f0; } Of_strength;
 extern Object objects[112];
 extern Player player;
 extern s32 ship_object;
-extern Of_strength strength;
+extern u16 strength;
 extern s32 slDivFX(), slMulFX(), abs(), angles_between(), angles_to_vector(), check_far(), collide_with_map(), distance(), free_object_parts();
 extern s32 get_angles_to_player(), new_shots_fan(), put_on_ground(), rotate_matrix(), scatter_object(), slCalcPoint(), slPopMatrix();
 extern s32 slPushUnitMatrix(), slRandom(), slSin(), turn_angle(), explode_object(), shoot_if_seen();
@@ -302,7 +301,7 @@ void obj_floating_gun(s8 object)
         }
         objects[object].angle.y = turn_angle(objects[object].angle.y, objects[object].work[2], 512);
         objects[object].angle.z = turn_angle(objects[object].angle.z, objects[object].work[3], 512);
-        if (!(objects[object].age & 7) && slRandom() < (strength.f0 >> 2) + 2048) {
+        if (!(objects[object].age & 7) && slRandom() < (strength >> 2) + 2048) {
             slPushUnitMatrix();
             slTranslate(objects[object].position.x, objects[object].position.y, objects[object].position.z);
             rotate_matrix(7, &objects[object].angle);

@@ -1,8 +1,7 @@
 # Structures
 Found while naming. The Japanese disc and the English patch share these addresses.
 
-"Proved" = read off the code that writes and reads the field. "Guess" = fits, not checked. Names with a `?` in [symbols.txt](../decomp/symbols.txt) are guesses too, and so are
-the movie library's (`CPK_`, `STM_`).
+"Proved" = read off the code that writes and reads the field. "Guess" = fits, not checked. Names with a `?` in [symbols.txt](../decomp/symbols.txt) are guesses too.
 All numbers are hex offsets unless said otherwise; sizes in bytes; w = 16 bit, l = 32 bit, b = 8 bit. xyz = three l, 16.16; up is negative y.
 
 ## Game flow (proved unless marked)
@@ -14,7 +13,9 @@ All numbers are hex offsets unless said otherwise; sizes in bytes; w = 16 bit, l
 - RANK.ALL: result (only if all 7 cleared) -> prize picture from 100000 points (one of 3 per navigator) -> name entry if the score is in the best ten -> ranking. Saves before showing the ranking; -1 = leave.
 - Name entry changes some names: SEX -> SOX, AHO -> YOU, AAA -> CAP.
 - stage_end_asked (06023436): 1 demo over, -2 destroyed, -3 time out; stage_result (06021FC2): above 0 cleared, below 0 lost. time_left counts 18000 (decimal) frames at 30/s.
-- second_battle (06023614): set by a routine of stages 4 and 7 that also loads sections 7 (and 8) and changes the music. Guess: the second part of the boss battle.
+- second_battle (06023614): the second part of a boss battle: set in stages 4 and 7 with new sections and music, by the boss of stage 6 and by the last boss.
+- In stage 4 the plane carries the explosives. The stages' own names, from the briefings: 1 Grün, 2 Gold, 3 Braune, 4 Schwarz, 5 Rot.
+- Messages over the game: 0-8 destroyed, cleared, complete, failure, warning, time up, continue, count, game over.
 - Two CPUs: the slave runs player_task, player_shot_task, spark_task, weather_task (proved, through the slave-call in stage_loop).
 
 ## Odd thing worth knowing
@@ -31,6 +32,8 @@ All numbers are hex offsets unless said otherwise; sizes in bytes; w = 16 bit, l
 +64 w hidden; +66 w model or picture; +68 w frame; +6A w sprite flags; +6C w color; +6E w sprite angle; +70 l sprite scale
 +74 w life; +76 w points; +78 w age; +7C w argument; +7E w damage it does; +80 matrix 4x3 (+A4 world place); +B0-+EE own work
 - Tables: object_routines 0605A21C (by kind), object_parts 0605A35C.
+- +7A is the kind's own counter. A negative low byte of the flags: drawn as a sprite.
+- Kinds in every stage: 7 bomb flash, 8 target, 9 a target's shield, 10 item box, 11 navigator, 12 item, 13 start of the boss, 14 falling piece, 15 explosion, 16 gun turret, 17 tank, 18 helicopter, 19 diver, 20 flying robot, 21 antiaircraft gun, 25 item taken, 64 boss. From 32 on they are the stage's own: in stage 1 34 tripod, 35 hovering gunner, 40 flamethrower, 49 floating sign, 50 bridge, 51 rocket tank, 52 car, 53 sailboat, 65 and 66 broken part and light of the boss.
 
 ## Enemy shots (shots 0605F7F0, 64 decimal x 70) - proved
 +00 flags, +02 hit, +04 flags (80 hits the player, 8000 can be shot down), +06 kind, +08 damage type, +0A radius, +0C xyz, +18 speed, +24 offset, +30 scale, +3C turning order, +3E 3w angles, +44 model, +46 frame, +48 sprite flags, +4A color, +4C sprite angle, +50 l sprite scale, +54 step, +56 damage, +58 argument, +5A age, +5C hidden, +5E.. own work
@@ -38,10 +41,11 @@ All numbers are hex offsets unless said otherwise; sizes in bytes; w = 16 bit, l
 ## Player's shots and effects (player_shots 0605A760, 48 decimal x B0) - proved
 0-39 shots, 40-47 effects.
 +00 flags, +02 hit, +06 what it can hit, +08 kind, +0A radius, +0C xyz, +18 speed, +24 offset, +30 turning order, +32 3w angles, +38 scale, +44 l sprite scale, +48 b parts, +49 b root, +4A b before, +4B b after, +4C b own number, +4D b parent, +4E picture, +50 frame, +52 sprite flags, +54 color, +56 angle, +5A damage, +5C argument, +5E age, +62 hidden, +64 matrix (+88 world place), +94.. own work, +A0 the object it follows (homing)
-- Kinds: table 060590CC. Proved: 0 gun, 6 homing, 10 mark under the player; the weapon names in the ROM are FIRE, BEZIER, NAPALM (which kind is which: guess).
++60 frames of a sword's swing, +AA the mark of a target that is locked on
+- Kinds: table 060590CC: 0 gun, 1 Flame, 2 Bezier, 3 Napalm, 4 charged bomb, 5 its blast, 6 homing missile, 8 trail of the sword, 9 flame of the jet, 10 shadow, 11 the player's explosion, 12 rings, 13 hit flash, 14 thruster, 15 weapon or sword in the hand.
 
 ## Sparks (0605CB00, 124 decimal x 28) - proved
-+00 flags, +02 age, +04 xyz, +10 scale, +1C 3w angles, +22 b kind, +23 b, +24 b, +25 b next, +26 w argument
++00 flags, +02 age, +04 xyz, +10 scale, +1C 3w angles, +22 b kind, +23 b turning order, +24 b model, +25 b next, +26 w argument
 
 ## Weather (0605DF40, 146 decimal x 1C) - proved
 +00 flags, +02 age, +04 xyz, +10 l speed/scale, +14 w angle, +16 w color, +18 w picture. Only stages 2, 4, 6.
@@ -52,11 +56,13 @@ All numbers are hex offsets unless said otherwise; sizes in bytes; w = 16 bit, l
 ## Player (0605C9F0) - proved unless marked
 +00 flags, +02 hit, +08 xyz, +14 old xyz, +20 speed, +2C wanted speed, +44 push out of walls, +58 kick-back, +5C acceleration, +64 l speed shown (max 999), +68 l throttle (0-100000), +70 points to add, +74 pitch, +76 yaw, +7A tilt, +7E camera height (0-4000)
 +80 on the ground, +82 in the air, +84 jump, +86 state (0 normal, 1-2 sword, 4 destroyed), +88 radius, +8A form (0 robot, 1 plane), +8C charge, +90 transforming, +94 energy change, +98 weapon wanted (guess), +9A weapon 0-3, +A0 weapon energy (max 780), +A8 animation, +AC frames, +B0 frame, +B6 picture, +C0 hidden, +C4 blink after a hit
++38 walking speed before it is turned by the yaw, +E6 turning speed; next_form counts the frames of a change of form
 - Energy itself is 060235D0 (1000 = full); score 06023544 (max 999999 decimal).
 
 ## Map - proved
-- 06092000: objects of the stage. +0 w count; +2.. start table of 32 x 32 squares of 512; entries of 0E bytes from +202: angle, kind (low 14 bits), strength needed, x, y, z, argument, number in the low byte with the room in the top 4 bits.
-- height_map (0605A214) points to 256 x 256 words: low 7 bits height x 16, bits 8-14 the open space under it x 16.
+- 06092000: objects of the stage. A table of 257 w, the first object of each of 16 x 16 squares of 512 (place_objects takes 8 off for the middle of the map), then entries of 0E bytes: kind (low 14 bits) and angle (top 2), strength needed, x, y, z, argument, number in the low byte with the room in the top 4 bits.
+- height_map (0605A214) points to 256 x 256 words: low 7 bits height x 16, bits 8-14 the open space under it x 16. The top is the sum of both: `((h & 0x7F00) >> 4) + (h & 127) * 16`.
+- 0026C000: kind of ground, a byte for each square of 32 (C0 = water), 128 in a row.
 - 06094000: table of models, by picture number.
 - targets (0605A4F0, 16 decimal x 14): +0 on, +2 number, +4 x, +C z, +10/+12 place on the big map.
 
@@ -70,6 +76,10 @@ All numbers are hex offsets unless said otherwise; sizes in bytes; w = 16 bit, l
 078 8b navigators_cleared; 080 8w navigator_levels; 090 22 bytes, one for each word of saved_words (pictures won: 3 per navigator, then 1 without)
 0A8 b count of cleared navigators; 0A9 b difficulty; 0AA b stereo; 0AB b pad type; 0AC "USE" (last used) or "NOUS"
 
-## Not settled
-- Which enemy each obj_ kind looks like; boss parts of stages 2-7 are unnamed.
-- Movie library names (CPK_/STM_) come from the order of calls, matching Sega's usual player; not compared with the library.
+## Mistakes in the original
+- `main` clears the first byte of 060FFC00 1024 times instead of 1 KB.
+- `fly_in_text_task` tests `y < 40 && y < 28`; the first was meant for x.
+- `add_object_parts` walks the chain with a variable nobody has set.
+
+## Where the names come from
+What the code does, the texts in the programs, the readme of the English patch, and what has been written about the game (Wikipedia, Hardcore Gaming 101, almarsguides for the controls). No scan of the manual was found. The names of the libraries' routines (`CPK_`, `STM_`, `GFS_`, `sl...`) are Sega's.

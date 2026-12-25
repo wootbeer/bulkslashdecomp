@@ -2,8 +2,8 @@
 #include "stage.h"
 
 typedef struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s32 f8; s32 f12; } Given_clear_gauge;
-extern s16 stage_result, chain_shown, chain_count, data_0605F792, data_06067D72, data_060682E2, paused;
-extern s32 chain_points, data_0605A740, data_060682E8;
+extern s16 stage_result, chain_shown, chain_count, chain_state, chain_frames, kills_shown, paused;
+extern s32 chain_points, chain_points_shown, kills_x;
 extern s32 text_locate(), slMulFX(), slDispSprite(), slSin();
 
 void clear_gauge(extra)
@@ -128,28 +128,28 @@ void draw_points(s32 number)
 
 void chain_step(void)
 {
-    switch (data_0605F792) {
+    switch (chain_state) {
     case 0:
-        if (data_06067D72 && !paused)
-            data_06067D72--;
-        if (data_060682E8 > 0x400000)
-            data_060682E8 -= 0x80000;
-        data_060682E8 = 0xA80000;
-        data_060682E8 = 0xA80000 - slMulFX(0x680000, slSin((s16)((-data_06067D72 + 8) * 2048)));
-        if (!chain_count && !data_06067D72) {
-            data_0605F792++;
-            data_0605A740 = chain_points;
-            data_06067D72 = 32;
+        if (chain_frames && !paused)
+            chain_frames--;
+        if (kills_x > 0x400000)
+            kills_x -= 0x80000;
+        kills_x = 0xA80000;
+        kills_x = 0xA80000 - slMulFX(0x680000, slSin((s16)((-chain_frames + 8) * 2048)));
+        if (!chain_count && !chain_frames) {
+            chain_state++;
+            chain_points_shown = chain_points;
+            chain_frames = 32;
         }
-        draw_kills(data_060682E2, data_060682E8);
+        draw_kills(kills_shown, kills_x);
         break;
     case 1:
-        if (data_06067D72 && !paused)
-            data_06067D72--;
-        if (!data_06067D72)
+        if (chain_frames && !paused)
+            chain_frames--;
+        if (!chain_frames)
             chain_shown = 0;
-        if (data_06067D72 > 8 || data_06067D72 & 1)
-            draw_points(data_0605A740);
+        if (chain_frames > 8 || chain_frames & 1)
+            draw_points(chain_points_shown);
         break;
     }
 }
@@ -158,12 +158,12 @@ void chain_task(void)
 {
     if (chain_count > 1) {
         if (!chain_shown) {
-            data_0605F792 = 0;
+            chain_state = 0;
             chain_shown = 1;
-            data_06067D72 = 8;
-            data_060682E8 = 0xA80000;
+            chain_frames = 8;
+            kills_x = 0xA80000;
         }
-        data_060682E2 = chain_count;
+        kills_shown = chain_count;
     }
     if (chain_shown)
         chain_step();

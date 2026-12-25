@@ -1,10 +1,8 @@
 /* Messages */
 #include "stage.h"
 
-typedef struct { s16 character; s8 from_x, from_y, to_x, to_y, x; u8 y; s8 next_x, next_y; } FlyingCharacter;
-typedef struct { s32 x[3]; } Block12;
 extern s16 message_on, message_shown, message_wanted, flying_character_count, message_fly_step, message_frame, message_frames, message_wait;
-extern s16 targets_left, message_step;
+extern s16 targets_left, message_step, stage_ending;
 extern FlyingCharacter flying_characters[];
 extern u8 message_characters[];
 extern s32 text_locate(), fly_in_text();
@@ -401,4 +399,26 @@ void run_message(void)
     values[8] = message_game_over;
     if (call_message(*((s32 *)((u8 *)values + message_shown * 4))))
         message_on = 0;
+}
+
+void message_task(void)
+{
+    s32 i;
+
+    if (message_wanted)
+        if (stage_ending && message_wanted <= 5)
+            message_wanted = 0;
+        else {
+            if (message_on)
+                for (i = 0; i < flying_character_count; i++) {
+                    if (flying_characters[i].x >= 0)
+                        *((s16 *)text_locate((u8)flying_characters[i].x, flying_characters[i].y)) = 0;
+                }
+            message_on = 1;
+            message_shown = message_wanted - 1;
+            message_wanted = 0;
+            message_step = 0;
+        }
+    if (message_on)
+        run_message();
 }

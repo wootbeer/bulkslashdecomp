@@ -1,19 +1,21 @@
 /* Player shots */
 #include "stage.h"
 
-typedef struct { s16 f0; s16 f2; s16 f4; s16 f6; } Of_shot_blasts;
 extern PlayerShot player_shots[48];
-extern s16 blast_hits, chain_count, data_0605C9D0, data_0605EFA4, items_made, items_taken, shot_blast_count, frame_count, stage;
-extern s32 chain_points, data_0605C9DC, sword_trail_model[];
-extern s8 data_0605C9B8[], data_0605EF44[], free_player_effect_count[];
-extern u8 free_player_shot_count[], free_player_shots[], bezier_points[], WORK_RAM_LOW[], sword_trail_attributes[];
-extern u16 target, camera;
+extern Object objects[112];
 extern Player player;
-extern Of_shot_blasts shot_blasts[];
-extern s32 rotate_matrix(), slGetMatrix(), slPopMatrix(), slPushMatrix(), slCos(), slMulFX(), slSin(), slAtan(), slSquart(), check_map();
-extern s32 get_ground_type(), sound_play_at(), add_player_shot_parts(), cut_player_shot_parts(), free_player_shot(), slDivFX();
-extern s32 angles_to_vector(), get_map_height(), ask_player_shot_blast(), random(), new_player_shot(), new_player_shot_from();
-extern void slLoadMatrix(), slLoadTranslate(), slTranslate(), slUnitAngle(), slUnitMatrix();
+extern u16 target, camera;
+extern s16 blast_hits, chain_count, chain_count_before, chain_count_ended, stage_result, items_made, items_taken, shot_blast_count, frame_count;
+extern s16 stage;
+extern s32 chain_points, chain_points_to_add, player_shot_routines[], sword_trail_model[];
+extern s8 free_player_effect_list[], free_player_shot_list[], free_player_effect_count[];
+extern u8 free_player_shot_count[], free_player_shots[], bezier_points[], WORK_RAM_LOW[], sword_trail_attributes[], player_shot_parts[];
+extern Blast shot_blasts[];
+extern s32 rotate_matrix(), slGetMatrix(), slPopMatrix(), slPushMatrix(), slSquart(), get_chain_points(), make_player_shot_blasts(), say_line();
+extern s32 slCos(), slMulFX(), slSin(), slAtan(), check_map(), get_ground_type(), sound_play_at(), add_player_shot_parts();
+extern s32 cut_player_shot_parts(), free_player_shot(), slDivFX(), angles_to_vector(), get_map_height(), ask_player_shot_blast(), random();
+extern s32 new_player_shot();
+extern void slLoadMatrix(), slLoadTranslate(), slTranslate(), slUnitAngle(), slUnitMatrix(), run_player_shot();
 
 void make_player_shot_matrices(void)
 {
@@ -57,6 +59,115 @@ void make_player_shot_matrices(void)
         }
     }
     slPopMatrix();
+}
+
+void choose_homing_targets(void)
+{
+    u8 followed[113];
+    u8 waiting[48];
+    Point way;
+    s16 count, i, best, j, n;
+    s32 near, far;
+
+    count = 0;
+    for (i = 0; i < 112; i++)
+        followed[i] = 0;
+    for (i = 0; i < 40; i++) {
+        if (player_shots[i].kind == 6 && (player_shots[i].flags & 0x8002) == 0x8002) {
+            n = player_shots[i].target;
+            if (n >= 0)
+                followed[n]++;
+            else {
+                waiting[count] = i;
+                count++;
+            }
+        }
+    }
+    if (count) {
+        best = -1;
+        near = 1024;
+        for (i = 0; i < 112; i++) {
+            if (objects[i].flags & 1 && !(objects[i].hit & 0x100) && objects[i].hit_by & 0x8000 && objects[i].kind > 7 && objects[i].life > 0) {
+                way.x = (u32)(objects[i].matrix.place.x - player.position.x) >> 16;
+                way.y = (u32)(objects[i].matrix.place.y - player.position.y) >> 16;
+                way.z = (u32)(objects[i].matrix.place.z - player.position.z) >> 16;
+                far = way.x * way.x + way.y * way.y;
+                far += way.z * way.z;
+                far = slSquart(far);
+                if (followed[i])
+                    far += (followed[i] + 1) * 256;
+            } else
+                far = 0x20000000;
+            if (far < near) {
+                best = i;
+                near = far;
+            }
+        }
+        if (best >= 0)
+            for (j = 0; j < count; j++) {
+                i = waiting[j];
+                player_shots[i].target = best, j, n;
+            }
+    }
+}
+
+void player_shot_task(void)
+{
+    s8 i, count, last, n;
+    s16 flags;
+
+    count = (i = 0);
+    free_player_shot_list[0] = count;
+    for (; i < 40; i++) {
+        if (!player_shots[i].flags)
+            free_player_shots[count++] = i;
+    }
+    free_player_shot_count[0] = count;
+    i = (count = 40);
+    free_player_effect_list[0] = count;
+    for (; i < 48; i++) {
+        if (!player_shots[i].flags)
+            free_player_shots[count++] = i;
+    }
+    free_player_effect_count[0] = count - free_player_effect_list[0];
+    make_player_shot_blasts();
+    blast_hits = 0;
+    for (count = 0; count < 48; count++) {
+        if (player_shots[count].flags & 1 && player_shots[count].flags & 2) {
+            run_player_shot(player_shot_routines[player_shots[count].kind], count);
+            player_shots[count].age++;
+        }
+    }
+    last = 48;
+    for (count = 0; count < 40; count++) {
+        if ((player_shots[count].flags & 0x8002) == 0x8002) {
+            n = count;
+            do {
+                if (player_shots[n].hits & 0x8080) {
+                    next_striking_shot[last] = n;
+                    last = n;
+                }
+                n = player_shots[n].after;
+            } while (n >= 0);
+        }
+    }
+    next_striking_shot[last] = -1;
+    choose_homing_targets();
+    if (chain_count > 99)
+        chain_count = 99;
+    chain_count_ended = 0;
+    if (!blast_hits) {
+        chain_count_ended = chain_count;
+        if (chain_count > 3 && chain_count_before <= chain_count && !stage_result)
+            say_line(6, chain_count);
+        if (chain_count > 0)
+            chain_points = (chain_points_to_add = get_chain_points(chain_count));
+        chain_count = (chain_count_before = 0);
+    } else if (chain_count > 3 && !chain_count_before) {
+        if (!stage_result)
+            say_line(6, 0);
+        chain_count_before = 8;
+    }
 }
 
 void init_player_shots(void)
@@ -122,19 +233,19 @@ void init_player_shots(void)
         player_shots[i].more_work[6] = 0;
     }
     i = 0;
-    data_0605EF44[0] = i;
+    free_player_shot_list[0] = i;
     free_player_shot_count[0] = 40;
     for (; i < 40; i++)
         free_player_shots[i] = i;
-    data_0605C9B8[0] = i;
+    free_player_effect_list[0] = i;
     free_player_effect_count[0] = 40;
     for (; i < 48; i++)
         free_player_shots[i] = i;
     next_striking_shot[48] = -1;
     shot_blast_count = 0;
-    chain_count = (data_0605C9D0 = (blast_hits = 0));
-    chain_points = (data_0605C9DC = 0);
-    data_0605EFA4 = 0;
+    chain_count = (chain_count_before = (blast_hits = 0));
+    chain_points = (chain_points_to_add = 0);
+    chain_count_ended = 0;
     items_made = (items_taken = 0);
 }
 
@@ -519,6 +630,64 @@ s32 interpolate(from, to, amount)
     return (s16)(from + ((u32)((to - from) * amount) >> 16));
 }
 
+void choose_bezier_targets(number)
+    s32 number;
+{
+    s16 found[8];
+    s32 far[112];
+    s16 *points = (s16 *) 0x060B8000;
+    Vector place;
+    s32 i, count, d, n, near, best, j, m;
+
+    place.x = player_shots[number].position.x;
+    place.y = player_shots[number].position.y;
+    place.z = player_shots[number].position.z;
+    count = 0;
+    for (i = 0; i < 112; i++) {
+        if (objects[i].flags & 1 && !(objects[i].hit & 0x100) && objects[i].hit_by < 0 && objects[number].kind > 7 && objects[i].life > 0) {
+            d = objects[i].matrix.place.x - place.x >> 16;
+            n = d * d;
+            d = objects[i].matrix.place.y - place.y >> 16;
+            n += d * d;
+            d = objects[i].matrix.place.z - place.z >> 16;
+            n += d * d;
+            if (n < 0x90000) {
+                far[i] = n;
+                points[count++] = i;
+            }
+        }
+    }
+    points[count] = -1;
+    for (i = 0; i < 8; i++)
+        found[i] = -1;
+    m = 4;
+    for (j = 0; j < 4; j++) {
+        best = -1;
+        near = 0x90000;
+        count = 0;
+        i = points[count++];
+        while (i >= 0) {
+            n = far[i];
+            if (n < near) {
+                near = n;
+                best = i;
+            }
+            i = points[count++];
+        }
+        if (best < 0)
+            break;
+        found[m++] = best;
+        far[best] = 0x800000;
+    }
+    i = number;
+    while (player_shots[i].after >= 0)
+        i = player_shots[i].after;
+    for (count = 0; count < 4; count++) {
+        player_shots[i].work[0] = found[--m];
+        i = player_shots[i].before;
+    }
+}
+
 void pshot_ring(u8 shot)
 {
     s16 target2;
@@ -896,30 +1065,30 @@ void pshot_napalm(u8 shot)
     }
 }
 
-s32 ask_player_shot_blast(position, argument)
+s32 ask_player_shot_blast(position, argument2)
     Vector *position;
-    s16 argument;
+    s16 argument2;
 {
     if (shot_blast_count <= 31) {
-        shot_blasts[shot_blast_count].f0 = (u32)position->x >> 16;
-        shot_blasts[shot_blast_count].f2 = (u32)position->y >> 16;
-        shot_blasts[shot_blast_count].f4 = (u32)position->z >> 16;
-        shot_blasts[shot_blast_count].f6 = argument;
+        shot_blasts[shot_blast_count].x = (u32)position->x >> 16;
+        shot_blasts[shot_blast_count].y = (u32)position->y >> 16;
+        shot_blasts[shot_blast_count].z = (u32)position->z >> 16;
+        shot_blasts[shot_blast_count].argument = argument2;
         shot_blast_count++;
     }
 }
 
-void make_player_shot_blasts(void)
+s32 make_player_shot_blasts(void)
 {
     s16 i;
     Vector place;
 
     if (shot_blast_count) {
         for (i = 0; i < shot_blast_count; i++) {
-            place.x = shot_blasts[i].f0 * 0x10000;
-            place.y = shot_blasts[i].f2 * 0x10000;
-            place.z = shot_blasts[i].f4 * 0x10000;
-            new_player_shot(5, &place, shot_blasts[i].f6, 0);
+            place.x = shot_blasts[i].x * 0x10000;
+            place.y = shot_blasts[i].y * 0x10000;
+            place.z = shot_blasts[i].z * 0x10000;
+            new_player_shot(5, &place, shot_blasts[i].argument, 0);
         }
         shot_blast_count = 0;
     }
@@ -962,18 +1131,128 @@ void clear_player_shot(s8 number)
     }
 }
 
+s32 new_player_shot_from(u8 kind2, Vector *position2, u16 argument2, u8 the_end, u8 how_many, u8 *first_free, u8 *how_many_free)
+{
+    u8 at, first, before, i, n;
+    s32 flags;
+
+    if (!how_many)
+        how_many = player_shot_parts[kind2];
+    if (how_many > *how_many_free)
+        return -1;
+    flags = (how_many > 1) ? (7) : (3);
+    before = 255;
+    i = 0;
+    *how_many_free -= how_many;
+    at = *first_free;
+    if (!the_end)
+        *first_free += how_many;
+    else
+        at += *how_many_free;
+    first = free_player_shots[at];
+    while (i < how_many) {
+        n = free_player_shots[at++];
+        player_shots[n].flags = flags;
+        player_shots[n].kind = kind2;
+        player_shots[n].position.x = position2->x;
+        player_shots[n].position.y = position2->y;
+        player_shots[n].position.z = position2->z;
+        player_shots[n].parts = how_many;
+        player_shots[n].root = first;
+        player_shots[n].before = before;
+        player_shots[n].after = free_player_shots[at];
+        player_shots[n].index = i++;
+        player_shots[n].argument = argument2;
+        flags &= 0xFFFD;
+        before = n;
+    }
+    player_shots[n].after = -1;
+    clear_player_shot((s8)first);
+    return first;
+}
+
 s32 new_player_shot(kind, position, argument, the_end)
     u8 kind;
     Vector *position;
     u16 argument;
     u8 the_end;
 {
-    new_player_shot_from(kind, position, argument, the_end, 0, data_0605EF44, free_player_shot_count);
+    new_player_shot_from(kind, position, argument, the_end, 0, free_player_shot_list, free_player_shot_count);
 }
 
 void new_player_effect(u8 which, Vector *place, u16 amount, u8 mode)
 {
-    new_player_shot_from(which, place, amount, mode, 0, data_0605C9B8, free_player_effect_count);
+    new_player_shot_from(which, place, amount, mode, 0, free_player_effect_list, free_player_effect_count);
+}
+
+s32 new_player_shot_old(u8 kind2, Vector *position2, u16 argument2, u8 the_end)
+{
+    s32 root, flags, before;
+    u8 i, at, shot;
+
+    if (player_shot_parts[kind2] > free_player_shot_count[0])
+        return -1;
+    flags = (player_shot_parts[kind2] > 1) ? (7) : (3);
+    before = 255;
+    i = 0;
+    if (!the_end)
+        at = 0;
+    else
+        at = free_player_shot_count[0] - player_shot_parts[kind2];
+    root = free_player_shots[at];
+    while (i < player_shot_parts[kind2]) {
+        shot = free_player_shots[at++];
+        player_shots[shot].flags = flags;
+        player_shots[shot].hit = 0;
+        player_shots[shot].matrix_flags = 0;
+        player_shots[shot].hits = 0;
+        player_shots[shot].kind = kind2;
+        player_shots[shot].radius = 0;
+        player_shots[shot].position.x = position2->x;
+        player_shots[shot].position.y = position2->y;
+        player_shots[shot].position.z = position2->z;
+        player_shots[shot].speed.x = 0;
+        player_shots[shot].speed.y = 0;
+        player_shots[shot].speed.z = 0;
+        player_shots[shot].offset.x = 0;
+        player_shots[shot].offset.y = 0;
+        player_shots[shot].offset.z = 0;
+        player_shots[shot].angle.x = (player_shots[shot].angle.y = (player_shots[shot].angle.z = 0));
+        player_shots[shot].scale.z = 0x10000;
+        player_shots[shot].scale.y = 0x10000;
+        player_shots[shot].scale.x = 0x10000;
+        player_shots[shot].sprite_scale = 0x8280;
+        player_shots[shot].turn_order = 0;
+        player_shots[shot].parts = player_shot_parts[kind2];
+        player_shots[shot].root = root;
+        player_shots[shot].before = before;
+        player_shots[shot].after = free_player_shots[at];
+        player_shots[shot].index = i++;
+        player_shots[shot].parent = 0;
+        player_shots[shot].model = 0;
+        player_shots[shot].frame = 0;
+        player_shots[shot].sprite_flags = 0;
+        player_shots[shot].color = 0;
+        player_shots[shot].sprite_angle = 0;
+        player_shots[shot].step = 0;
+        player_shots[shot].damage = 0;
+        player_shots[shot].argument = argument2;
+        player_shots[shot].age = 0;
+        player_shots[shot].swing_frames = 0;
+        player_shots[shot].hidden = 0;
+        player_shots[shot].work[0] = (player_shots[shot].work[1] = (player_shots[shot].work[2] = (player_shots[shot].work[3] = 0)));
+        player_shots[shot].work[4] = (player_shots[shot].work[5] = (player_shots[shot].target = (player_shots[shot].more_work[0] = 0)));
+        player_shots[shot].more_work[1] = (player_shots[shot].more_work[2] = (player_shots[shot].more_work[3] = (player_shots[shot].more_work[4] = 0)));
+        player_shots[shot].more_work[5] = (player_shots[shot].more_work[6] = 0);
+        flags &= 0xFFFD;
+        before = shot;
+    }
+    player_shots[shot].after = -1;
+    free_player_shot_count[0] -= player_shot_parts[kind2];
+    if (!the_end && free_player_shot_count[0])
+        for (shot = 0; shot < free_player_shot_count[0]; shot++)
+            free_player_shots[shot] = free_player_shots[at++];
+    return root;
 }
 
 s32 free_player_shot(number)
@@ -992,11 +1271,11 @@ void free_all_player_shots(void)
     for (i = 0; i < 48; i++)
         player_shots[i].flags = 0;
     i = 0;
-    data_0605EF44[0] = i;
+    free_player_shot_list[0] = i;
     free_player_shot_count[0] = 40;
     for (; i < 40; i++)
         free_player_shots[i] = i;
-    data_0605C9B8[0] = i;
+    free_player_effect_list[0] = i;
     free_player_effect_count[0] = 40;
     for (; i < 48; i++)
         free_player_shots[i] = i;
@@ -1004,7 +1283,7 @@ void free_all_player_shots(void)
 
 s32 new_player_shot_parts(u8 kind, Vector *position, u16 argument, u8 how_many)
 {
-    new_player_shot_from(kind, position, argument, 0, how_many, data_0605EF44, free_player_shot_count);
+    new_player_shot_from(kind, position, argument, 0, how_many, free_player_shot_list, free_player_shot_count);
 }
 
 s32 add_player_shot_parts(number, how_many)

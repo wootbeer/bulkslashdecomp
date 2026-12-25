@@ -36,14 +36,14 @@ def is_c(w, program, a):
 LIBRARIES = {'main': 0x06008494, 'movie': 0x0602664C, 'ending': 0x0602C000}
 
 
-def todo(w, program):
-    """What the program has that no earlier one has, and no C yet"""
+def todo(w, program, everything=False):
+    """What the program has that no earlier one has, and no C yet (or all of it)"""
     done = set()
-    for folder, _, files in os.walk(cmatch.MATCH):
+    for folder, _, files in [] if everything else os.walk(cmatch.MATCH):
         for f in files:
             if f.endswith('.c'):
                 with open(os.path.join(folder, f)) as h:
-                    done |= set(re.findall(r'(?m)^\w[\w \*]*?\b(\w+)\([^;{]*\)\n\{', h.read()))
+                    done |= set(re.findall(r'(?m)^\w[\w \*]*?\b(\w+)\([^;{]*\)[^{}()]*\{', h.read()))
     seen = set()
     for n in modules.FILES:
         p = w.progs[n]

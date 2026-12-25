@@ -3,8 +3,8 @@
 
 extern Player player;
 extern WeatherPart weather[146];
-extern u8 data_060596DC[], data_060596E2[], data_060596E8[];
-extern s32 data_06069E40[];
+extern u8 snow_kinds[], weather_kinds_4[], weather_kinds_6[];
+extern s32 camera_offset[];
 extern s16 stage;
 extern s32 random();
 extern void keep_weather_near();
@@ -24,19 +24,19 @@ void new_weather(s32 number, s16 *picture2)
 
 void weather_stage_2(s32 drop)
 {
-    s32 y2;
+    s32 camera_offset2;
     Vector place;
 
     if (weather[drop].flags > 0) {
-        new_weather(drop, data_060596DC);
+        new_weather(drop, snow_kinds);
         weather[drop].speed = (random() + 0x10000) * 2;
     }
     weather[drop].position.y += weather[drop].speed * 8;
-    place.x = data_06069E40[0];
-    y2 = data_06069E40[1];
-    place.y = y2;
-    place.z = data_06069E40[2];
-    if (y2 > -0x1000000)
+    place.x = camera_offset[0];
+    camera_offset2 = camera_offset[1];
+    place.y = camera_offset2;
+    place.z = camera_offset[2];
+    if (camera_offset2 > -0x1000000)
         place.y = -0x1000000;
     keep_weather_near(drop, &place);
 }
@@ -46,7 +46,7 @@ void weather_stage_4(s32 drop)
     s32 random_value, picture2;
 
     if (weather[drop].flags > 0) {
-        new_weather(drop, data_060596E2);
+        new_weather(drop, weather_kinds_4);
         random_value = random();
         random_value = random_value * 3 >> 16;
         if (random_value > 2)
@@ -54,16 +54,16 @@ void weather_stage_4(s32 drop)
         picture2 = random_value + (s16)weather[drop].picture;
         weather[drop].picture = picture2;
     }
-    keep_weather_near(drop, data_06069E40);
+    keep_weather_near(drop, camera_offset);
 }
 
 void weather_stage_6(s32 drop)
 {
-    s32 random_value, picture2, random_value2, y2;
+    s32 random_value, picture2, random_value2, camera_offset2;
     Vector place;
 
     if (weather[drop].flags > 0) {
-        new_weather(drop, data_060596E8);
+        new_weather(drop, weather_kinds_6);
         random_value = random();
         random_value = random_value * 3 >> 16;
         if (random_value > 2)
@@ -76,11 +76,11 @@ void weather_stage_6(s32 drop)
     weather[drop].position.x += 0x20000;
     weather[drop].position.y += weather[drop].speed;
     weather[drop].position.z += 0x10000;
-    place.x = data_06069E40[0];
-    y2 = data_06069E40[1];
-    place.y = y2;
-    place.z = data_06069E40[2];
-    if (y2 > -0x1000000)
+    place.x = camera_offset[0];
+    camera_offset2 = camera_offset[1];
+    place.y = camera_offset2;
+    place.z = camera_offset[2];
+    if (camera_offset2 > -0x1000000)
         place.y = -0x1000000;
     keep_weather_near(drop, &place);
 }

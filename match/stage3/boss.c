@@ -1,7 +1,6 @@
 /* Boss */
 #include "stage.h"
 
-typedef struct { s32 x[4]; } Block16;
 extern Object objects[112];
 extern s16 boss_pose_angles[][27];
 extern FIXED boss_pose_places[][24];

@@ -1,15 +1,13 @@
 /* Shots */
 #include "stage.h"
 
-typedef struct { u16 f0; } Of_strength;
 typedef struct { s16 a[49]; Point target; s16 b[4]; } MissileShot;
-extern s32 data_06094000[], shot_routines[];
+extern s32 models[], shot_routines[];
 extern Shot shots[64];
-extern s16 data_0605A1FC[];
+extern s16 sprite_draw_modes[];
 extern u8 debug_show_balls, view_matrix[], free_shot_count;
-extern s8 free_shots[], data_060682A1[];
-extern u16 paused;
-extern Of_strength strength;
+extern s8 free_shots[], free_shots_next[];
+extern u16 paused, strength;
 extern s32 rotate_matrix(), slCheckOnScreen(), slPopMatrix(), slPushMatrix(), slPutPolygonS(), slPutSprite(), slTranslate(), aim_at_player();
 extern s32 angles_to_vector(), check_far(), check_map(), get_angles_to_player(), sound_play_at_2(), turn_angle(), slMulFX(), check_far_shot();
 extern void slLoadMatrix(), slScale(), run_shot();
@@ -29,7 +27,7 @@ void draw_shots(void)
                 if (debug_show_balls) {
                     slTranslate(shots[i].position.x, shots[i].position.y, shots[i].position.z);
                     slScale((s16)shots[i].radius * 0x10000, (s16)shots[i].radius * 0x10000, (s16)shots[i].radius * 0x10000);
-                    model = data_06094000;
+                    model = models;
                     slPutPolygonS(*((s32 *)model));
                 } else if ((s8)shots[i].flags < 0) {
                     place[0] = shots[i].position.x;
@@ -40,7 +38,7 @@ void draw_shots(void)
                     attributes[1] = 0x1080;
                     attributes[2] = shots[i].color;
                     attributes[3] = 0;
-                    attributes[4] = data_0605A1FC[((u16)shots[i].sprite_flags >> 8) & 15] | ((shots[i].sprite_flags & 3) << 4) | 2;
+                    attributes[4] = sprite_draw_modes[((u16)shots[i].sprite_flags >> 8) & 15] | ((shots[i].sprite_flags & 3) << 4) | 2;
                     slPutSprite(place, attributes, shots[i].sprite_angle);
                 } else {
                     slTranslate(shots[i].position.x, shots[i].position.y, shots[i].position.z);
@@ -49,7 +47,7 @@ void draw_shots(void)
                     slScale(shots[i].scale.x, shots[i].scale.y, shots[i].scale.z);
                     model = shots[i].model;
                     model += shots[i].frame;
-                    slPutPolygonS(data_06094000[model]);
+                    slPutPolygonS(models[model]);
                 }
         }
     }
@@ -154,7 +152,7 @@ s32 new_shot(u8 kind2, Vector *position2, s16 argument2, s16 yaw, s16 pitch)
     free_shot_count--;
     if (free_shot_count)
         for (i = 0; i < free_shot_count; i++)
-            free_shots[i] = data_060682A1[i];
+            free_shots[i] = free_shots_next[i];
     return shot;
 }
 
@@ -225,7 +223,7 @@ void shot_bullet(u8 shot)
         index = shots[shot].argument & 255;
         if (!index)
             index = 20;
-        index += strength.f0 >> 13;
+        index += strength >> 13;
         if (shots[shot].argument >= 0)
             aim_at_player(&shots[shot].position, index * 0x10000, &shots[shot].speed);
         else
@@ -272,12 +270,12 @@ void shot_missile(u8 shot)
         shots[shot].work[1] = shots[shot].argument & 255;
         if (!shots[shot].work[1])
             shots[shot].work[1] = 8;
-        shots[shot].work[1] += strength.f0 >> 13;
+        shots[shot].work[1] += strength >> 13;
         angles_to_vector(shots[shot].angle.y, shots[shot].angle.z, shots[shot].work[1] * 0x10000, &shots[shot].speed);
         shots[shot].work[0] = 64;
         shots[shot].work[2] = 0;
         shots[shot].work[3] = 0;
-        shots[shot].work[4] = (strength.f0 >> 8) + 512;
+        shots[shot].work[4] = (strength >> 8) + 512;
         shots[shot].work[7] = shots[shot].argument >> 8;
         sound_play_at_2(22, &shots[shot].position);
     }
@@ -378,7 +376,7 @@ void shot_spinning(u8 shot)
         argument2 = shots[shot].argument & 255;
         if (!argument2)
             argument2 = 20;
-        argument2 = (s16)((strength.f0 >> 13) + argument2);
+        argument2 = (s16)((strength >> 13) + argument2);
         if (shots[shot].argument >= 0)
             aim_at_player(&shots[shot].position, argument2 << 16, &shots[shot].speed);
         else
@@ -433,7 +431,7 @@ void shot_blast(u8 shot)
         shots[shot].age = 0;
         if (!shots[shot].argument)
             shots[shot].argument = 6;
-        shots[shot].argument += strength.f0 >> 14;
+        shots[shot].argument += strength >> 14;
         if (shots[shot].position.y >= 0) {
             shots[shot].position.y = 0;
             shots[shot].frame = 1;
@@ -489,7 +487,7 @@ void shot_fast(u8 shot)
         argument2 = shots[shot].argument & 255;
         if (!argument2)
             argument2 = 20;
-        argument2 = (s16)((strength.f0 >> 13) + argument2);
+        argument2 = (s16)((strength >> 13) + argument2);
         if (shots[shot].argument >= 0)
             get_angles_to_player(&shots[shot].position, &shots[shot].angle.y);
         angles_to_vector(shots[shot].angle.y, shots[shot].angle.z, argument2 << 16, &shots[shot].speed);

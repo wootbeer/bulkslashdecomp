@@ -1,15 +1,16 @@
 /* Boss 3 */
 #include "stage.h"
 
-typedef struct { s16 f0; } Of_strength;
 extern Object objects[112];
-extern u8 WORK_RAM_LOW[];
 extern u16 strength;
 extern s32 slSin(), slMulFX(), free_object_parts(), sound_play_at_2(), angles_to_vector(), slPushUnitMatrix(), slPopMatrix(), slCalcPoint();
 extern s32 new_shots_fan(), new_shot(), get_angles_to_player();
 extern void slLoadMatrix();
 
-void boss_7_3_fold(s8 object, s16 angle, s16 lag)
+void boss_7_3_fold(object, angle, lag)
+    s8 object;
+    s16 angle;
+    s16 lag;
 {
     s16 i;
 

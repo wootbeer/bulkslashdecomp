@@ -1,6 +1,6 @@
 #include "menu.h"
 
-extern s16 menu_choice, data_06036760[], data_06036780[];
+extern s16 menu_choice, pad_line_first[], pad_line_length[];
 extern void draw_text_cells();
 
 void draw_pad_menu(void)
@@ -20,6 +20,6 @@ void draw_pad_menu(void)
 
     for (i = 0; i <= 19; i++) {
         text = orders[menu_choice][i];
-        draw_text_cells((u16)data_06036760[text], places[i][0] + (s16 *)0x25E38000 + places[i][1] * 64, data_06036780[text]);
+        draw_text_cells((u16)pad_line_first[text], places[i][0] + (s16 *)0x25E38000 + places[i][1] * 64, pad_line_length[text]);
     }
 }

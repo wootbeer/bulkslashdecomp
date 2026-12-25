@@ -1,12 +1,11 @@
 /* by itself: its declarations differ from the others' */
 #include "stage.h"
-extern void __ashiftrt_r4_8();
 extern void slGetTranslate(), slLoadMatrix(), slTranslate();
 extern s32 abs(), slPushMatrix(), slPopMatrix(), new_object();
 extern Object objects[112];
 extern Player player;
 extern Matrix boss4_matrices[];
-extern u8 data_0606A640[];
+extern u8 boss4_guns_made[];
 void boss4_place_guns(s8 object)
 {
     s8 parts[16];
@@ -42,14 +41,14 @@ void boss4_place_guns(s8 object)
     }
     slPushMatrix();
     for (i = 0; i <= 18; i++) {
-        if (!data_0606A640[i]) {
+        if (!boss4_guns_made[i]) {
             slLoadMatrix(&boss4_matrices[guns[i][1]]);
             slTranslate(guns[i][2] << 16, -guns[i][3] << 16, -guns[i][4] << 16);
             slGetTranslate(&place);
             if (abs(place.x - player.position.x) < 0x4000000 && abs(place.y - player.position.y) < 0x4000000 && abs(place.z - player.position.z) < 0x4000000) {
                 part = new_object(guns[i][0] + 72, &place, object, 1);
                 if (part >= 0) {
-                    data_0606A640[i] = 1;
+                    boss4_guns_made[i] = 1;
                     objects[part].number = i + 1;
                     objects[part].parent = parts[guns[i][1]];
                     objects[part].position.x = guns[i][2] << 16;
@@ -65,3 +64,6 @@ void boss4_place_guns(s8 object)
     }
     slPopMatrix();
 }
+
+
+

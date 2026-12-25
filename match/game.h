@@ -21,3 +21,8 @@ typedef struct {
     FIXED m[3][3];
     Vector place;                   /* in the world */
 } Matrix;
+
+typedef struct { u8 name[12], comment[11], language; u32 date, size; u16 blocks; } BackupFile;
+typedef struct { s32 score; s8 stage, navigator, name[4]; } Ranking;
+typedef struct { s16 status, device; u16 partition; s16 used; } SaveFile;
+typedef struct { s32 start, sectors, size, samples; } Voice;

@@ -1,21 +1,21 @@
 /* Objects */
 #include "stage.h"
 
-typedef struct { u8 f0; u8 f1; } Of_data_0605A42C;
+typedef struct { u8 kind, count; } FlybyKind;
 extern Object objects[112];
-extern s16 data_0605C9D8, data_0605F794, data_0605F79A, data_060682E0, no_new_objects, stage, targets_left, highest_y, data_0605DEF0;
-extern s16 data_060681C2, data_06069410;
-extern s8 data_06067D80[], free_effects[], free_flybys[], free_objects[], object_destroyed[];
+extern s16 targets_left_before, flyby_state, flyby_wait, flybys_left, no_new_objects, stage, targets_left, highest_y, lowest_y, flyby_angle;
+extern s16 flyby_kind;
+extern s8 object_seen_before[], free_effects[], free_flybys[], free_objects[], object_destroyed[];
 extern u8 free_effect_count, free_flyby_count, free_object_count, object_placed[], object_parts[];
 extern u16 paused, camera;
 extern s32 object_routines[];
 extern Player player;
 extern Shot shots[64];
-extern Of_data_0605A42C data_0605A42C[];
-extern s32 rotate_matrix(), slGetMatrix(), slPopMatrix(), slPushMatrix(), slDivFX(), slSquart(), slMulFX(), add_object_parts(), slRandom();
+extern FlybyKind flyby_kinds[];
+extern s32 rotate_matrix(), slGetMatrix(), slPopMatrix(), slPushMatrix(), slDivFX(), slSquart(), slMulFX(), new_object_parts(), slRandom();
 extern s32 get_map_height(), slAtan(), slSquartFX(), slCos(), slSin(), slCalcPoint(), slPushUnitMatrix();
-extern void slGetTranslate(), slLoadMatrix(), slLoadTranslate(), slMultiMatrix(), slTranslate(), slUnitAngle(), slUnitMatrix();
-extern void direction_to_player(), slRotY(), place_objects();
+extern void slGetTranslate(), slLoadMatrix(), slLoadTranslate(), slMultiMatrix(), slTranslate(), slUnitAngle(), slUnitMatrix(), slRotY();
+extern void place_objects();
 
 void init_objects(void)
 {
@@ -82,11 +82,11 @@ void init_objects(void)
     for (i = 0; i <= 31; i++)
         free_effects[i] = i + 80;
     for (i = 0; i <= 1023; i++)
-        data_06067D80[i] = 0;
+        object_seen_before[i] = 0;
     no_new_objects = 0;
     targets_left = value[stage];
-    data_0605C9D8 = 0;
-    data_0605F794 = (data_0605F79A = (data_060682E0 = 0));
+    targets_left_before = 0;
+    flyby_state = (flyby_wait = (flybys_left = 0));
     for (i = 0; i <= 255; i++)
         object_destroyed[i] = 0;
 }
@@ -216,6 +216,20 @@ void distance_to_player(s32 position2)
     distance(position2, &player.position);
 }
 
+void direction_to_player(Vector *position2, Vector *x_y_z)
+{
+    float v[3];
+    u32 far;
+
+    v[0] = player.position.x - position2->x >> 16;
+    v[1] = player.position.y - position2->y >> 16;
+    v[2] = player.position.z - position2->z >> 16;
+    far = slSquart((u32)(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]));
+    x_y_z->x = v[0] / far * 65536.0f;
+    x_y_z->y = v[1] / far * 65536.0f;
+    x_y_z->z = v[2] / far * 65536.0f;
+}
+
 void aim_at_player(Vector *position, s32 speed, Vector *x_y_z)
 {
     direction_to_player(position, x_y_z);
@@ -238,7 +252,7 @@ s32 check_far(Vector *position2)
                 dz = -dz;
             result = -1;
             if (dz <= 0x6000000) {
-                if (position2->y >= highest_y * 0x10000 && position2->y <= data_0605DEF0 * 0x10000) {
+                if (position2->y >= highest_y * 0x10000 && position2->y <= lowest_y * 0x10000) {
                     result = 0;
                     return result;
                 }
@@ -267,7 +281,7 @@ s32 check_far_shot(Vector *position2)
                 dz = -dz;
             result = -1;
             if (dz <= 0x4000000) {
-                if (position2->y >= highest_y * 0x10000 && position2->y <= data_0605DEF0 * 0x10000) {
+                if (position2->y >= highest_y * 0x10000 && position2->y <= lowest_y * 0x10000) {
                     result = 0;
                     return result;
                 }
@@ -379,6 +393,32 @@ void remove_parts_from(s8 number, u8 count)
 void remove_this_part(s8 number)
 {
     remove_parts_from(number, 1);
+}
+
+s32 add_object_parts(s8 number, u8 how_many)
+{
+    s8 first, last, i, index;
+
+    first = new_object_parts(objects[number].kind, &objects[number].position, objects[number].argument, -1, how_many);
+    if (first < 0)
+        return -1;
+    last = objects[number].root;
+    while (i >= 0) {
+        last = i;
+        objects[i].parts += how_many;
+        i = objects[i].after;
+    }
+    objects[last].after = first;
+    objects[first].before = last;
+    objects[first].flags &= ~2;
+    objects[first].flags |= 4;
+    index = objects[last].index + 1;
+    for (i = first; i >= 0; i = objects[i].after) {
+        objects[i].root = objects[last].root;
+        objects[i].index = index++;
+        objects[i].parts = objects[last].parts;
+    }
+    return first;
 }
 
 void add_object_part(s8 number)
@@ -868,7 +908,12 @@ s32 new_object(kind, position, argument, the_end)
         new_enemy(kind, position, argument, the_end);
 }
 
-s32 new_object_parts(u8 kind, s32 position, u16 argument, u8 the_end, u8 how_many)
+s32 new_object_parts(kind, position, argument, the_end, how_many)
+    u8 kind;
+    s32 position;
+    u16 argument;
+    u8 the_end;
+    u8 how_many;
 {
     s8 i, r, from;
 
@@ -891,43 +936,43 @@ s32 new_object_parts(u8 kind, s32 position, u16 argument, u8 the_end, u8 how_man
 void flyby_task(void)
 {
     s32 product;
-    s16 object;
+    s16 flyby_kind2;
     Vector place;
 
-    switch (data_0605F794) {
+    switch (flyby_state) {
     case 0:
-        if (data_0605F79A) {
-            if (!(--data_0605F79A)) {
-                object = slRandom() & 7;
-                if (data_0605A42C[object].f1) {
-                    data_0605F794++;
-                    data_06069410 = object;
-                    data_060682E0 = data_0605A42C[data_06069410].f1;
-                    data_060681C2 = player.yaw - 0x4000;
+        if (flyby_wait) {
+            if (!(--flyby_wait)) {
+                flyby_kind2 = slRandom() & 7;
+                if (flyby_kinds[flyby_kind2].count) {
+                    flyby_state++;
+                    flyby_kind = flyby_kind2;
+                    flybys_left = flyby_kinds[flyby_kind].count;
+                    flyby_angle = player.yaw - 0x4000;
                 }
             }
         } else
-            data_0605F79A = (slRandom() & 127) + 256;
+            flyby_wait = (slRandom() & 127) + 256;
         break;
     case 1:
-        if (!(data_0605F79A & 3)) {
+        if (!(flyby_wait & 3)) {
             slPushUnitMatrix();
             slTranslate(player.position.x, player.position.y, player.position.z);
-            slRotY(data_060681C2);
+            slRotY(flyby_angle);
             product = slMulFX(0x4000000, slRandom()) - 0x2000000;
             slCalcPoint(0x6000000, slMulFX(0x1000000, slRandom()) - 0x800000, product, &place);
             slPopMatrix();
             if (place.y > -0xC80000)
                 place.y = -0x2000000;
-            object = new_flyby(data_0605A42C[data_06069410].f0, &place, 0, 1);
-            if (object >= 0)
-                objects[object].angle.y = -0x8000 - data_060681C2;
-            if (!(--data_060682E0)) {
-                data_0605F794 = 0;
-                data_0605F79A = -1;
+            flyby_kind2 = new_flyby(flyby_kinds[flyby_kind].kind, &place, 0, 1);
+            if (flyby_kind2 >= 0)
+                objects[flyby_kind2].angle.y = -0x8000 - flyby_angle;
+            if (!(--flybys_left)) {
+                flyby_state = 0;
+                flyby_wait = -1;
             }
         }
-        data_0605F79A++;
+        flyby_wait++;
         break;
     }
 }

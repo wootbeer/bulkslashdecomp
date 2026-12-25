@@ -1,6 +1,5 @@
 /* by itself: its declarations differ from the others' */
 #include "stage.h"
-typedef struct { s16 f0; } Of_talk_request;
 extern Camera cameras[4];
 extern Player player;
 extern s16 talk_request;
@@ -9,19 +8,19 @@ extern s16 bonus_step[];
 extern u16 camera;
 extern u16 camera_wanted;
 extern s16 continue_step[];
-extern s16 data_06021FC4;
-extern s16 data_060235DC;
-extern s16 data_060235E6;
-extern u8 data_0605A440[];
-extern u8 data_0605C980[];
-extern s32 data_0605C9D4;
-extern s16 data_0605C9D8;
-extern s16 data_0605CAF0;
-extern s32 data_0605EFA8;
-extern u8 data_06069F30[];
-extern u16 data_060B5200;
-extern u16 data_060B5202;
-extern s16 data_060FFD90;
+extern s16 debug_on;
+extern s16 no_disc;
+extern s16 stage_over;
+extern u8 ground_ram[];
+extern u8 ground_matrix[];
+extern s32 sky_move_x;
+extern s16 targets_left_before;
+extern s16 pause_wanted;
+extern s32 sky_move_y;
+extern u8 ground_ram_end[];
+extern u16 ground_color_low;
+extern u16 ground_color_high;
+extern s16 VDP2_WCTLA;
 extern s16 demo;
 extern s16 frame_count;
 extern s16 item_energy;
@@ -208,7 +207,7 @@ void stage_loop(void)
     slSynch();
     if (navigator >= 0)
         load_faces(navigator);
-    for (p = data_0605A440; p < data_06069F30; p++)
+    for (p = ground_ram; p < ground_ram_end; p++)
         *p = 0;
     load_demo_pad();
     slTVOff();
@@ -217,7 +216,7 @@ void stage_loop(void)
     slBack1ColSet(0x25E3FFFE, 0);
     clear_color_fades();
     slScrAutoDisp(0x1F0000);
-    data_060FFD90 = 0;
+    VDP2_WCTLA = 0;
     slPerspective(0x2AAA);
     slZdspLevel(2);
     slFrameClipSize(512, 512);
@@ -278,11 +277,11 @@ void stage_loop(void)
     init_stage_colors();
     frame_count = 0;
     time_left = 18000;
-    paused = data_0605CAF0 = talk_scene = 0;
-    data_0605C9D4 = data_0605EFA8 = 0;
-    slUnitMatrix(data_0605C980);
+    paused = pause_wanted = talk_scene = 0;
+    sky_move_x = sky_move_y = 0;
+    slUnitMatrix(ground_matrix);
     init_objects();
-    if (data_06021FC4 && !skip)
+    if (debug_on && !skip)
         new_object(0, &place, 0, -1);
     init_player_shots();
     init_sparks();
@@ -309,7 +308,7 @@ void stage_loop(void)
     init_stage_effects();
     slSynch();
     slSynch();
-    if (!data_060235DC)
+    if (!no_disc)
         music_play(0);
     slTVOn();
     slSynch();
@@ -340,41 +339,41 @@ void stage_loop(void)
         random();
         if (!demo && !talk_scene) {
             if (stage_result) {
-                data_0605CAF0 = 0;
+                pause_wanted = 0;
                 paused = 0;
             } else if (!(pad_new & 2048)) {
                 if (!paused) {
                     if (!camera) {
-                        data_0605CAF0 = 1;
+                        pause_wanted = 1;
                         paused = 1;
                         music_pause();
                         if (paused)
                             sound_play(2);
                     }
                 } else {
-                    data_0605CAF0 = 0;
+                    pause_wanted = 0;
                     paused = 0;
                     music_continue();
                 }
             }
             if (paused) {
-                if (data_06021FC4 && !(pad_new & 16)) {
+                if (debug_on && !(pad_new & 16)) {
                     paused = 0;
-                    data_0605CAF0 = 1;
+                    pause_wanted = 1;
                 }
-            } else if (data_0605CAF0)
+            } else if (pause_wanted)
                 paused = 1;
         }
         player.old_position.x = player.position.x;
         player.old_position.y = player.position.y;
         player.old_position.z = player.position.z;
-        if (camera && !data_06021FC4)
+        if (camera && !debug_on)
             pad_now[0] = pad_new = pad_before = 0xFFFF;
         was_paused = paused;
         if (talk_scene)
             paused = 1;
         show_time_bar(0xE000);
-        if (!paused || (data_06021FC4 && !(pad_now[0] & 32)))
+        if (!paused || (debug_on && !(pad_now[0] & 32)))
             slSlaveFunc(player_task, player_task);
         slSlaveFunc(slave_done, slave_done);
         if (!paused) {
@@ -405,11 +404,11 @@ void stage_loop(void)
         slRotY(-0x4000);
         slTranslate(cameras[n].distance, cameras[n].height, 0);
         slRotZ(cameras[n].roll);
-        slGetMatrix(data_0605A440);
+        slGetMatrix(ground_ram);
         slRotY(cameras[n].yaw);
         slTranslate(-cameras[n].position.x, -cameras[n].position.y, -cameras[n].position.z);
         slGetMatrix(view_matrix);
-        n = get_horizon(data_0605A440);
+        n = get_horizon(ground_ram);
         draw_map(n);
         draw_objects();
         draw_shots();
@@ -429,8 +428,8 @@ void stage_loop(void)
         draw_player();
         if (!skip && !paused)
             place_objects_task();
-        if (targets_left != data_0605C9D8)
-            data_0605C9D8 = targets_left;
+        if (targets_left != targets_left_before)
+            targets_left_before = targets_left;
         if (!stage_result)
             map_task();
         if (!talk_scene) {
@@ -443,8 +442,8 @@ void stage_loop(void)
             draw_pause_or_demo(1);
         slSlaveFunc(fade_far_sprites, fade_far_sprites);
         slSlaveFunc(slave_done, slave_done);
-        draw_ground(data_0605A440, n);
-        n = mix_colors(data_060B5200, data_060B5202, (u32)-player.position.y >> 19);
+        draw_ground(ground_ram, n);
+        n = mix_colors(ground_color_low, ground_color_high, (u32)-player.position.y >> 19);
         start_color_fade(0, 0x13FF, 0x13FF, 1, n, 0);
         show_time_bar(0x83E0);
         voice_task(0);
@@ -452,7 +451,7 @@ void stage_loop(void)
             if (!stage_result) {
                 if (!camera && !stage_ending)
                     hit_task();
-                if (!second_battle && !data_06021FC4 && !camera) {
+                if (!second_battle && !debug_on && !camera) {
                     n = 0;
                     if (stage == 4) {
                         if (room != 5)
@@ -542,17 +541,17 @@ void stage_loop(void)
         } else {
             n = 0;
             if (demo) {
-                if (data_060235E6 | stage_end_asked)
+                if (stage_over | stage_end_asked)
                     n = 1;
-            } else if (data_060235E6 | stage_end_asked && !talk_scene)
+            } else if (stage_over | stage_end_asked && !talk_scene)
                 n = 1;
             if (n) {
                 if (stage_end_asked) {
                     stage_result = stage_end_asked;
                     stage_end_asked = 0;
                 } else {
-                    stage_result = data_060235E6;
-                    data_060235E6 = 0;
+                    stage_result = stage_over;
+                    stage_over = 0;
                 }
                 stage_end_wait = stage_result > 0 ? 80 : 256;
                 if (second_battle && stage_result > 0) {
@@ -632,3 +631,6 @@ void stage_loop(void)
         } while (pad_new & 2048);
     }
 }
+
+
+

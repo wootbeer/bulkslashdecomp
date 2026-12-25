@@ -13,7 +13,7 @@ typedef struct {
 
 extern GfsHn overlay_file;     /* the overlay's file, open */
 extern Section sections[]; /* its sections */
-extern int ram_060B8000[];      /* where its first sector is read */
+extern int file_buffer[];      /* where its first sector is read */
 extern s16 section_loading, section_wanted;
 extern void slSynch(void);
 
@@ -23,9 +23,9 @@ typedef struct {
     void *names;
 } DirTable;
 
-extern DirTable data_060235F0;
-extern char data_06022090[], data_06022520[];
-extern int voice_file, data_060235D4, cd_music_file;
+extern DirTable file_table;
+extern char file_names[], gfs_work[];
+extern int voice_file, unused_060235D4, cd_music_file;
 extern void (*BIOS_EXIT_TO_CDPLAYER)(void);
 extern int GFS_Init(int max, void *work, DirTable *dir);
 extern void GFS_SetErrFunc(void (*f)(void *, int), void *object);
@@ -40,17 +40,17 @@ void file_error(void *object, int error)
 
 void init_files(void)
 {
-    data_060235F0.type = 1;
-    data_060235F0.names = data_06022090;
-    data_060235F0.max = 48;
-    if (GFS_Init(4, data_06022520, &data_060235F0) < 0) {
+    file_table.type = 1;
+    file_table.names = file_names;
+    file_table.max = 48;
+    if (GFS_Init(4, gfs_work, &file_table) < 0) {
         slPrint("Error File Open", slLocate(9, 3));
         return;
     }
     GFS_SetErrFunc(file_error, 0);
     overlay_file = 0;
     voice_file = 0;
-    data_060235D4 = 0;
+    unused_060235D4 = 0;
     cd_music_file = 0;
     section_loading = section_wanted = 0;
 }
@@ -127,11 +127,11 @@ void load_overlay(char *name, s8 count)
     while ((overlay_file = open_file(name)) == 0)
         slSynch();
     set_cd_buffer(overlay_file, 0x100000, 0x100000);
-    while (GFS_Fread(overlay_file, 1, ram_060B8000, 2 * SECTOR) < 0)
+    while (GFS_Fread(overlay_file, 1, file_buffer, 2 * SECTOR) < 0)
         ;
     sectors = 0;
     n = 0;
-    p = ram_060B8000;
+    p = file_buffer;
     while (*p > 0) {
         sections[n].first = *p++;
         sections[n].sectors = *p++;
@@ -263,11 +263,11 @@ void load_stage(void)
     while ((overlay_file = open_file(stage_files[stage])) == 0)
         slSynch();
     set_cd_buffer(overlay_file, 0x100000, 0x100000);
-    while (GFS_Fread(overlay_file, 1, ram_060B8000, 2 * SECTOR) < 0)
+    while (GFS_Fread(overlay_file, 1, file_buffer, 2 * SECTOR) < 0)
         ;
     sectors = 0;
     i = 0;
-    p = ram_060B8000;
+    p = file_buffer;
     while (*p > 0) {
         sections[i].first = *p++;
         sections[i].sectors = *p++;

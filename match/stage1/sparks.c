@@ -1,17 +1,21 @@
 /* Sparks */
 #include "stage.h"
 
+typedef struct { s32 unknown_00[3]; u32 count; s32 *attributes; } ModelAttributes;
 extern Spark sparks[124];
-extern s8 data_0605EFA2[], free_spark_count[];
-extern u8 free_sparks[], data_0605913C[];
-extern s32 spark_routines[];
+extern s8 free_spark_list[], free_spark_count[];
+extern u8 free_sparks[], spark_lives[];
+extern s32 spark_routines[], sword_trail_attributes[];
 extern Object objects[112];
 extern u16 camera, pad_new;
+extern PlayerShot player_shots[48];
+extern ModelAttributes sword_trail_model;
+extern Vector sword_trail_points[];
 extern Player player;
 extern Target targets[16];
-extern s16 data_0605A64C, target_direction, stage;
+extern s16 target_spark, target_direction, stage;
 extern void run_spark(), slRotX(), slRotY(), slRotZ(), slScale(), slTranslate();
-extern s32 slPutPolygonS(), slPopMatrix(), slPushMatrix(), angles_between(), angles_to_vector(), slMulFX(), get_ground_type();
+extern s32 slPutPolygonS(), slPopMatrix(), slPushMatrix(), angles_of_vector(), angles_between(), angles_to_vector(), slMulFX(), get_ground_type();
 extern s16 slAtan();
 
 void spark_task(void)
@@ -21,7 +25,7 @@ void spark_task(void)
 
     i = 0;
     j = 0;
-    data_0605EFA2[0] = j;
+    free_spark_list[0] = j;
     for (; i <= 123; i++) {
         if (!sparks[i].flags) {
             free_spark2 = j;
@@ -59,7 +63,7 @@ void init_sparks(void)
         sparks[i].argument = 0;
     }
     i = 0;
-    data_0605EFA2[0] = i;
+    free_spark_list[0] = i;
     free_spark_count[0] = 124;
     while (i <= 123) {
         free_sparks[i] = i;
@@ -67,27 +71,27 @@ void init_sparks(void)
     }
 }
 
-s32 new_spark_from(u8 index, Vector *place, s32 amount, u8 mode, u8 extra, u8 *to, u8 *to2)
+s32 new_spark_from(u8 spark_live, Vector *place, s32 amount, u8 mode, u8 spark_live2, u8 *to, u8 *to2)
 {
     u8 at, first, i, n;
     u16 flags;
 
-    if (!extra)
-        extra = data_0605913C[index];
-    if (extra > *to2)
+    if (!spark_live2)
+        spark_live2 = spark_lives[spark_live];
+    if (spark_live2 > *to2)
         return -1;
-    *to2 -= extra;
+    *to2 -= spark_live2;
     at = *to;
     if (!mode)
-        *to += extra;
+        *to += spark_live2;
     else
         at += *to2;
     first = free_sparks[at];
     flags = 3;
-    for (i = 0; i < extra; i++) {
+    for (i = 0; i < spark_live2; i++) {
         n = free_sparks[at++];
         sparks[n].flags = flags;
-        sparks[n].kind = (s8)index;
+        sparks[n].kind = (s8)spark_live;
         sparks[n].position.x = place->x;
         sparks[n].position.y = place->y;
         sparks[n].position.z = place->z;
@@ -106,7 +110,7 @@ s32 new_spark_from(u8 index, Vector *place, s32 amount, u8 mode, u8 extra, u8 *t
 
 s32 new_spark(u8 kind, Vector *position, u16 argument, u8 the_end)
 {
-    new_spark_from(kind, position, argument, the_end, 0, data_0605EFA2, free_spark_count);
+    new_spark_from(kind, position, argument, the_end, 0, free_spark_list, free_spark_count);
 }
 
 s32 free_spark(number)
@@ -221,6 +225,65 @@ void spark_lock_on(u8 spark)
         sparks[spark].flags |= 16;
 }
 
+void spark_sword_trail(u8 spark)
+{
+    ModelAttributes *model = &sword_trail_model;
+    s32 i, other;
+    Vector d;
+
+    if (sparks[spark].flags > 0) {
+        sparks[spark].flags |= 0x8030;
+        sparks[spark].unknown_24 = 3;
+        model->attributes = sword_trail_attributes;
+        model->count = 0;
+        sparks[spark].angle.x = 0;
+        sparks[spark].age = 0;
+        other = sparks[spark].next;
+        sparks[other].unknown_23 = 7;
+        sparks[other].unknown_24 = 23;
+        sparks[other].scale.x = 0x600000;
+        return;
+    }
+    if (!sparks[spark].angle.x) {
+        other = sparks[spark].argument;
+        d.x = sparks[spark].position.x - player_shots[other].position.x;
+        sparks[spark].position.x = player_shots[other].position.x;
+        d.y = sparks[spark].position.y - player_shots[other].position.y;
+        sparks[spark].position.y = player_shots[other].position.y;
+        d.z = sparks[spark].position.z - player_shots[other].position.z;
+        sparks[spark].position.z = player_shots[other].position.z;
+        for (i = 31; i >= 0; i--) {
+            sword_trail_points[i + 2].x = sword_trail_points[i].x + d.x;
+            sword_trail_points[i + 2].y = sword_trail_points[i].y + d.y;
+            sword_trail_points[i + 2].z = sword_trail_points[i].z + d.z;
+        }
+        i = player_shots[other].after;
+        i = player_shots[i].after;
+        sword_trail_points[1].x = player_shots[i].matrix.place.x - sparks[spark].position.x;
+        sword_trail_points[1].y = player_shots[i].matrix.place.y - sparks[spark].position.y;
+        sword_trail_points[1].z = player_shots[i].matrix.place.z - sparks[spark].position.z;
+        other = sparks[spark].next;
+        sparks[other].position.x = player_shots[i].matrix.place.x;
+        sparks[other].position.y = player_shots[i].matrix.place.y;
+        sparks[other].position.z = player_shots[i].matrix.place.z;
+        i = player_shots[i].after;
+        i = player_shots[i].after;
+        sword_trail_points[0].x = player_shots[i].matrix.place.x - sparks[spark].position.x;
+        sword_trail_points[0].y = player_shots[i].matrix.place.y - sparks[spark].position.y;
+        sword_trail_points[0].z = player_shots[i].matrix.place.z - sparks[spark].position.z;
+        if (sparks[spark].age > 1) {
+            sparks[spark].flags &= ~16;
+            if (model->count < 32)
+                model->count += 2;
+            angles_of_vector(&player_shots[i].matrix, &sparks[other].angle.y);
+        }
+    } else {
+        model->attributes += 6;
+        if (!(model->count -= 2))
+            sparks[spark].flags |= 16;
+    }
+}
+
 void spark_blink(u8 spark)
 {
     if (sparks[spark].flags > 0) {
@@ -255,7 +318,7 @@ void spark_target_arrow(u8 spark, s32 spark2)
     sparks[spark].position.y = place.y + player.position.y - 0x100000;
     sparks[spark].position.z = place.z + player.position.z;
     if (sparks[spark].age > 63) {
-        data_0605A64C = -1;
+        target_spark = -1;
         free_spark(spark);
     }
 }

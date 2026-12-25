@@ -1,31 +1,27 @@
 /* Ranking */
 #include "menu.h"
 
-typedef struct { s16 f0; } Of_saved_words;
-typedef struct { u8 f0; u8 pad0[11]; } Of_data_06021FD5;
-typedef struct { s32 score; s8 stage; u8 navigator; s8 name[4]; } Ranking;
-typedef struct { s16 choice, before; } Menu;
-extern u8 data_060B0000[], data_060260B8[];
-extern s8 data_060FFC12;
-extern s32 data_060FFC3C, data_060FFD30, data_060FFD34, data_060FFD40, data_060FFD44;
-extern s16 demo, next_program, ranking_result, saved_words[], data_060FFD52, data_060FFD54, data_060FFD56, new_ranking, ranking_time_left;
-extern s16 data_06014F7E, menu_pad_new, data_060FFD90;
-extern u16 stages_cleared, data_060FFD50;
-extern Of_data_06021FD5 data_06021FD5[];
-extern Ranking rankings[];
-extern Menu data_06014F7C;
+typedef struct { s32 score; s8 stage; u8 navigator; s8 name[4]; } RankingU;
+extern u8 textures[];
+extern s8 SynchConst;
+extern s32 texture_list, VDP2_SCXIN0, VDP2_SCYIN0, VDP2_SCXIN1, VDP2_SCYIN1;
+extern s16 demo, next_program, ranking_result, saved_words[], VDP2_SCYN2, VDP2_SCXN3, VDP2_SCYN3, new_ranking, ranking_time_left;
+extern s16 menu_frames_left, menu_pad_new, VDP2_WCTLA;
+extern u16 stages_cleared, VDP2_SCXN2;
+extern RankingU rankings[];
+extern RankingMenu menu_state;
 extern s32 name_entry(), show_ranking(), show_result(), sound_reset_requests(), clear_screens(), close_stage(), color_fade_task(), load_overlay();
 extern s32 send_palettes(), slDynamicFrame(), slScrAutoDisp(), start_color_fade(), read_menu_pad(), start_color_offset_fade(), menu_frame();
 extern s32 backup_init(), save_failed(), save_game(), soft_reset_asked();
-extern void free(), draw_ranking(), read_section_again(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slCharNbg2(), slColRate(), slColorCalc();
+extern void draw_ranking(), read_section_again(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slCharNbg2(), slColRate(), slColorCalc();
 extern void slColorCalcOn(), slInitSynch(), slMapNbg0(), slMapNbg1(), slMapNbg2(), slPageNbg0(), slPageNbg1(), slPageNbg2(), slPlaneNbg0();
 extern void slPlaneNbg1(), slPlaneNbg2(), slPriority(), slScrTransparent(), slScrWindow0(), slScrWindowMode(), slSetScrTVMode(), slSynch();
-extern void slTVOff(), slVRAMMode(), draw_ranking_line(), slTVOn();
+extern void slTVOff(), slVRAMMode(), draw_ranking_line(), free(), slTVOn();
 
 void ranking_loop(void)
 {
-    data_060FFC3C = data_060B0000;
-    data_060FFC12 = 1;
+    texture_list = textures;
+    SynchConst = 1;
     sound_reset_requests();
     if (!demo)
         if (stages_cleared == 7) {
@@ -104,14 +100,14 @@ void init_ranking(void)
     if (picture >= 0) {
         slScrAutoDisp(0x70000);
         slSynch();
-        load_overlay(data_060260B8, -1);
+        load_overlay("BVD.BIN", -1);
         read_section_again((rankings[0].navigator * 3 + picture) * 3);
         read_section_again((rankings[0].navigator * 3 + picture) * 3 + 1);
         read_section_again((rankings[0].navigator * 3 + picture) * 3 + 2);
     } else {
         slScrAutoDisp(0x70000);
         slSynch();
-        load_overlay(data_060260B8, -1);
+        load_overlay("BVD.BIN", -1);
         read_section_again(63);
         read_section_again(64);
         read_section_again(65);
@@ -120,18 +116,18 @@ void init_ranking(void)
     start_color_fade(1, 3072, 0x1200, 256, 0, 0);
     color_fade_task();
     send_palettes();
-    data_060FFD30 = (data_060FFD34 = (data_060FFD40 = (data_060FFD44 = 0)));
-    data_060FFD50 = (data_060FFD52 = (data_060FFD54 = (data_060FFD56 = 0)));
-    data_060FFD40 = -0x400000;
-    data_060FFD44 = 0x1400000;
-    data_060FFD50 = 0xFFC0;
+    VDP2_SCXIN0 = (VDP2_SCYIN0 = (VDP2_SCXIN1 = (VDP2_SCYIN1 = 0)));
+    VDP2_SCXN2 = (VDP2_SCYN2 = (VDP2_SCXN3 = (VDP2_SCYN3 = 0)));
+    VDP2_SCXIN1 = -0x400000;
+    VDP2_SCYIN1 = 0x1400000;
+    VDP2_SCXN2 = 0xFFC0;
     draw_ranking();
     if (new_ranking >= 0) {
         start_color_fade(4, 33, 0x1021, 15, 0xFFFF, 12);
         start_color_fade(4, 49, 0x1031, 15, 0xFFFF, 12);
     }
-    data_06014F7C.choice = 448;
-    data_06014F7C.before = 64;
+    menu_state.choice = 448;
+    menu_state.before = 64;
     ranking_result = 0;
     ranking_time_left = 720;
     slScrAutoDisp(7);
@@ -202,8 +198,8 @@ void ranking_step(void)
     Vector value2 = {0, 0, 0};
     Vector value3 = {-80, -80, -80};
 
-    if (data_06014F7E) {
-        if (!(--data_06014F7E))
+    if (menu_frames_left) {
+        if (!(--menu_frames_left))
             start_color_offset_fade(0, 1, 16, &value2, &value3);
     } else {
         read_menu_pad();
@@ -211,7 +207,7 @@ void ranking_step(void)
             ranking_result = -1;
     }
     if (*((s16 *)free)) {
-        data_060FFD44 -= 0x10000;
+        VDP2_SCYIN1 -= 0x10000;
         (*((s16 *)free))--;
     }
 }
@@ -226,7 +222,7 @@ void end_ranking(void)
         menu_frame();
     } while (i <= 31);
     new_ranking = -1;
-    data_060FFD90 = 0;
+    VDP2_WCTLA = 0;
 }
 
 s32 show_ranking(void)

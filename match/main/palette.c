@@ -27,8 +27,8 @@ extern ColorFade color_fades[16];
 extern ColorOffsetFade color_offset_fades[2];
 extern u16 last_fade_id;               /* the last id given */
 extern u8 palette_changed[16];            /* which 256 bytes of the palettes have changed */
-extern u8 ram_060B4000[];               /* palettes to fade from */
-extern u8 ram_060B6000[], VDP2_CRAM[];  /* the palettes shown, here and in color RAM */
+extern u8 palettes_loaded[];               /* palettes to fade from */
+extern u8 palettes_shown[], VDP2_CRAM[];  /* the palettes shown, here and in color RAM */
 extern int slTransferEntry(void *from, void *to, u16 size);
 extern void slDMAXCopy(void *from, void *to, int size, int mode), slDMAWait(void);
 extern void slColOffsetAUse(u16 screens), slColOffsetA(s16 r, s16 g, s16 b);
@@ -51,12 +51,12 @@ void send_palettes(void)
             size += 256;
             palette_changed[i] = 0;
         } else if (size) {
-            slTransferEntry(ram_060B6000 + start, VDP2_CRAM + start, size);
+            slTransferEntry(palettes_shown + start, VDP2_CRAM + start, size);
             size = 0;
         }
     }
     if (size)
-        slTransferEntry(ram_060B6000 + start, VDP2_CRAM + start, size);
+        slTransferEntry(palettes_shown + start, VDP2_CRAM + start, size);
 }
 
 void clear_color_fade(int i)
@@ -155,13 +155,13 @@ u16 start_color_fade(int kind, int from, int to, int count, int value, int speed
     from = (from * 2) & 0x3FFF;
     to = (to * 2) & 0x3FFF;
     if (from & 0x2000)
-        src = ram_060B6000 + (from & 0xFFF);
+        src = palettes_shown + (from & 0xFFF);
     else
-        src = ram_060B4000 + from;
+        src = palettes_loaded + from;
     if (to & 0x2000)
-        dst = ram_060B6000 + (to & 0xFFF);
+        dst = palettes_shown + (to & 0xFFF);
     else
-        dst = ram_060B4000 + to;
+        dst = palettes_loaded + to;
     switch (kind) {
     case 0:
         *(u16 *)dst = value;
@@ -287,13 +287,13 @@ void color_fade_task(void)
         if (color_fades[i].id == 0)
             continue;
         if (color_fades[i].from & 0x2000)
-            from = (u16 *)((color_fades[i].from & 0xFFF) + (u32)ram_060B6000);
+            from = (u16 *)((color_fades[i].from & 0xFFF) + (u32)palettes_shown);
         else
-            from = (u16 *)(color_fades[i].from + (u32)ram_060B4000);
+            from = (u16 *)(color_fades[i].from + (u32)palettes_loaded);
         if (color_fades[i].to & 0x2000)
-            to = (u16 *)((color_fades[i].to & 0xFFF) + (u32)ram_060B6000);
+            to = (u16 *)((color_fades[i].to & 0xFFF) + (u32)palettes_shown);
         else
-            to = (u16 *)(color_fades[i].to + (u32)ram_060B4000);
+            to = (u16 *)(color_fades[i].to + (u32)palettes_loaded);
         switch (color_fades[i].state) {
         case 2:
         case 3:

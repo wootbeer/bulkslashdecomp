@@ -2,14 +2,14 @@
 #include "menu.h"
 
 typedef struct { s16 step, frames, wait, rank; } Result;
-extern u8 VDP2_VRAM[], data_06027D48[];
-extern s32 data_060FFD30, data_060FFD34, best_score;
-extern s16 ranking_result, ranking_time_left, menu_frames, data_06014F80;
-extern Result data_06014F7C;
+extern u8 VDP2_VRAM[];
+extern s32 VDP2_SCXIN0, VDP2_SCYIN0, best_score;
+extern s16 ranking_result, ranking_time_left, menu_frames;
+extern Result menu_state;
 extern s32 clear_screens(), color_fade_task(), send_palettes(), slScrAutoDisp(), start_color_fade(), slLocate(), sound_play(), menu_frame();
 extern s32 show_prize(), soft_reset_asked(), start_color_offset_fade();
 extern void draw_result_frame(), free(), slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slScrTransparent();
-extern void slSetScrTVMode(), slSynch(), slTVOff(), slVRAMMode(), memcpy(), end_result(), slTVOn();
+extern void slSetScrTVMode(), slSynch(), slTVOff(), slVRAMMode(), end_result(), slTVOn();
 
 void init_result(void)
 {
@@ -35,7 +35,7 @@ void init_result(void)
         *p = 3327;
         p++;
     }
-    data_060FFD30 = (data_060FFD34 = 0);
+    VDP2_SCXIN0 = (VDP2_SCYIN0 = 0);
     ranking_result = 0;
     ranking_time_left = 3600;
     *((s16 *)free) = 0;
@@ -169,28 +169,28 @@ void result_step(void)
 
     if (menu_frames & 1)
         return;
-    switch (data_06014F7C.step) {
+    switch (menu_state.step) {
     case 0:
-        points = (u32)(best_score * (128 - data_06014F7C.frames)) >> 7;
+        points = (u32)(best_score * (128 - menu_state.frames)) >> 7;
         draw_result_gauge(points);
         draw_result_score(points, slLocate(8, 8));
         sound_play(0);
-        if (--data_06014F7C.frames < 0) {
-            data_06014F7C.step++;
-            data_06014F7C.frames = 32;
-            data_06014F7C.wait = 32;
-            data_06014F7C.rank = (u32)best_score / 100000;
-            if (data_06014F7C.rank > 3)
-                data_06014F7C.rank = 3;
+        if (--menu_state.frames < 0) {
+            menu_state.step++;
+            menu_state.frames = 32;
+            menu_state.wait = 32;
+            menu_state.rank = (u32)best_score / 100000;
+            if (menu_state.rank > 3)
+                menu_state.rank = 3;
         }
         break;
     case 1:
-        if (data_06014F7C.rank && data_06014F7C.frames) {
-            if (!(--data_06014F7C.frames)) {
-                draw_result_rank((s16)(data_06014F7C.rank - 1));
+        if (menu_state.rank && menu_state.frames) {
+            if (!(--menu_state.frames)) {
+                draw_result_rank((s16)(menu_state.rank - 1));
                 sound_play(24);
             }
-        } else if (!(--data_06014F7C.wait))
+        } else if (!(--menu_state.wait))
             ranking_result = 1;
         break;
     }

@@ -1,21 +1,16 @@
 /* by itself: its declarations differ from the others' */
 #include "menu.h"
-extern void free();
-extern s16 data_06014F7E;
-typedef struct { s16 f0; s16 f2; } Of_stage_groups;
-typedef struct { s16 first, last; } StageGroup;
-typedef struct { s16 step, move, choice, part, silent, time, frame, wait, typing, type_frames, type_at, type_column, type_row, type_color, briefing_frame, briefing_wait; } SelectMenu;
-extern SelectMenu data_06014F7C;
+extern SelectMenu menu_state;
 extern StageGroup stage_groups[];
 extern u8 VDP2_VRAM[];
 extern s32 animation_data;
 extern s32 animation_to;
-extern u8 data_06029AF0[];
-extern s16 data_06039D10;
-extern s32 data_060FFD30;
-extern s32 data_060FFD34;
-extern s32 data_060FFD40;
-extern s32 data_060FFD44;
+
+extern s16 briefing_time;
+extern s32 VDP2_SCXIN0;
+extern s32 VDP2_SCYIN0;
+extern s32 VDP2_SCXIN1;
+extern s32 VDP2_SCYIN1;
 extern s16 navigator;
 extern s16 select_result;
 extern s16 stage;
@@ -108,7 +103,7 @@ void init_stage_menu(void)
     start_color_fade(1, 0, 0x1000, 2048, 0, 0);
     color_fade_task();
     send_palettes();
-    data_060FFD30 = data_060FFD34 = data_060FFD40 = data_060FFD44 = 0;
+    VDP2_SCXIN0 = VDP2_SCYIN0 = VDP2_SCXIN1 = VDP2_SCYIN1 = 0;
     select_result = 0;
     local.x = 0;
     local.y = 0;
@@ -116,22 +111,22 @@ void init_stage_menu(void)
     new_part(0, &local, 0, 0);
     new_part(1, &local, 0, 0);
     local.z = 0x1800000;
-    data_06014F7C.choice = new_part(2, &local, 0, 0);
-    data_06014F7C.wait = 64;
-    data_06014F7C.step = stages_cleared / 3;
+    menu_state.choice = new_part(2, &local, 0, 0);
+    menu_state.wait = 64;
+    menu_state.step = stages_cleared / 3;
     if (stage < 0)
         stage = 0;
     while (stage_cleared[stage]) {
         stage++;
-        if (stage > stage_groups[data_06014F7C.step].last)
-            stage = stage_groups[data_06014F7C.step].first;
+        if (stage > stage_groups[menu_state.step].last)
+            stage = stage_groups[menu_state.step].first;
     }
-    data_06014F7C.move = 1;
+    menu_state.move = 1;
     animation_data = 0x28A000;
     animation_to = VDP2_VRAM;
-    data_06039D10 = 3600;
+    briefing_time = 3600;
     if (navigator >= 0) {
-        voice_open(data_06029AF0);
+        voice_open("VCDM.DAT");
         put_picture_row(0x25E0E000, 28, 40, 0);
         start_animation(navigator);
         load_animation(navigator, 0);
@@ -140,3 +135,6 @@ void init_stage_menu(void)
     } else
         slScrAutoDisp(0x10002);
 }
+
+
+

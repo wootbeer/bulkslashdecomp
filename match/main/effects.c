@@ -38,8 +38,8 @@ extern u8 sound_try_all_off(u8), sound_try_dsp_stop(u8), sound_try_change_map(u8
 extern int SND_SetSeqVl(u8, u8, u8), SND_StartSeq(u8, u8, u8, u8), SND_SetSeqPan(u8, u8, u8);
 
 extern Ear ear;
-extern s16 sounds_playing[8], data_06022078, music_now, music_before, data_060235DC;
-extern u8 data_06023613;                /* the low byte of sound_map_wanted */
+extern s16 sounds_playing[8], sound_turn, music_now, music_before, no_disc;
+extern u8 sound_map_wanted_low;                /* the low byte of sound_map_wanted */
 extern int SND_StopSeq(int), slPushMatrix(void), slPopMatrix(void);
 extern void SND_GetSeqStat(u16 *state, u8 channel);
 
@@ -61,7 +61,7 @@ void sound_reset_requests(void)
     music_fading = 0;
     sound_map_wanted = sound_map_change = 0;
     effects_wait = 0;
-    data_06022078 = 0;
+    sound_turn = 0;
     music_now = music_before = 0;
 }
 
@@ -280,7 +280,7 @@ void sound_task(void)
     u16 state[2];
     s16 i, n, k, c;
 
-    if (data_060235DC == 0) {
+    if (no_disc == 0) {
         if (music_fading != 0) {
             if (music_fading < 0) {
                 music_fading = -music_fading;
@@ -294,13 +294,13 @@ void sound_task(void)
         } else if (sound_map_change != 0) {
             if (sound_map_change < 0) {
                 if (sound_map_change < -2) {
-                    if (!sound_try_all_off(data_06023613))
+                    if (!sound_try_all_off(sound_map_wanted_low))
                         sound_map_change = -2;
                 } else if (sound_map_change < -1) {
-                    if (!sound_try_dsp_stop(data_06023613))
+                    if (!sound_try_dsp_stop(sound_map_wanted_low))
                         sound_map_change = -1;
                 } else {
-                    if (!sound_try_change_map(data_06023613))
+                    if (!sound_try_change_map(sound_map_wanted_low))
                         sound_map_change = 1;
                 }
             }
@@ -349,7 +349,7 @@ void sound_task(void)
         sounds_playing[i] = c | (sounds_playing[i] & 0xFF00);
     }
     for (i = 0; i < 2; i++) {
-        if (((data_06022078 + i) & 1) == 0) {
+        if (((sound_turn + i) & 1) == 0) {
             k = i + 6;
             if (sounds_to_send[i].level >= 0) {
                 if ((u16)sounds_playing[k] > (u16)(sounds_to_send[i].level & 0xFF00)) {
@@ -364,7 +364,7 @@ void sound_task(void)
             }
         }
     }
-    data_06022078++;
+    sound_turn++;
     if (effects_wait > 0)
         effects_wait--;
     else

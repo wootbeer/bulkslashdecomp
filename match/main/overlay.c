@@ -13,7 +13,7 @@ extern void slVRAMMode(int x), show_loading_screen(int page), slSynch(void), all
 extern int sound_reset_requests(void), sound_set_map(int map), sound_mark_maps_loaded(void);     /* they return nothing that is used */
 extern int SND_SetTlVl(int volume);
 extern void load_overlay(char *name, s8 count);
-extern void data_06026000(void);             /* where overlays start */
+extern void overlay_start(void);             /* where overlays start */
 extern void slTVOff(void);
 
 typedef struct {
@@ -43,7 +43,7 @@ void run_overlay(char *name, u8 count, s8 map, int unused, s16 page)
         sound_mark_maps_loaded();
     slSynch();
     allow_soft_reset(0);
-    data_06026000();
+    overlay_start();
     slSynch();
     slVRAMMode(3);
     slTVOff();

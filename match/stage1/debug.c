@@ -2,16 +2,15 @@
 #include "stage.h"
 
 typedef struct { u8 id, x; u16 data; } PadData;
-extern u8 data_06043D7C[], debug_text_n[], debug_text_p[], debug_text_u[], debug_text_y[], debug_text_z[], free_object_count, free_flyby_count;
-extern u8 free_effect_count;
+extern u8 debug_text_n[], debug_text_p[], debug_text_u[], debug_text_y[], debug_text_z[], free_object_count, free_flyby_count, free_effect_count;
 extern Object objects[112];
-extern s16 *data_0605A210, camera_wanted;
+extern s16 *debug_object, camera_wanted;
 extern Player player;
 extern PadData *pads;
-extern s8 data_06067D80[], debug_show_balls;
-extern u16 paused, camera, data_06069E4E;
+extern s8 object_seen_before[], debug_show_balls;
+extern u16 paused, camera, camera_asked;
 extern Camera cameras[4];
-extern s32 data_06069E40[];
+extern s32 camera_offset[];
 extern void slPrint(), debug_text_x(), slRotY(), slRotX(), slGetTranslate(), slLoadTranslate(), slRotZ(), slPrintFX();
 extern s32 text_locate(), print_hex_4(), print_hex_2(), slTranslate(), slPushUnitMatrix(), slPopMatrix(), new_object(), free_objects_from_kind();
 extern s32 clear_shots(), slCalcPoint(), angles_to_vector(), collide_with_map(), slLocate(), slRandom();
@@ -21,7 +20,7 @@ void debug_clear(u16 x, u16 y)
     u8 i;
 
     for (i = 0; i <= 7; i++)
-        slPrint(data_06043D7C, text_locate((u8)x, (u8)(i + y)));
+        slPrint("                    ", text_locate((u8)x, (u8)(i + y)));
 }
 
 void debug_draw_box(u16 x, u16 y)
@@ -88,8 +87,8 @@ void debug_draw_numbers(u8 number)
     print_hex_4(objects[number].work[4] + objects[number].position.x >> 16, text_locate((u8)(objects[number].work[30] + 5), (u8)(objects[number].work[31] + 1)));
     print_hex_4(objects[number].work[5] + objects[number].position.y >> 16, text_locate((u8)(objects[number].work[30] + 5), (u8)(objects[number].work[31] + 2)));
     print_hex_4(objects[number].work[6] + objects[number].position.z >> 16, text_locate((u8)(objects[number].work[30] + 5), (u8)(objects[number].work[31] + 3)));
-    print_hex_4(data_0605A210[0], text_locate((u8)(objects[number].work[30] + 7), (u8)(objects[number].work[31] + 4)));
-    print_hex_4(data_0605A210[1], text_locate((u8)(objects[number].work[30] + 7), (u8)(objects[number].work[31] + 5)));
+    print_hex_4(debug_object[0], text_locate((u8)(objects[number].work[30] + 7), (u8)(objects[number].work[31] + 4)));
+    print_hex_4(debug_object[1], text_locate((u8)(objects[number].work[30] + 7), (u8)(objects[number].work[31] + 5)));
     print_hex_2(free_effect_count, text_locate((u8)(objects[number].work[30] + 5), (u8)(objects[number].work[31] + 6)));
     print_hex_4((free_flyby_count << 8) + free_object_count, text_locate((u8)(objects[number].work[30] + 7), (u8)(objects[number].work[31] + 6)));
 }
@@ -175,10 +174,10 @@ void obj_debug(u8 number)
             free_objects_from_kind(1);
             clear_shots();
             for (i = 0; i < 1024; i++)
-                data_06067D80[i] = 0;
+                object_seen_before[i] = 0;
         } else {
             if (!((pressed >> 10) & 1))
-                new_object(data_0605A210[0], &objects[number].position, data_0605A210[1], 0);
+                new_object(debug_object[0], &objects[number].position, debug_object[1], 0);
             if (!(pressed & 0x40)) {
                 debug_show_balls = ~debug_show_balls;
                 objects[number].work[4] = 0;
@@ -246,10 +245,10 @@ void obj_debug(u8 number)
                 objects[number].position.z += decimal[objects[number].work[2]] * sign << 16;
                 break;
             case 3:
-                data_0605A210[0] += hex[objects[number].work[2]] * sign;
+                debug_object[0] += hex[objects[number].work[2]] * sign;
                 break;
             case 4:
-                data_0605A210[1] += hex[objects[number].work[2]] * sign;
+                debug_object[1] += hex[objects[number].work[2]] * sign;
                 break;
             }
         }
@@ -271,8 +270,8 @@ void obj_debug(u8 number)
 void camera_task(void)
 {
     camera = camera_wanted;
-    if (data_06069E4E)
-        camera = data_06069E4E;
+    if (camera_asked)
+        camera = camera_asked;
     cameras[0].position.x = player.position.x;
     cameras[0].position.y = player.position.y;
     cameras[0].position.z = player.position.z;
@@ -285,7 +284,7 @@ void camera_task(void)
     slLoadTranslate(cameras[camera].position.x, cameras[camera].position.y, cameras[camera].position.z);
     slRotY((s16)(-cameras[camera].yaw));
     slRotZ((s16)(-0x8000 - cameras[camera].roll));
-    slCalcPoint(cameras[camera].distance - 0xC80000, cameras[camera].height, 0, data_06069E40);
+    slCalcPoint(cameras[camera].distance - 0xC80000, cameras[camera].height, 0, camera_offset);
     slPopMatrix();
 }
 

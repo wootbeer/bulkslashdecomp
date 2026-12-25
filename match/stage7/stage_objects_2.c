@@ -2,11 +2,12 @@
 #include "stage.h"
 
 extern Shot shots[64];
-extern u8 WORK_RAM_LOW[];
 extern Object objects[112];
 extern Player player;
+extern u16 navigators_cleared_count;
+extern s16 room;
 extern s32 aim_at_player(), angles_to_vector(), check_map(), stop_at_walls(), put_on_ground(), free_object_parts(), check_far_inside();
-extern s32 __ashlsi3();
+extern s32 free_later_parts(), fill_map_heights(), check_far();
 extern void add_to_vector();
 
 void shot_flame(u8 shot)
@@ -73,7 +74,8 @@ void obj_roller(u8 object)
         free_object_parts(object);
 }
 
-s32 check_far_inside(Vector *position2)
+s32 check_far_inside(position2)
+    Vector *position2;
 {
     s32 dx, dz, result;
 
@@ -91,4 +93,40 @@ s32 check_far_inside(Vector *position2)
     } else
         result = -1;
     return result;
+}
+
+void obj_last_navigator_door(u8 object)
+{
+    s16 part;
+
+    if (objects[object].flags > 0) {
+        part = objects[object].after;
+        if (navigators_cleared_count > 6) {
+            free_object_parts(object);
+            return;
+        }
+        if (navigators_cleared_count == 6) {
+            objects[object].position.x = 0x15000000;
+            objects[object].position.y = 0;
+            objects[object].position.z = 0x2D800000;
+            objects[object].kind = (objects[part].kind = 11);
+            return;
+        }
+        objects[object].flags |= -0x8000;
+        free_later_parts(object, 1);
+        objects[object].position.x = 0x14100000;
+        objects[object].position.y = 0;
+        objects[object].position.z = 0x2D800000;
+        objects[object].turn_order = 2;
+        objects[object].radius = 256;
+        objects[object].model = 85;
+        objects[object].work[0] = 1;
+    }
+    if (!room)
+        if (!((s16)check_far_inside(&objects[object].position)) && objects[object].work[0]) {
+            part = 127;
+            fill_map_heights(objects[object].position.x - 0x80000, objects[object].position.z - 0x500000, 4, 16, part);
+            objects[object].work[0] = 0;
+        } else if (check_far(&objects[object].position))
+            objects[object].work[0] = 1;
 }

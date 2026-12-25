@@ -1,11 +1,11 @@
 /* Error */
 #include "game.h"
 
-extern s16 VDP2_CRAM[], data_060FFCE2, data_060FFD50, data_060FFD52, data_060FFD54, data_060FFD56, data_060FFD90, data_060FFD92, data_060FFDAC;
-extern s16 data_060FFDD0, error_text_length, next_program;
+extern s16 VDP2_CRAM[], VDP2_MZCTL, VDP2_SCXN2, VDP2_SCYN2, VDP2_SCXN3, VDP2_SCYN3, VDP2_WCTLA, VDP2_WCTLB, VDP2_CCCTL;
+extern s16 VDP2_CLOFEN, error_text_length, next_program;
 extern u8 VDP2_VRAM[], pads_connected;
-extern s32 data_060FFD30, data_060FFD34, data_060FFD40, data_060FFD44, error_texts[], BIOS_EXIT_TO_CDPLAYER[], pads;
-extern s8 data_060FFC12;
+extern s32 VDP2_SCXIN0, VDP2_SCYIN0, VDP2_SCXIN1, VDP2_SCYIN1, error_texts[], BIOS_EXIT_TO_CDPLAYER[], pads;
+extern s8 SynchConst;
 extern s32 draw_kanji_text(), slDynamicFrame(), slLocate(), slScrAutoDisp(), allow_soft_reset();
 extern void put_kanji(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slColOffsetA(), slColOffsetOn(), slMapNbg0(), slMapNbg1(), slPageNbg0();
 extern void slPageNbg1(), slPlaneNbg0(), slPlaneNbg1(), slPriority(), slScrTransparent(), slSetScrTVMode(), slSynch(), slTVOff(), slTVOn();
@@ -30,12 +30,12 @@ void init_error_screen(void)
     slPageNbg1(0x25E20000, 256, 0xC000);
     slMapNbg1(0x25E3E000, 0x25E3E000, 0x25E3E000, 0x25E3E000);
     slPlaneNbg1(0);
-    data_060FFCE2 = 0;
-    data_060FFD90 = (data_060FFD92 = 0);
-    data_060FFDAC = 0;
-    data_060FFDD0 = 0;
-    data_060FFD30 = (data_060FFD34 = (data_060FFD40 = (data_060FFD44 = 0)));
-    data_060FFD50 = (data_060FFD52 = (data_060FFD54 = (data_060FFD56 = 0)));
+    VDP2_MZCTL = 0;
+    VDP2_WCTLA = (VDP2_WCTLB = 0);
+    VDP2_CCCTL = 0;
+    VDP2_CLOFEN = 0;
+    VDP2_SCXIN0 = (VDP2_SCYIN0 = (VDP2_SCXIN1 = (VDP2_SCYIN1 = 0)));
+    VDP2_SCXN2 = (VDP2_SCYN2 = (VDP2_SCXN3 = (VDP2_SCYN3 = 0)));
     slColOffsetOn(2);
     slColOffsetA(-64, -64, -64);
     slScrTransparent(0);
@@ -74,7 +74,7 @@ void error_loop(void)
     u16 pad, pressed;
 
     last = 0;
-    data_060FFC12 = 1;
+    SynchConst = 1;
     allow_soft_reset(1);
     init_error_screen();
     switch (next_program) {

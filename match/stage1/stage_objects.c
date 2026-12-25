@@ -2,7 +2,7 @@
 #include "stage.h"
 
 extern Object objects[112];
-extern u8 object_placed[], data_06046FE4[];
+extern u8 object_placed[];
 extern Shot shots[64];
 extern Player player;
 extern s16 message_wanted, targets_left;
@@ -381,7 +381,7 @@ void obj_signboard(s8 object)
     s16 value[4][4] = {{12, 71, 16, -2}, {12, 73, 16, -2}, {12, 75, 16, -2}, {12, 76, 16, -2}};
 
     if ((objects[object].argument & 15) > 5)
-        slPrint(data_06046FE4, slLocate(10, 10));
+        slPrint("KANBAN OVER", slLocate(10, 10));
     if (objects[object].flags > 0) {
         objects[object].flags |= -0x7FC0;
         objects[object].hit_by |= -0x8000;

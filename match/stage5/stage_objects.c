@@ -1,23 +1,17 @@
 /* Stage objects */
 #include "stage.h"
 
-typedef struct { u16 f0; } Of_strength;
-typedef struct { s32 f0; s32 f4; s32 f8; s16 f12; s16 f14; s16 f16; u16 f18; s16 f20; s16 f22; } Of_player_warp;
-typedef struct { u16 x, z; s16 to_room, to_elevator; ANGLE angle; } Elevator;
-typedef struct { FIXED x, y, z; s16 unknown_0C; ANGLE angle; s16 unknown_10; u16 wanted; s16 unknown_14, unknown_16; } PlayerWarp;
+typedef struct { s16 parent, shape; s16 radius, height; s16 life; s16 turn_order; s16 model; s16 x, y, z; } GatePart;
 extern Player player;
-extern u16 data_0606B8BC, strength, camera, data_06069D66;
+extern u16 boss5_hall, strength, boss_door_fade;
 extern Object objects[112];
-extern s16 highest_y, message_wanted, room, targets_left, stage_result, no_lines;
+extern s16 highest_y, message_wanted, room, targets_left;
 extern Target targets[16];
 extern s8 object_destroyed[];
-extern Camera cameras[4];
-extern Elevator elevators[7][2];
-extern PlayerWarp player_warp;
 extern s32 check_map(), get_map_height(), put_on_ground(), free_object_parts(), scatter_object(), say_line(), slMulFX(), slSin(), sound_play();
-extern s32 new_flyby(), start_color_offset_fade(), slPushUnitMatrix(), slPopMatrix(), slCalcPoint(), rotate_matrix(), free_all_enemies();
-extern s32 clear_shots(), stop_color_fade(), start_masked_color_fade(), start_color_fade(), new_object(), fill_map_heights();
-extern void slTranslate(), draw_floor_number(), slLoadTranslate();
+extern s32 new_flyby(), angles_to_vector(), stop_color_fade(), start_masked_color_fade(), start_color_fade(), slPushUnitMatrix(), slPopMatrix();
+extern s32 slCalcPoint(), rotate_matrix(), new_object(), fill_map_heights();
+extern void slLoadTranslate();
 
 void set_vector(Vector *x_y_z, s32 number)
 {
@@ -31,7 +25,7 @@ s32 check_far_in_room(position2)
 {
     s32 dx, dz;
 
-    if (!data_0606B8BC) {
+    if (!boss5_hall) {
         dx = position2->x - player.position.x;
         if (dx < 0)
             dx = -dx;
@@ -110,7 +104,8 @@ void put_on_ceiling(Vector *position)
     position->y = -height * 0x10000;
 }
 
-void put_on_ground_if_low(s8 number)
+void put_on_ground_if_low(number)
+    s8 number;
 {
     s32 height;
 
@@ -333,6 +328,93 @@ void obj_crusher(u8 object)
     }
 }
 
+void obj_spike_gate(u8 object)
+{
+    GatePart parts[3] = {{0, 1, 16, 24, 128, 2, 62, 0, 0, 0}, {0, 1, 16, 24, 128, 2, 62, 120, 0, 0}, {0, 2, 36, 32, 128, 1, 63, 60, 20, -32}};
+    Vector offset;
+    s16 part, i;
+    s32 x, z;
+
+    if (objects[object].flags >= 0) {
+        objects[object].work[16] = (u32)objects[object].position.x >> 16;
+        objects[object].work[17] = (u32)objects[object].position.z >> 16;
+        angles_to_vector(objects[object].angle.y, 0, -0x3C0000, &offset);
+        objects[object].position.x += offset.x;
+        objects[object].position.z += offset.z;
+        objects[object].flags |= -0x7EA0;
+        objects[object].hit_by |= -0x7F80;
+        put_on_ground_if_low((s8)object);
+        objects[object].position.y -= 0x180000;
+        part = objects[object].after;
+        objects[part].flags |= 0x160;
+        objects[part].hit_by |= -0x7F80;
+        objects[part].angle.y = -0x8000;
+        part = objects[part].after;
+        objects[part].flags |= 64;
+        objects[part].offset.z = 0x200000;
+        objects[part].middle.z = 32;
+        objects[part].scale.x = (objects[part].scale.z = 0x18000);
+        objects[object].work[8] = part;
+        part = object;
+        for (i = 0; i < 3; i++) {
+            objects[part].parent = parts[i].parent;
+            objects[part].shape = parts[i].shape;
+            objects[part].radius = parts[i].radius;
+            objects[part].height = parts[i].height;
+            objects[part].life = parts[i].life;
+            objects[part].points = 30;
+            objects[part].turn_order = parts[i].turn_order;
+            objects[part].model = parts[i].model;
+            if (i) {
+                objects[part].position.x = parts[i].x << 16;
+                objects[part].position.y = parts[i].y << 16;
+                objects[part].position.z = parts[i].z << 16;
+            }
+            part = objects[part].after;
+        }
+    }
+    if (!objects[object].step) {
+        x = (player.position.x >> 16) - objects[object].work[16];
+        if (x < 0)
+            x = -x;
+        if (x < 128) {
+            z = (player.position.z >> 16) - objects[object].work[17];
+            if (z < 0)
+                z = -z;
+            if (z < 128) {
+                part = objects[object].work[8];
+                objects[object].step = 1;
+                objects[object].age = 0;
+                objects[part].hit_by |= 128;
+                objects[part].damage = 256;
+            }
+        }
+    } else {
+        part = objects[object].work[8];
+        if (objects[object].age < 16) {
+            if (objects[part].angle.x < 0x4000)
+                objects[part].angle.x += 0x1000;
+        } else if (objects[object].age > 63) {
+            objects[part].damage = 16;
+            if (objects[part].angle.x > 0)
+                objects[part].angle.x -= 512;
+            if (!objects[part].angle.x) {
+                objects[object].step = 0;
+                objects[part].hit_by &= ~128;
+            }
+        }
+        if (objects[part].hit & 128)
+            objects[part].damage = 16;
+    }
+    part = objects[object].after;
+    if ((s16)check_far_in_room(&objects[object].position) < 0)
+        free_object_parts(object);
+    else if (!objects[object].life || !objects[part].life) {
+        forget_object(object, 0);
+        scatter_object(object);
+    }
+}
+
 void obj_idle_machine(u8 object3)
 {
     Vector unused;
@@ -369,139 +451,6 @@ void obj_idle_machine(u8 object3)
     }
 }
 
-void obj_elevator(u8 object)
-{
-    Vector black = {-255, -255, -255};
-    Vector normal = {0, 0, 0};
-    s16 i, value, view;
-    s32 x, z, distance;
-
-    if (objects[object].flags >= 0) {
-        objects[object].flags |= -0x8000;
-        objects[object].turn_order = 2;
-        objects[object].model = 79;
-        objects[object].hidden = 1;
-        objects[object].radius = 192;
-        objects[object].height = 0;
-        objects[object].offset.y = 0x400000;
-        objects[object].work[26] = 96;
-        objects[object].work[27] = 64;
-        objects[object].work[28] = 0;
-        objects[object].step = 0;
-        objects[object].work[0] = 1;
-        objects[object].work[16] = 0;
-        objects[object].work[17] = 0;
-        objects[object].work[30] = -1;
-        objects[object].work[31] = 16;
-        objects[object].number = 0;
-    } else {
-        if (!objects[object].step) {
-            value = (objects[object].work[0]) ? (128) : (64);
-            x = player.position.x >> 16;
-            z = player.position.z >> 16;
-            for (i = 0; i < 2; i++) {
-                distance = x - elevators[room][i].x;
-                if (distance < 0)
-                    distance = -distance;
-                if (distance < value) {
-                    distance = z - elevators[room][i].z;
-                    if (distance < 0)
-                        distance = -distance;
-                    if (distance < value)
-                        break;
-                }
-            }
-            if (objects[object].work[0]) {
-                if (i > 1)
-                    objects[object].work[0] = 0;
-            } else if ((room || i) && i < 2) {
-                objects[object].work[0] = 1;
-                objects[object].step = 1;
-                objects[object].age = 0;
-                objects[object].work[24] = elevators[room][i].x;
-                objects[object].work[25] = elevators[room][i].z;
-                objects[object].angle.y = elevators[room][i].angle - 0x4000;
-                objects[object].work[27] = -128;
-                objects[object].work[8] = 16;
-                objects[object].work[16] = elevators[room][i].to_room;
-                objects[object].work[17] = elevators[room][i].to_elevator;
-            }
-        } else {
-            view = 1;
-            if (objects[object].age == 1) {
-                camera = view;
-                start_color_offset_fade(0, 83, 8, &normal, &black);
-                objects[object].hidden = 0;
-                no_lines = 1;
-            } else if (objects[object].age == 34) {
-                value = objects[object].flags;
-                free_all_enemies();
-                objects[object].flags = value;
-                clear_shots();
-                start_color_offset_fade(0, 83, 8, &black, &normal);
-                value = objects[object].work[16];
-                i = objects[object].work[17];
-                player_warp.x = elevators[value][i].x << 16;
-                player_warp.y = -0x100000;
-                player_warp.z = elevators[value][i].z << 16;
-                player_warp.angle = elevators[value][i].angle;
-                player_warp.wanted = 1;
-                objects[object].work[24] = elevators[value][i].x;
-                objects[object].work[25] = elevators[value][i].z;
-                objects[object].angle.y = elevators[value][i].angle - 0x4000;
-                room = value;
-                for (value = 0; value < 16; value++)
-                    targets[value].on = 0;
-            } else if (objects[object].age == 56)
-                objects[object].work[8] = -16;
-            else if (objects[object].age == 68) {
-                camera = 0;
-                objects[object].hidden = 1;
-                objects[object].step = 0;
-                no_lines = 0;
-                objects[object].work[30] = 1;
-                objects[object].work[31] = 0;
-            }
-            if (objects[object].work[8]) {
-                objects[object].work[27] += objects[object].work[8];
-                if (objects[object].work[8] > 0) {
-                    if (objects[object].work[27] >= 0)
-                        objects[object].work[8] = 0;
-                } else if (objects[object].work[27] <= -128)
-                    objects[object].work[8] = 0;
-            }
-            slPushUnitMatrix();
-            slTranslate(objects[object].work[24] << 16, -0x400000, objects[object].work[25] << 16);
-            rotate_matrix(objects[object].turn_order, &objects[object].angle);
-            slCalcPoint(objects[object].work[26] << 16, objects[object].work[27] << 16, objects[object].work[28] << 16, &objects[object].position);
-            slPopMatrix();
-            cameras[view].position.x = cameras[0].position.x;
-            cameras[view].position.y = cameras[0].position.y;
-            cameras[view].position.z = cameras[0].position.z;
-            cameras[view].yaw = cameras[0].yaw;
-            cameras[view].roll = cameras[0].roll;
-            cameras[view].distance = cameras[0].distance;
-            cameras[view].height = cameras[0].height;
-        }
-        if (objects[object].work[30])
-            if (objects[object].work[30] > 0)
-                if (stage_result || objects[object].work[31] > 48) {
-                    draw_floor_number(-1);
-                    objects[object].work[30] = 0;
-                } else {
-                    draw_floor_number(objects[object].work[31]);
-                    objects[object].work[31]++;
-                }
-            else {
-                objects[object].work[31]--;
-                if (objects[object].work[31] <= 0) {
-                    objects[object].work[30] = 1;
-                    objects[object].work[31] = 0;
-                }
-            }
-    }
-}
-
 void obj_boss_door(u8 object)
 {
     Vector place = {0x2A000000, 0, 0x14000000};
@@ -526,7 +475,7 @@ void obj_boss_door(u8 object)
         objects[object].work[16] = 1;
         objects[object].work[17] = room;
         fill_map_heights(objects[object].work[24] - 24 << 16, objects[object].work[25] - 56 << 16, 4, 8, 63);
-        stop_color_fade(data_06069D66);
+        stop_color_fade(boss_door_fade);
         start_color_fade(0, 0x16FA, 0x16FA, 5, 0x83E0, 0);
         start_color_fade(0, 0x6FA, 0x6FA, 5, 0x801F, 0);
         colors = 1;
@@ -537,7 +486,7 @@ void obj_boss_door(u8 object)
             bit >>= 1;
         }
         fade = start_masked_color_fade(0x6F0, 0x16F0, 16, 0x8000, 32, colors);
-        data_06069D66 = fade;
+        boss_door_fade = fade;
     }
     switch (objects[object].step) {
     case 0:

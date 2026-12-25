@@ -1,6 +1,5 @@
 /* by itself: its declarations differ from the others' */
 #include "stage.h"
-extern s32 __ashrsi3();
 extern void slGetMatrix(), slGetTranslate(), slLoadMatrix(), slRotY();
 extern s32 angles_of_vector(), boss4_gun_raise(), check_far(), explode_object(), free_object_parts(), new_shot(), rotate_matrix(), slPopMatrix(), slPushMatrix(), slPushUnitMatrix(), slRandom(), slTranslate();
 extern Object objects[112];
@@ -61,3 +60,6 @@ void obj_boss4_six_way_gun(s8 object)
         }
     }
 }
+
+
+

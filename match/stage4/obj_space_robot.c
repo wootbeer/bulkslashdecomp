@@ -1,7 +1,5 @@
 /* by itself: its declarations differ from the others' */
 #include "stage.h"
-typedef struct { u16 f0; } Of_strength;
-typedef struct { s32 x[3]; } Block12;
 extern void add_to_vector(), get_player_position(), scatter_in_space(), slRotY(), slRotZ(), slTranslate(), subtract_from_vector();
 extern s32 abs(), angles_between(), angles_to_vector(), check_far(), check_map(), free_object_parts(), new_shot(), rotate_matrix(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slRandom(), turn_angle();
 typedef struct { s16 flags, hit, matrix_flags, hit_by; u16 kind; s16 number; u8 damage_type, shape; u16 radius, height; s16 step; FIXED position[3], speed[3], offset[3], hit_from[3], scale[3]; s16 middle[3]; u16 turn_order; s16 angle[3]; u8 parts, root; s8 before, after; u8 index, parent; s16 hidden; u16 model, frame; s16 sprite_flags; u16 color; ANGLE sprite_angle; FIXED sprite_scale; s16 life; u16 points, age, unknown_7A; s16 argument; u16 damage; FIXED m[3][3], place[3]; s16 work[32]; } ObjectArrays;
@@ -126,3 +124,5 @@ void obj_space_robot(s8 object)
         scatter_in_space(object);
     }
 }
+
+

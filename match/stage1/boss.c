@@ -1,16 +1,14 @@
 /* Boss */
 #include "stage.h"
 
-typedef struct { u16 f0; } Of_strength;
-typedef struct { s32 x[4]; } Block16;
 extern s16 frame_count;
 extern Player player;
 extern Object objects[112];
-extern Of_strength strength;
+extern u16 strength;
 extern s8 object_destroyed[];
-extern u8 data_06048A04[];
+extern u8 boss1_broken_parts[];
 extern Shot shots[64];
-extern s32 *data_060941D8;
+extern s32 *light_pillar_model;
 extern s32 get_ground_type(), slRandom(), new_shot(), new_object(), angles_to_player(), angles_between(), slCalcPoint(), clear_gauge();
 extern s32 draw_gauge(), slDivFX(), explode_object(), aim_at_player(), angles_to_vector(), check_far_shot(), check_map(), sound_play_at_2();
 extern s32 free_object_parts(), sound_play(), slSin(), slMulFX(), slCos();
@@ -130,8 +128,8 @@ s32 boss1_turret(number)
             angles_to_player(&objects[number].matrix.place, angles);
             objects[number].work[1] = angles[0];
             objects[number].work[2] = angles[1];
-            if (!object_destroyed[0] && strength.f0 > 0x2000) {
-                chance = (strength.f0 >> 4) + 0x1400;
+            if (!object_destroyed[0] && strength > 0x2000) {
+                chance = (strength >> 4) + 0x1400;
                 if (!player.form)
                     chance = (u32)chance >> 4;
                 if (slRandom() < chance && !(objects[number].hit & 256))
@@ -152,7 +150,7 @@ s32 boss1_turret(number)
         }
         objects[number].work[4] = 0;
     }
-    step = (strength.f0 >> 8) + 192;
+    step = (strength >> 8) + 192;
     turn = objects[number].work[1];
     turn = (s16)(turn - objects[number].angle.y);
     if (turn >= 0)
@@ -188,7 +186,7 @@ void boss1_belly_gun(number)
                 objects[number].work[1] = angles[0];
                 objects[number].work[2] = angles[1];
                 if (slRandom() < 0x800)
-                    objects[number].unknown_7A = (strength.f0 >> 12) + 16;
+                    objects[number].unknown_7A = (strength >> 12) + 16;
             }
         } else {
             if (!(objects[number].unknown_7A & 1)) {
@@ -198,7 +196,7 @@ void boss1_belly_gun(number)
                 angles[1] = 0;
                 yaw = (slRandom() & 0x7FF) - 0x400;
                 pitch = (slRandom() & 0x7FF) - 0x400;
-                turn = (strength.f0 >> 12) + 20;
+                turn = (strength >> 12) + 20;
                 new_shot(16, &objects[number].speed, turn | 0x8000, angles[0] + yaw, angles[1] + pitch);
             }
             if (!(--objects[number].unknown_7A))
@@ -264,7 +262,7 @@ s32 boss1_break_part(number)
     s16 life2;
     s32 index;
 
-    memcpy(values, data_06048A04, 56);
+    memcpy(values, boss1_broken_parts, 56);
     if (number < 0)
         return -1;
     life2 = objects[number].life;
@@ -481,7 +479,7 @@ void obj_boss1_light_pillar(s8 number)
     s32 height, size, turn, step, end;
     Vector center, place;
 
-    light = data_060941D8;
+    light = light_pillar_model;
     if (objects[number].flags > 0) {
         objects[number].flags |= 0x8000;
         size = 0;
@@ -629,7 +627,7 @@ void obj_boss1_light_pillar(s8 number)
         }
         break;
     case 3:
-        angle = (strength.f0 >> 9) + 96;
+        angle = (strength >> 9) + 96;
         if (objects[number].work[2] >= angle)
             free_object_parts(number);
         break;

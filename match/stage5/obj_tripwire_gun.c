@@ -104,3 +104,5 @@ void obj_tripwire_gun(u8 object)
         }
     }
 }
+
+

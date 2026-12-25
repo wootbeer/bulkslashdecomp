@@ -33,3 +33,5 @@ s32 distance_to_wall(Vector *a0, s16 a1, s16 a2)
     local12.f16 = (u32)((local.z & -0x100000) - a0->z) >> 16;
     return slSquart((s16)local12.f12 * (s16)local12.f12 + (s16)local12.f14 * (s16)local12.f14 + (s16)local12.f16 * (s16)local12.f16) * 0x10000;
 }
+
+

@@ -1,27 +1,23 @@
 /* Select */
 #include "menu.h"
 
-typedef struct { s16 step, move, choice, part, silent, time, frame, wait, typing, type_frames, type_at, type_column, type_row, type_color, briefing_frame, briefing_wait; } SelectMenu;
-typedef struct { s16 f0; s16 f2; } Of_stage_groups;
-typedef struct { s16 first, last; } StageGroup;
-extern u8 data_060B0000[], WORK_RAM_LOW[], stage_cleared[], data_06028BC0[], navigators_cleared[];
-extern s8 data_060FFC12, data_06014F83;
-extern s32 data_060FFC3C, data_060FFC68, data_060FFD34;
-extern s16 last_stage, next_program, select_result, stage, briefing_wait[], menu_frames, data_06014F82, data_06014F84, data_06014F86;
-extern s16 data_06014F88, data_06014F8C, data_06014F80, data_06014F96, data_06014F94, data_06014F92, data_06014F90, data_06014F8E, data_06014F7E;
-extern s16 navigator;
+extern u8 textures[], WORK_RAM_LOW[], stage_cleared[], briefing_mark_places[], navigators_cleared[];
+extern s8 SynchConst, stage_low, briefing_target_low;
+extern s32 texture_list, MsScreenDist, VDP2_SCYIN0;
+extern s16 last_stage, next_program, select_result, stage, menu_frames, briefing_wait[], briefing_target, briefing_target_turning;
+extern s16 briefing_target_height, briefing_target_steps, briefing_room, briefing_lines_wanted, navigator;
 extern u16 navigators_cleared_count;
 extern Part parts[64];
-extern SelectMenu data_06014F7C;
+extern SelectMenu menu_state;
 extern StageGroup stage_groups[];
-extern void menu_frame(), memcpy(), free(), init_stage_menu(), slSynch(), slTVOn();
+extern void menu_frame(), memcpy(), init_stage_menu(), slSynch(), slTVOn();
 extern s32 music_fade_out(), music_play(), navigator_menu(), sound_reset_requests(), stage_menu(), slMulFX(), slCos(), slSin(), load_animation();
 extern s32 read_menu_pad(), sound_play(), start_color_offset_fade(), voice_play(), voice_close(), briefing(), soft_reset_asked();
 
 void select_loop(void)
 {
-    data_060FFC3C = data_060B0000;
-    data_060FFC12 = 1;
+    texture_list = textures;
+    SynchConst = 1;
     sound_reset_requests();
     music_play(0);
     if (navigators_cleared_count && last_stage < 0)
@@ -47,7 +43,7 @@ void part_stage_head(s16 part2)
         parts[part2].flags |= -32640;
         parts[part2].draw_flags |= 768;
         parts[part2].position.x = 0;
-        z2 = (data_060FFC68 >> 1) | 1;
+        z2 = (MsScreenDist >> 1) | 1;
         parts[part2].position.z = z2;
         parts[part2].model = 0;
         parts[part2].color = 0x4080;
@@ -92,7 +88,7 @@ void part_stage_list(s16 number)
             parts[part].draw_flags |= -0x7C80;
             parts[part].position.x = -0x1000000;
             parts[part].position.y = y;
-            parts[part].position.z = (data_060FFC68 >> 1) | 1;
+            parts[part].position.z = (MsScreenDist >> 1) | 1;
             parts[part].model = i + 1;
             color_stage_name((s16)part);
             parts[part].work[0] = i * 4 * 2 + 16;
@@ -110,6 +106,163 @@ void part_stage_list(s16 number)
     }
 }
 
+void part_stage_globe(s16 number)
+{
+    s16 angles[2][3] = {{0x1000, 0x2000, -512}, {1024, 0, -384}};
+    s16 speeds[2] = {256, -384};
+    s16 places[6] = {0, 0x5555, -0x5556, 0x38E3, 0x78E3, -0x31C8};
+    s16 turns[6] = {224, 192, -160, -192, 224, -160};
+    s32 part, i, globe;
+
+    if (parts[number].flags > 0) {
+        parts[number].flags |= -0x8000;
+        part = number;
+        globe = 0;
+        for (i = 0; i <= 1; i++) {
+            parts[part].draw_flags |= -32640;
+            parts[part].model = 7;
+            if (menu_state.step == i)
+                parts[part].frame = 0;
+            else
+                parts[part].frame = 1;
+            parts[part].turn_order = 15;
+            parts[part].angle.x = angles[globe][0];
+            parts[part].angle.y = angles[globe][1];
+            parts[part].angle.z = angles[globe][2];
+            parts[part].scale.x = (parts[part].scale.z = 0);
+            parts[part].work[1] = globe;
+            globe++;
+            part = parts[part].after;
+        }
+        if (menu_state.step <= 1)
+            for (i = 0; i <= 5; i++) {
+                parts[part].turn_order = 2;
+                parts[part].model = i;
+                parts[part].work[0] = i;
+                if (i <= 2) {
+                    parts[part].parent = 0;
+                    parts[part].work[7] = number;
+                } else {
+                    parts[part].parent = 1;
+                    parts[part].work[7] = parts[number].after;
+                }
+                if (stage_cleared[i])
+                    parts[part].hidden = -1;
+                part = parts[part].after;
+            }
+        else {
+            parts[part].draw_flags |= -32640;
+            parts[part].position.x = (parts[part].position.y = 0);
+            parts[part].position.z = 0x1000000;
+            parts[part].scale.x = (parts[part].scale.y = (parts[part].scale.z = 0));
+            parts[part].turn_order = 2;
+            parts[part].model = 6;
+            parts[part].work[0] = 0;
+            part = parts[part].after;
+            for (i = 0; i <= 4; i++) {
+                parts[part].hidden = -1;
+                part = parts[part].after;
+            }
+        }
+        parts[part].flags |= 192;
+        parts[part].draw_flags |= 384;
+        parts[part].position.x = (parts[part].position.y = (parts[part].position.z = 0));
+        parts[part].offset.x = 0x400000;
+        parts[part].hidden = -1;
+        if (menu_state.step <= 1)
+            parts[part].parent = stage_low + 2;
+        else
+            parts[part].parent = 2;
+        parts[part].color = 192;
+        parts[number].step = 0;
+        parts[number].work[0] = 0;
+        parts[number].work[3] = 8;
+    }
+    switch (parts[number].step) {
+    case 0:
+        if (menu_state.step <= 1) {
+            part = number;
+            for (i = 0; i <= 1; i++) {
+                parts[part].angle.y += speeds[parts[part].work[1]];
+                parts[part].scale.x = (parts[part].scale.z = slMulFX(parts[number].work[0] * 1024, parts[part].work[1] * 0x8000 + 0x10000));
+                part = parts[part].after;
+            }
+            for (i = 0; i <= 5; i++) {
+                parts[part].position.x = slMulFX(slCos(places[parts[part].work[0]]), slMulFX(0x800000, parts[parts[part].work[7]].scale.x));
+                parts[part].position.y = 0;
+                parts[part].position.z = slMulFX(slSin(places[parts[part].work[0]]), slMulFX(0x800000, parts[parts[part].work[7]].scale.x));
+                part = parts[part].after;
+            }
+        } else {
+            part = number;
+            for (i = 0; i <= 1; i++)
+                part = parts[part].after;
+            parts[part].scale.x = (parts[part].scale.y = (parts[part].scale.z = slMulFX(parts[number].work[0] * 1024, 0x20000)));
+        }
+        if (++parts[number].work[0] == 64)
+            if (menu_state.step <= 1) {
+                parts[number].step++;
+                parts[number].work[0] = 0;
+                if (!menu_state.step) {
+                    parts[number].work[1] = parts[number].angle.y;
+                    menu_state.move = -1;
+                } else {
+                    parts[number].work[1] = parts[parts[number].after].angle.y;
+                    menu_state.move = 1;
+                }
+            } else
+                parts[number].step = 2;
+        break;
+    case 1:
+        if (menu_state.step)
+            i = parts[number].after;
+        else
+            i = number;
+        if (menu_state.move > 0) {
+            part = (u16)(places[stage] + parts[number].work[1] + 0x4000);
+            parts[i].angle.y = parts[number].work[1] - slMulFX(parts[number].work[0] << 12, part);
+        } else {
+            part = (u16)(-places[stage] - parts[number].work[1] - 0x4000);
+            parts[i].angle.y = parts[number].work[1] + slMulFX(parts[number].work[0] << 12, part);
+        }
+        if (++parts[number].work[0] > 16) {
+            parts[number].work[1] = parts[i].angle.y;
+            parts[number].step++;
+            menu_state.move = 0;
+        }
+        break;
+    case 2:
+        if (menu_state.move) {
+            parts[number].step = 1;
+            parts[number].work[0] = 0;
+            parts[number].work[2] = 1;
+        }
+        part = number;
+        for (i = 0; i <= 7; i++)
+            part = parts[part].after;
+        parts[part].offset.y = slMulFX(slSin((s16)(menu_frames * 512)), 0x80000) + 0x380000;
+        if (parts[number].work[3] && !(--parts[number].work[3])) {
+            parts[part].hidden = 0;
+            parts[part].model = stage + 9;
+        }
+        if (parts[number].step != 2) {
+            parts[part].hidden = -1;
+            if (menu_state.step <= 1)
+                parts[part].parent = stage_low + 2;
+            else
+                parts[part].parent = 2;
+            parts[number].work[3] = 8;
+        }
+        break;
+    }
+    part = parts[number].after;
+    part = parts[part].after;
+    for (i = 0; i <= 5; i++) {
+        parts[part].angle.y += turns[parts[part].work[0]];
+        part = parts[part].after;
+    }
+}
+
 void part_briefing_title(s16 number)
 {
     s16 second[8] = {0, 0, 0, 0, 1, 0, 1};
@@ -120,7 +273,7 @@ void part_briefing_title(s16 number)
         parts[number].flags |= -32640;
         parts[number].draw_flags |= 768;
         parts[number].position.x = -0x200000;
-        z = (data_060FFC68 >> 1) | 1;
+        z = (MsScreenDist >> 1) | 1;
         parts[number].position.z = z;
         parts[number].model = 16;
         parts[number].color = 0x4080;
@@ -159,7 +312,7 @@ void part_briefing_arrow(s16 part)
         parts[part].draw_flags |= 768;
         parts[part].position.x = -0x400000;
         parts[part].position.y = -0x80000;
-        parts[part].position.z = (data_060FFC68 >> 1) | 1;
+        parts[part].position.z = (MsScreenDist >> 1) | 1;
         parts[part].hidden = -1;
         parts[part].model = 27;
         parts[part].color = 0x40C0;
@@ -206,7 +359,7 @@ void part_briefing_map(s16 part)
             parts[part].draw_flags |= 768;
             parts[part].model = 47;
             parts[part].color = 0x4090;
-            parts[part].position.z = (data_060FFC68 >> 1) | 1;
+            parts[part].position.z = (MsScreenDist >> 1) | 1;
         }
     }
     parts[part].angle.y += 128;
@@ -248,7 +401,7 @@ void part_briefing_target(s16 part)
         parts[part].angle.x = -2048;
         parts[part].angle.y = values[stage + 16];
         parts[part].model = values[stage];
-        data_06014F82 = part;
+        briefing_target = part;
         parts[part].work[0] = 0;
         parts[part].work[1] = 0;
         parts[part].work[2] = 0;
@@ -266,8 +419,8 @@ void part_briefing_target(s16 part)
         }
         break;
     case 1:
-        if (data_06014F84) {
-            if (data_06014F84 > 0) {
+        if (briefing_target_turning) {
+            if (briefing_target_turning > 0) {
                 if (parts[part].work[1] <= 511)
                     parts[part].work[1] += 128;
             } else if (parts[part].work[1] > -512)
@@ -282,8 +435,8 @@ void part_briefing_target(s16 part)
             if (parts[part].work[1] > 0)
                 parts[part].work[1] = 0;
         }
-        if (data_06014F86) {
-            if (data_06014F86 > 0) {
+        if (briefing_target_height) {
+            if (briefing_target_height > 0) {
                 if (parts[part].work[2] < values[stage + 8]) {
                     parts[part].step = 2;
                     parts[part].work[0] = 0;
@@ -298,8 +451,8 @@ void part_briefing_target(s16 part)
             }
             parts[part].work[7] = 256;
         }
-        if (data_06014F88) {
-            if (data_06014F88 > 0) {
+        if (briefing_target_steps) {
+            if (briefing_target_steps > 0) {
                 if (parts[part].work[3] <= 63)
                     parts[part].work[3]++;
             } else if (parts[part].work[3] > 0)
@@ -322,7 +475,7 @@ void part_briefing_target(s16 part)
         parts[part].work[0]++;
         if (parts[part].work[0] > 16) {
             parts[part].frame = parts[part].work[2];
-            data_06014F8C = parts[part].work[2];
+            briefing_room = parts[part].work[2];
             parts[part].step++;
             parts[part].work[0] = 0;
             parts[part].angle.y = values[stage + 16];
@@ -350,7 +503,7 @@ void part_briefing_mark(s16 part2)
     s8 part;
     s32 index;
 
-    memcpy(values, data_06028BC0, 48);
+    memcpy(values, briefing_mark_places, 48);
     part = parts[part2].after;
     if (parts[part2].flags > 0) {
         parts[part2].flags |= -32640;
@@ -370,7 +523,7 @@ void part_briefing_mark(s16 part2)
         parts[part2].turn_order = 2;
         parts[part2].model = values[index][0];
         parts[part2].color = values[index][1];
-        parts[part2].parent = data_06014F83;
+        parts[part2].parent = briefing_target_low;
         parts[part].flags |= 128;
         parts[part].draw_flags = parts[part].draw_flags;
         parts[part].position.z = 0;
@@ -384,7 +537,7 @@ void part_briefing_mark(s16 part2)
         parts[part].model = values[index][2];
         parts[part].color = values[index][3];
     }
-    if (data_06014F8C == (s16)(parts[part2].argument >> 12)) {
+    if (briefing_room == (s16)(parts[part2].argument >> 12)) {
         parts[part2].hidden = 0;
         parts[part].hidden = 0;
     } else {
@@ -402,7 +555,7 @@ void part_navigator_head(s16 number)
         parts[number].flags |= -32640;
         parts[number].draw_flags |= 768;
         parts[number].position.y = -0x5C0000;
-        z = (data_060FFC68 >> 1) | 1;
+        z = (MsScreenDist >> 1) | 1;
         parts[number].position.z = z;
         parts[number].model = 32;
         parts[number].color = 208;
@@ -447,13 +600,13 @@ void part_navigator_names(s16 number)
             parts[part].draw_flags |= -0x7C80;
             parts[part].position.x = -0x700000;
             parts[part].position.y = y;
-            parts[part].position.z = (data_060FFC68 >> 1) | 1;
+            parts[part].position.z = (MsScreenDist >> 1) | 1;
             if (i <= 6) {
                 if (navigators_cleared[i])
                     parts[part].model = i + 34;
                 else
                     parts[part].model = 41;
-                if (data_06014F7C.choice != i)
+                if (menu_state.choice != i)
                     parts[part].color = 0x40E0;
                 else
                     parts[part].color = 224;
@@ -472,19 +625,19 @@ void part_navigator_names(s16 number)
     }
     part = number;
     for (i = 0; i <= 7; i++) {
-        if (data_06014F7C.choice != i)
+        if (menu_state.choice != i)
             parts[part].color |= 0x4000;
         else
             parts[part].color &= 0xBFFFU;
         part = parts[part].after;
     }
-    if (data_06014F7C.choice != parts[number].work[0] && data_06014F7C.choice <= 6) {
+    if (menu_state.choice != parts[number].work[0] && menu_state.choice <= 6) {
         parts[number].step = 1;
-        parts[number].work[0] = data_06014F7C.choice;
+        parts[number].work[0] = menu_state.choice;
         parts[number].work[1] = 0x4000;
     }
     if (parts[number].step) {
-        data_060FFD34 = -slMulFX(-0xC00000, slSin(parts[number].work[1]));
+        VDP2_SCYIN0 = -slMulFX(-0xC00000, slSin(parts[number].work[1]));
         parts[number].work[1] -= 1024;
         if (parts[number].work[1] < 0)
             parts[number].step = 0;
@@ -496,7 +649,7 @@ void put_letter(s32 letter, s16 *where)
     s8 value;
 
     value = letter - 32;
-    *where = (s8)value | (data_06014F96 * 0x1000) | 2048;
+    *where = (s8)value | (briefing_lines_wanted * 0x1000) | 2048;
 }
 
 void type_text(s8 *text, u16 x, u16 y)
@@ -504,41 +657,41 @@ void type_text(s8 *text, u16 x, u16 y)
     s16 *to;
     s32 again;
 
-    to = (s16 *)((x + data_06014F7C.type_column) * 2);
-    to += (y + data_06014F7C.type_row) * 64 + 0x25E5E000 / 2;
-    if (data_06014F7C.type_frames <= 11)
-        if (data_06014F7C.type_frames & 1)
+    to = (s16 *)((x + menu_state.type_column) * 2);
+    to += (y + menu_state.type_row) * 64 + 0x25E5E000 / 2;
+    if (menu_state.type_frames <= 11)
+        if (menu_state.type_frames & 1)
             put_letter(32, to);
         else
             put_letter(35, to);
     else {
-        put_letter(text[data_06014F7C.type_at], to);
-        data_06014F7C.type_column++;
-        data_06014F7C.type_at++;
+        put_letter(text[menu_state.type_at], to);
+        menu_state.type_column++;
+        menu_state.type_at++;
         do {
             again = 0;
-            if (text[data_06014F7C.type_at] == '$') {
-                data_06014F7C.type_at++;
-                data_06014F7C.type_color = text[data_06014F7C.type_at] - '0';
-                data_06014F7C.type_at++;
+            if (text[menu_state.type_at] == '$') {
+                menu_state.type_at++;
+                menu_state.type_color = text[menu_state.type_at] - '0';
+                menu_state.type_at++;
                 again = 1;
             }
-            if (text[data_06014F7C.type_at] == '/') {
-                data_06014F7C.type_column = 0;
-                data_06014F7C.type_row++;
-                data_06014F7C.type_at++;
+            if (text[menu_state.type_at] == '/') {
+                menu_state.type_column = 0;
+                menu_state.type_row++;
+                menu_state.type_at++;
                 again = 1;
             }
         } while (again);
-        if (!text[data_06014F7C.type_at])
-            data_06014F7C.typing = 0;
+        if (!text[menu_state.type_at])
+            menu_state.typing = 0;
         else {
-            to = (s16 *)((x + data_06014F7C.type_column) * 2);
-            to = (y + data_06014F7C.type_row) * 64 + 0x25E5E000 / 2 + to;
+            to = (s16 *)((x + menu_state.type_column) * 2);
+            to = (y + menu_state.type_row) * 64 + 0x25E5E000 / 2 + to;
             put_letter(35, to);
         }
     }
-    data_06014F7C.type_frames++;
+    menu_state.type_frames++;
 }
 
 void stage_menu_step(void)
@@ -551,49 +704,49 @@ void stage_menu_step(void)
     s16 before, last;
     u16 pad;
 
-    if (data_06014F7C.wait) {
-        if (!(--data_06014F7C.wait)) {
+    if (menu_state.wait) {
+        if (!(--menu_state.wait)) {
             start_color_offset_fade(0, 3, 256, &normal, &dark);
-            data_06014F7C.time = times[navigator];
-            data_06014F7C.frame = 0;
+            menu_state.time = times[navigator];
+            menu_state.frame = 0;
             voice_play(navigator * 8 + 1, 0);
         }
     } else if (!(menu_frames & 3)) {
         if (navigator >= 0)
-            if (data_06014F7C.time) {
-                load_animation(navigator, data_06014F7C.frame++);
-                if (data_06014F7C.frame == 12)
-                    data_06014F7C.frame = 1;
-                data_06014F7C.time--;
-            } else if (data_06014F7C.frame != 1 && data_06014F7C.frame != 9) {
-                load_animation(navigator, data_06014F7C.frame++);
-                if (data_06014F7C.frame == 12)
-                    data_06014F7C.frame = 1;
+            if (menu_state.time) {
+                load_animation(navigator, menu_state.frame++);
+                if (menu_state.frame == 12)
+                    menu_state.frame = 1;
+                menu_state.time--;
+            } else if (menu_state.frame != 1 && menu_state.frame != 9) {
+                load_animation(navigator, menu_state.frame++);
+                if (menu_state.frame == 12)
+                    menu_state.frame = 1;
             }
-        if (!data_06014F7C.move) {
+        if (!menu_state.move) {
             pad = read_menu_pad();
             if (0xA000 != (pad & 0xA000)) {
                 before = stage;
                 do {
                     stage++;
-                    if (stage > stage_groups[data_06014F7C.step].last)
-                        stage = stage_groups[data_06014F7C.step].first;
+                    if (stage > stage_groups[menu_state.step].last)
+                        stage = stage_groups[menu_state.step].first;
                 } while (stage_cleared[stage]);
                 if (stage != before) {
                     sound_play(0);
-                    data_06014F7C.move = 1;
+                    menu_state.move = 1;
                 }
             }
             if (0x5000 != (pad & 0x5000)) {
                 before = stage;
                 do {
                     stage--;
-                    if (stage < stage_groups[data_06014F7C.step].first)
-                        stage = stage_groups[data_06014F7C.step].last;
+                    if (stage < stage_groups[menu_state.step].first)
+                        stage = stage_groups[menu_state.step].last;
                 } while (stage_cleared[stage]);
                 if (stage != before) {
                     sound_play(0);
-                    data_06014F7C.move = -1;
+                    menu_state.move = -1;
                 }
             }
             if (!((pad >> 8) & 1) && last_stage < 0)

@@ -6,10 +6,10 @@ extern Player player;
 extern s8 object_destroyed[], boss4_tentacles_off;
 extern Shot shots[64];
 extern u32 slSquart();
-extern void memset(), slGetTranslate(), slGetMatrix();
 extern s32 slDivFX(), slMulFX(), rotate_matrix(), slPopMatrix(), slPushUnitMatrix(), slTranslate(), new_object(), angles_to_vector(), check_far();
 extern s32 free_object_parts(), slRandom(), angles_of_vector(), boss4_gun_raise(), explode_object(), free_later_parts(), get_angles_to_player();
 extern s32 new_shot(), slCos(), slSin(), turn_angle(), slow_down_y(), sound_play_at_2(), remove_object_part(), check_map();
+extern void memset(), slGetTranslate(), slGetMatrix();
 
 s32 boss4_range(number)
     s8 number;

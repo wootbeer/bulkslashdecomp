@@ -1,13 +1,11 @@
 /* Title */
 #include "menu.h"
 
-typedef struct { s32 f0; } Of_title_result;
-typedef struct { s16 choice; } Menu;
-extern Of_title_result title_result;
-extern u8 data_060B0000[], VDP2_VRAM[];
-extern s8 data_060FFC12;
-extern s32 data_060FFC3C, data_060FFC68, data_060FFD30, data_060FFD34, data_060FFD40, data_060FFD44;
-extern s16 next_program, menu_choice, title_choice, menu_moving, menu_frames, data_060FFD50, data_060FFD52, data_060FFD54, data_060FFD56;
+typedef struct { s16 choice; } PadMenu;
+extern s32 title_result, texture_list, MsScreenDist, VDP2_SCXIN0, VDP2_SCYIN0, VDP2_SCXIN1, VDP2_SCYIN1;
+extern u8 textures[], VDP2_VRAM[];
+extern s8 SynchConst;
+extern s16 next_program, menu_choice, title_choice, menu_moving, menu_frames, gallery_pictures[], VDP2_SCXN2, VDP2_SCYN2, VDP2_SCXN3, VDP2_SCYN3;
 extern s16 title_time_left, movie_asked;
 extern Part parts[64];
 extern u16 menu_pad_new;
@@ -20,11 +18,11 @@ extern void cd_music_task(), slTVOn();
 
 void title_run(void)
 {
-    data_060FFC3C = data_060B0000;
-    data_060FFC12 = 1;
+    texture_list = textures;
+    SynchConst = 1;
     allow_soft_reset(1);
     title_loop();
-    if (title_result.f0 == 2)
+    if (title_result == 2)
         next_program = -1;
     else
         next_program = 0;
@@ -46,7 +44,7 @@ void part_title_menu(s16 number)
         parts[number].hidden = 0;
         parts[number].position.x = 0;
         parts[number].position.y = 0x580000;
-        depth = (data_060FFC68 >> 1) | 1;
+        depth = (MsScreenDist >> 1) | 1;
         parts[number].position.z = depth;
         parts[number].model = 2;
         parts[number].color = 272;
@@ -82,7 +80,7 @@ void part_title_menu(s16 number)
             parts[part].hidden = 0;
             parts[part].position.x = state;
             parts[part].position.y = 0x2C0000;
-            depth2 = (data_060FFC68 >> 1) | 1;
+            depth2 = (MsScreenDist >> 1) | 1;
             parts[part].position.z = depth2;
             parts[part].model = 0;
             parts[part].color = 256;
@@ -121,7 +119,7 @@ void part_title_cursor(s16 part)
         parts[part].flags |= -32640;
         parts[part].draw_flags |= -0x7C80;
         parts[part].position.x = -0x200000;
-        parts[part].position.z = (data_060FFC68 >> 1) | 1;
+        parts[part].position.z = (MsScreenDist >> 1) | 1;
         parts[part].model = 4;
         parts[part].color = 256;
     }
@@ -134,7 +132,7 @@ void part_title_cursor_2(s16 part)
         parts[part].flags |= -32640;
         parts[part].draw_flags |= -0x7C80;
         parts[part].position.x = -0x480000;
-        parts[part].position.z = (data_060FFC68 >> 1) | 1;
+        parts[part].position.z = (MsScreenDist >> 1) | 1;
         parts[part].model = 4;
         parts[part].color = 256;
     }
@@ -150,15 +148,15 @@ void part_pad_cursor(s16 number)
         parts[number].draw_flags |= -0x7C80;
         parts[number].position.x = 0;
         parts[number].position.y = -0x10000;
-        parts[number].position.z = (data_060FFC68 >> 1) | 1;
-        parts[number].model = (*((Menu *)(&menu_choice))).choice + 6;
-        parts[number].color = colors[(*((Menu *)(&menu_choice))).choice] + 256;
-        parts[number].work[0] = (*((Menu *)(&menu_choice))).choice;
+        parts[number].position.z = (MsScreenDist >> 1) | 1;
+        parts[number].model = (*((PadMenu *)(&menu_choice))).choice + 6;
+        parts[number].color = colors[(*((PadMenu *)(&menu_choice))).choice] + 256;
+        parts[number].work[0] = (*((PadMenu *)(&menu_choice))).choice;
     }
-    if (parts[number].work[0] != (*((Menu *)(&menu_choice))).choice) {
-        parts[number].model = (*((Menu *)(&menu_choice))).choice + 6;
-        parts[number].color = colors[(*((Menu *)(&menu_choice))).choice] + 256;
-        parts[number].work[0] = (*((Menu *)(&menu_choice))).choice;
+    if (parts[number].work[0] != (*((PadMenu *)(&menu_choice))).choice) {
+        parts[number].model = (*((PadMenu *)(&menu_choice))).choice + 6;
+        parts[number].color = colors[(*((PadMenu *)(&menu_choice))).choice] + 256;
+        parts[number].work[0] = (*((PadMenu *)(&menu_choice))).choice;
     }
 }
 
@@ -172,7 +170,7 @@ void part_gallery_arrows(s16 number)
         parts[number].draw_flags |= -0x7C80;
         parts[number].position.x = 0x780000;
         parts[number].position.y = 0x600000;
-        parts[number].position.z = (data_060FFC68 >> 1) | 1;
+        parts[number].position.z = (MsScreenDist >> 1) | 1;
         parts[number].model = 19;
         parts[number].color = 272;
         parts[after].flags |= 128;
@@ -207,6 +205,33 @@ void part_gallery_arrows(s16 number)
         parts[after].hidden = 0;
 }
 
+void part_gallery_number(s16 part2)
+{
+    s32 part;
+
+    part = parts[part2].after;
+    if (parts[part2].flags > 0) {
+        parts[part2].flags |= -32640;
+        parts[part2].draw_flags |= -0x7C80;
+        parts[part2].position.x = -0x900000;
+        parts[part2].position.y = -0x580000;
+        parts[part2].position.z = (MsScreenDist >> 1) | 1;
+        parts[part2].model = gallery_pictures[menu_choice] / 10 + 9;
+        parts[part2].color = 256;
+        parts[(s16)part].flags |= 128;
+        parts[(s16)part].draw_flags |= 768;
+        parts[(s16)part].position.x = 0x80000;
+        parts[(s16)part].position.z = 0;
+        parts[(s16)part].position.y = 0;
+        parts[(s16)part].model = gallery_pictures[menu_choice] % 10 + 9;
+        parts[(s16)part].color = 256;
+    }
+    if (menu_choice != (&menu_choice)[3]) {
+        parts[part2].model = gallery_pictures[menu_choice] / 10 + 9;
+        parts[(s16)part].model = gallery_pictures[menu_choice] % 10 + 9;
+    }
+}
+
 void init_title(void)
 {
     u8 values[12];
@@ -235,13 +260,13 @@ void init_title(void)
     start_color_fade(1, 0, 0x1000, 2048, 0, 0);
     color_fade_task();
     send_palettes();
-    data_060FFD30 = (data_060FFD34 = (data_060FFD40 = (data_060FFD44 = 0)));
-    data_060FFD50 = (data_060FFD52 = (data_060FFD54 = (data_060FFD56 = 0)));
+    VDP2_SCXIN0 = (VDP2_SCYIN0 = (VDP2_SCXIN1 = (VDP2_SCYIN1 = 0)));
+    VDP2_SCXN2 = (VDP2_SCYN2 = (VDP2_SCXN3 = (VDP2_SCYN3 = 0)));
     new_part(0, values, 0, 0);
     menu_choice = 1;
     (&menu_choice)[2] = 0;
     (&menu_choice)[4] = 0;
-    title_result.f0 = 0;
+    title_result = 0;
     title_time_left = 1800;
     slScrAutoDisp(67);
 }
@@ -268,13 +293,13 @@ void title_step(void)
             }
             if (3584 != (menu_pad_new & 3584)) {
                 if (!title_choice)
-                    title_result.f0 = 2;
+                    title_result = 2;
                 else
-                    title_result.f0 = -1;
+                    title_result = -1;
                 sound_play(1);
             }
             if (!(menu_pad_new & 256)) {
-                title_result.f0 = -2;
+                title_result = -2;
                 sound_play(22);
             }
         }
@@ -311,16 +336,16 @@ s32 title_loop(void)
         slTVOn();
         slSynch();
         for (;;) {
-            if (title_result.f0)
+            if (title_result)
                 break;
             title_step();
             if (title_time_left > 0 && !(--title_time_left))
-                title_result.f0 = 1;
+                title_result = 1;
             cd_music_task();
             menu_frame();
         }
         start_color_offset_fade(0, 67, 16, &value3, &value2);
-        if (title_result.f0 == -1) {
+        if (title_result == -1) {
             value = 0;
             do {
                 value++;
@@ -330,8 +355,8 @@ s32 title_loop(void)
             cd_music_stop();
             options_menu();
             if (movie_asked)
-                title_result.f0 = 1;
+                title_result = 1;
         }
-    } while (title_result.f0 < 0);
+    } while (title_result < 0);
     end_title();
 }

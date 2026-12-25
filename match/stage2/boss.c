@@ -1,7 +1,6 @@
 /* Boss */
 #include "stage.h"
 
-typedef struct { u16 f0; } Of_strength;
 extern Object objects[112];
 extern u16 strength;
 extern Shot shots[64];
@@ -76,7 +75,7 @@ void obj_boss_orb(s8 object)
         objects[object].work[2] = 3;
         sound_play_at_2(18, &objects[object].position);
     } else if ((s8)objects[object].hit < 0 || objects[object].position.y > 0) {
-        if ((*((Of_strength *)(&strength))).f0 > 0x7FFF)
+        if (strength > 0x7FFF)
             new_shot(4, &objects[object].position, 0, 0, 0);
         free_object_parts(object);
     } else {

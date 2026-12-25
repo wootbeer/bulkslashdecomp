@@ -32,3 +32,6 @@ void carrier_rocket_open(s8 object)
         objects[object].after = -1;
     }
 }
+
+
+

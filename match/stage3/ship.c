@@ -1,7 +1,6 @@
 /* Ship */
 #include "stage.h"
 
-typedef struct { s32 x[4]; } Block16;
 extern Object objects[112];
 extern u8 WORK_RAM_LOW[];
 extern s32 new_object(), clear_gauge(), draw_gauge(), slDivFX(), free_object_parts(), slRandom(), check_far(), explode_object(), slMulFX();

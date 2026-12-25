@@ -1,17 +1,20 @@
 /* Last boss */
 #include "stage.h"
 
-typedef struct { s16 f0; } Of_talk_request;
 extern Object objects[112];
-extern u8 VDP2_CRAM[], free_shot_count;
+extern u8 VDP2_CRAM[];
 extern Player player;
 extern Shot shots[64];
-extern s16 data_060235E6, data_06021FC4, talk_request;
-extern void last_boss_act(), last_boss_move(), last_boss_start(), point_between();
-extern s32 slDivFX(), slSin(), slMulFX(), slCos(), slRandom(), angles_to_vector(), check_far_shot(), check_map(), distance_to_player();
-extern s32 get_angles_to_player(), sound_play_at_2(), turn_angle(), new_shot(), stop_color_fade(), start_color_fade(), say_line();
+extern s16 stage_over, debug_on, talk_request;
+extern void last_boss_act(), last_boss_move(), last_boss_start(), point_between(), slMultiMatrix(), slLoadTranslate(), slLoadMatrix();
+extern void slInversMatrix(), slGetTranslate();
+extern s32 slDivFX(), slSin(), slMulFX(), slCos(), sound_play_at_2(), slRandom(), free_object_parts(), check_far(), angles_to_vector();
+extern s32 turn_angle(), slPushUnitMatrix(), slPushMatrix(), slPopMatrix(), slCalcPoint(), rotate_matrix(), new_shot(), get_angles_to_player();
+extern s32 check_far_shot(), check_map(), distance_to_player(), stop_color_fade(), start_color_fade(), say_line();
 
-s32 step_by_4(s16 value, s16 wanted)
+s32 step_by_4(value, wanted)
+    s16 value;
+    s16 wanted;
 {
     if (value != wanted)
         if (value > wanted) {
@@ -40,7 +43,10 @@ void obj_last_boss(s8 object)
     }
 }
 
-void stop_at_last_room(Vector *from, Vector *to, Vector *put_it)
+s32 stop_at_last_room(from, to, put_it)
+    Vector *from;
+    Vector *to;
+    Vector *put_it;
 {
     s32 quotient, quotient2, quotient3, quotient4, quotient5, quotient6;
 
@@ -115,6 +121,74 @@ void obj_last_boss_wheel(s8 object)
     }
 }
 
+void obj_last_boss_bomb(s8 object)
+{
+    Vector next;
+
+    if (objects[object].flags > 0) {
+        objects[object].flags |= 0x8140;
+        objects[object].hit_by |= 128;
+        objects[object].shape = 0;
+        objects[object].radius = 16;
+        objects[object].model = 127;
+        objects[object].damage = 64;
+        objects[object].life = 1;
+        objects[object].points = 10;
+        objects[object].turn_order = 2;
+        objects[object].unknown_7A = (slRandom() & 31) + 32;
+        sound_play_at_2(29, &objects[object].position);
+        return;
+    }
+    if (check_far(&objects[object].position) < 0)
+        free_object_parts(object);
+    switch (objects[object].step) {
+    case 0:
+        next.y = objects[object].position.y + objects[object].speed.y;
+        if (next.y < -0x30000) {
+            if (objects[object].speed.y < 0x100000)
+                objects[object].speed.y += 0x10000;
+        } else {
+            objects[object].position.y = -0x30000;
+            angles_to_vector(objects[object].angle.y, 0, 0x100000, &objects[object].speed);
+            objects[object].speed.y = 0;
+            objects[object].step++;
+        }
+        break;
+    case 1:
+        next.x = objects[object].position.x + objects[object].speed.x;
+        next.y = objects[object].position.y + objects[object].speed.y;
+        next.z = objects[object].position.z + objects[object].speed.z;
+        if ((next.x < 0x22100000 && objects[object].speed.x < 0) || (next.x > 0x25F00000 && objects[object].speed.x > 0))
+            objects[object].speed.x = -objects[object].speed.x;
+        if ((next.z < 0x1A100000 && objects[object].speed.z < 0) || (next.z > 0x1DF00000 && objects[object].speed.z > 0))
+            objects[object].speed.z = -objects[object].speed.z;
+        break;
+    default:
+        objects[object].hit |= 1;
+        objects[object].scale.x += objects[object].work[0];
+        if (objects[object].work[0] > 0 && objects[object].scale.x > 0x60000)
+            objects[object].work[0] = -0x8000;
+        if (objects[object].work[0] < 0 && objects[object].scale.x < 0x10000)
+            free_object_parts(object);
+        objects[object].scale.y = (objects[object].scale.z = objects[object].scale.x);
+        objects[object].radius = slMulFX(0x280000, objects[object].scale.x) >> 16;
+        objects[object].angle.y += 0xC00;
+        break;
+    }
+    objects[object].position.x += objects[object].speed.x;
+    objects[object].position.y += objects[object].speed.y;
+    objects[object].position.z += objects[object].speed.z;
+    if (objects[object].step >= 0 && (!(--objects[object].unknown_7A) || objects[object].hit & 128)) {
+        objects[object].step = -1;
+        objects[object].scale.x = (objects[object].scale.y = (objects[object].scale.z = 0x20000));
+        objects[object].work[0] = 0x4000;
+        objects[object].damage = 256;
+        objects[object].frame++;
+        objects[object].speed.x = (objects[object].speed.y = (objects[object].speed.z = 0));
+        sound_play_at_2(28, &objects[object].position);
+    }
+}
+
 void last_boss_bit_choose_side(s8 number)
 {
     objects[number].work[2] = slRandom();
@@ -123,6 +197,113 @@ void last_boss_bit_choose_side(s8 number)
         objects[number].work[3] &= 0x7FFF;
     else
         objects[number].work[3] |= -0x8000;
+}
+
+void obj_last_boss_bit(s8 object)
+{
+    ANGLE angles[2];
+    s32 i, boss;
+    FIXED part;
+    Vector muzzle;
+
+    if (objects[object].flags > 0) {
+        objects[object].flags |= 0x8140;
+        objects[object].shape = 0;
+        objects[object].radius = 16;
+        objects[object].model = 115;
+        if (objects[object].argument)
+            objects[object].frame++;
+        objects[object].turn_order = 7;
+        objects[object].speed.x = objects[object].position.x;
+        objects[object].speed.y = objects[object].position.y;
+        objects[object].speed.z = objects[object].position.z;
+        last_boss_bit_choose_side(object);
+        objects[object].work[4] = 3;
+        return;
+    }
+    switch (objects[object].step) {
+    case 0:
+        part = objects[object].work[1] << 12;
+        objects[object].position.x = slMulFX(part, slMulFX(slMulFX(slCos(objects[object].work[2]), slCos(objects[object].work[3])), 0xC00000) + player.position.x - objects[object].speed.x) + objects[object].speed.x;
+        objects[object].position.y = slMulFX(part, slMulFX(-slSin(objects[object].work[3]), 0xC00000) + player.position.y - objects[object].speed.y) + objects[object].speed.y;
+        objects[object].position.z = slMulFX(part, slMulFX(slMulFX(slSin(objects[object].work[2]), slCos(objects[object].work[3])), 0xC00000) + player.position.z - objects[object].speed.z) + objects[object].speed.z;
+        if (objects[object].position.y > 0)
+            objects[object].position.y = 0;
+        if (++objects[object].work[1] == 16) {
+            objects[object].step++;
+            objects[object].work[1] = 16;
+        }
+        break;
+    case 1:
+        get_angles_to_player(&objects[object].position, angles);
+        objects[object].angle.y = turn_angle(objects[object].angle.y, angles[0], 0x800);
+        objects[object].angle.z = turn_angle(objects[object].angle.z, angles[1], 0x800);
+        if (!(--objects[object].work[1])) {
+            objects[object].step++;
+            objects[object].work[1] = 4;
+        }
+        break;
+    case 2:
+        if (!(objects[object].age & 3)) {
+            for (i = 0; i < 4; i++) {
+                slPushUnitMatrix();
+                slLoadTranslate(objects[object].position.x, objects[object].position.y, objects[object].position.z);
+                rotate_matrix(objects[object].turn_order, &objects[object].angle);
+                slCalcPoint(0x300000, 0, 0, &muzzle);
+                slPopMatrix();
+                new_shot(5, &muzzle, 0x8018, objects[object].angle.y + (slSin((s16)((i << 14) + ((objects[object].work[1] & 1) << 13))) >> 5), objects[object].angle.z + (slCos((s16)((i << 14) + ((objects[object].work[1] & 1) << 13))) >> 5));
+            }
+            if (!(--objects[object].work[1]))
+                if (!(--objects[object].work[4])) {
+                    objects[object].step = 4;
+                    objects[object].work[0] = 16;
+                    objects[object].work[1] = 0;
+                } else {
+                    objects[object].step = 0;
+                    objects[object].work[1] = 0;
+                    last_boss_bit_choose_side(object);
+                    objects[object].speed.x = objects[object].position.x;
+                    objects[object].speed.y = objects[object].position.y;
+                    objects[object].speed.z = objects[object].position.z;
+                }
+        }
+        break;
+    default:
+        if (objects[object].work[0]) {
+            if (!(--objects[object].work[0])) {
+                boss = objects[object].work[31];
+                objects[object].matrix_flags |= 1;
+                objects[object].parent = boss;
+                slPushMatrix();
+                slLoadMatrix(&objects[boss].matrix);
+                slInversMatrix();
+                slMultiMatrix(&objects[object].matrix);
+                slGetTranslate(&objects[object].position);
+                slPopMatrix();
+                objects[object].angle.y -= objects[boss].angle.y;
+                objects[object].angle.z -= objects[boss].angle.z;
+            }
+        } else {
+            part = objects[object].work[1] << 11;
+            if (!objects[object].argument) {
+                objects[object].position.x += slMulFX(part, 0x3C0000 - objects[object].position.x);
+                objects[object].position.y += slMulFX(part, 0x3C0000 - objects[object].position.y);
+                objects[object].position.z += slMulFX(part, 0x280000 - objects[object].position.z);
+            } else {
+                objects[object].position.x += slMulFX(part, 0x3C0000 - objects[object].position.x);
+                objects[object].position.y += slMulFX(part, 0x3C0000 - objects[object].position.y);
+                objects[object].position.z += slMulFX(part, -0x280000 - objects[object].position.z);
+            }
+            objects[object].angle.y += slMulFX(part, -objects[object].angle.y);
+            objects[object].angle.z += slMulFX(part, -objects[object].angle.z);
+            objects[object].work[1]++;
+            if (objects[object].work[1] == 32)
+                objects[objects[object].work[31]].work[31] = 1;
+            if (objects[object].work[1] > 32)
+                free_object_parts(object);
+        }
+        break;
+    }
 }
 
 void shot_last_boss_bolt(s8 shot)
@@ -184,30 +365,6 @@ void shot_last_boss_bolt(s8 shot)
     }
 }
 
-void shoot_last_boss_snake(Vector *position, s16 yaw, s16 pitch)
-{
-    s16 shot, shot2, value, i;
-    s32 shot3;
-
-    if (free_shot_count > 3) {
-        shot = -1;
-        shot2 = -1;
-        value = 0;
-        for (i = 0; i <= 3; i++) {
-            shot3 = shot;
-            shot = new_shot(31, position, value, yaw, pitch);
-            if (shot2 < 0)
-                shot2 = shot;
-            if (shot3 >= 0)
-                shots[(s16)shot3].work[7] = shot;
-            shots[shot].work[6] = shot3;
-            value++;
-        }
-        shots[shot2].work[5] = shot;
-        shots[shot].work[7] = -1;
-    }
-}
-
 void obj_goal_crystal(s8 object)
 {
     s16 part;
@@ -255,8 +412,8 @@ void obj_goal_crystal(s8 object)
             }
             break;
         case 2:
-            if (objects[object].work[0] && !(--objects[object].work[0]) && !data_06021FC4)
-                data_060235E6 = 1;
+            if (objects[object].work[0] && !(--objects[object].work[0]) && !debug_on)
+                stage_over = 1;
             break;
         }
         if (objects[object].step <= 1) {

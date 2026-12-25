@@ -1,7 +1,7 @@
 /* Movies */
 #include "menu.h"
 
-extern u8 data_060414E0[];
+extern u8 movie_work[];
 extern s32 stream_group;
 extern u16 navigator;
 extern s16 movie_sprite[];
@@ -26,7 +26,7 @@ void end_movies(void)
 
 void open_stream_group(void)
 {
-    STM_Init(12, 24, data_060414E0);
+    STM_Init(12, 24, movie_work);
     stream_group = STM_OpenGrp();
     if (stream_group) {
         STM_SetLoop(stream_group, -1, 0x7FFFFFFF);

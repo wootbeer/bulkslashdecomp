@@ -1,6 +1,5 @@
 /* by itself: its declarations differ from the others' */
 #include "stage.h"
-extern s32 __ashrsi3();
 extern Object objects[112];
 extern Player player;
 extern s8 object_destroyed[];
@@ -56,3 +55,6 @@ void obj_boss4_small_gun(s8 object)
         }
     }
 }
+
+
+

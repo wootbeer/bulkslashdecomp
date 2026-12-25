@@ -1,9 +1,7 @@
 /* Boss 1 */
 #include "stage.h"
 
-typedef struct { s16 f0; } Of_strength;
 extern Object objects[112];
-extern u8 WORK_RAM_LOW[];
 extern u16 strength;
 extern Player player;
 extern s32 scatter_object(), remove_object_part(), angles_to_vector(), check_map(), direction_to_angles(), get_angles_to_player(), new_shot();
@@ -22,7 +20,9 @@ s32 boss_7_check_part(object, part)
     return -1;
 }
 
-s32 boss_7_1_arm_task(s32 object, s32 arm)
+s32 boss_7_1_arm_task(object, arm)
+    s32 object;
+    s32 arm;
 {
     s32 gun;
 

@@ -45,9 +45,6 @@ Version 1.001 keeps every program's size and addresses. It changes texts, the fo
 in `1ST.BIN`, `set_buttons` (with its own table at `06004CD0`), `play_game` and `play_demo`. These three are the ones
 that `tools/cmatch.py --en` reports as different, since `match/` has the original's.
 
-## A mistake in the original
-`main` means to clear 1 KB at `060FFC00`, but its loop never moves the pointer: it clears the first byte 1024 times.
-
 ## Rankings
 `first_rankings` (`06004F24`): ten scores of 12 bytes: the score, a number, three letters. The game copies them to
 `rankings` when it has none of its own.

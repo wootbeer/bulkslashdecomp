@@ -28,3 +28,9 @@ typedef struct {
     Matrix matrix;
     s16 work[8];
 } Part; /* parts[64] */
+
+typedef struct { s16 place, at, letter; u8 name[4]; s16 turning, move; } NameEntry;
+typedef struct { s16 choice, before; } RankingMenu;
+typedef struct { s16 step, move, choice, part, silent, time, frame, wait, typing, type_frames, type_at, type_column, type_row, type_color, briefing_frame, briefing_wait; } SelectMenu;
+typedef struct { s16 character, line, lines, stop, unknown_8, unknown_A, wait; } StaffRoll;
+typedef struct { s16 first, last; } StageGroup;

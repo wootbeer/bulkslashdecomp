@@ -4,7 +4,7 @@
 extern Camera cameras[4];
 extern Object objects[112];
 extern u8 building_hidden[];
-extern u16 camera;
+extern u16 camera_wanted;
 extern s16 message_wanted, no_lines, no_new_objects;
 extern s32 slRandom(), angles_between(), clear_shots(), free_objects_from_kind(), kill_all_objects(), load_map_around(), new_object(), slMulFX();
 
@@ -96,7 +96,7 @@ void obj_base_explodes(s8 object)
         objects[object].position.x = places[objects[object].work[0]][0] + 0x1000 << 16;
         objects[object].position.y = -places[objects[object].work[0]][1] << 16;
         objects[object].position.z = places[objects[object].work[0]][2] + 0x1000 << 16;
-        camera = 2;
+        camera_wanted = 2;
         cameras[2].position.x = objects[object].position.x;
         cameras[2].position.y = objects[object].position.y;
         cameras[2].position.z = objects[object].position.z;
@@ -152,7 +152,7 @@ void obj_base_explodes(s8 object)
         if (objects[object].work[3] > -16)
             objects[object].work[3]--;
         if (!objects[object].work[1]) {
-            camera = 0;
+            camera_wanted = 0;
             for (i = 96; i <= 255; i++)
                 building_hidden[i] = 1;
             load_map_around();

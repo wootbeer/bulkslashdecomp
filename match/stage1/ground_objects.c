@@ -1,9 +1,8 @@
 /* Ground objects */
 #include "stage.h"
 
-typedef struct { u16 f0; } Of_strength;
 extern Object objects[112];
-extern Of_strength strength;
+extern u16 strength;
 extern Player player;
 extern u8 WORK_RAM_LOW[];
 extern s32 new_shot(), check_far(), explode_object(), free_object_parts(), get_angles_to_player(), new_shots_fan(), put_on_ground();
@@ -114,7 +113,7 @@ void obj_gun_turret(s8 number)
             objects[gun].offset.x = -(objects[number].work[4]-- << 18);
         if (!objects[number].work[1])
             if (objects[number].work[0]) {
-                if (!(--objects[number].work[0]) && slRandom() < (strength.f0 >> 3) + 0x2000)
+                if (!(--objects[number].work[0]) && slRandom() < (strength >> 3) + 0x2000)
                     objects[number].work[1] = 1;
             } else
                 objects[number].work[0] = (slRandom() & 7) + 8;
@@ -124,7 +123,7 @@ void obj_gun_turret(s8 number)
                 slLoadTranslate(objects[number].position.x, objects[number].position.y, objects[number].position.z);
                 rotate_matrix(7, &objects[gun].angle);
                 slCalcPoint(0x280000, -0x140000, 0, &muzzle);
-                if (strength.f0 <= 0x7FFF)
+                if (strength <= 0x7FFF)
                     new_shot(0, &muzzle, 0x8100, objects[gun].angle.y, objects[gun].angle.z);
                 else
                     new_shots_fan(0, &muzzle, 0x8100, objects[gun].angle.y, objects[gun].angle.z, 3);
@@ -322,16 +321,16 @@ void obj_diver(s8 object)
                         objects[object].work[1] = -2048;
                         objects[object].work[2] = objects[object].angle.y - 0x2000;
                     }
-                    if (slRandom() < (strength.f0 >> 2) + 0x4000)
+                    if (slRandom() < (strength >> 2) + 0x4000)
                         if (player.form || objects[object].position.y > player.position.y) {
                             objects[object].work[8] = 0;
-                            if (strength.f0 <= 0x7FFF)
+                            if (strength <= 0x7FFF)
                                 objects[object].work[9] = 1;
                             else
                                 objects[object].work[9] = 3;
                         } else {
                             objects[object].work[8] = 1;
-                            if (strength.f0 <= 0x7FFF)
+                            if (strength <= 0x7FFF)
                                 objects[object].work[9] = 1;
                             else
                                 objects[object].work[9] = 2;
@@ -543,7 +542,7 @@ void obj_antiair_gun(s8 number)
         objects[objects[part].after].angle.z = objects[part].angle.z;
         if (objects[number].position.y - 0x400000 > player.position.y && !objects[number].work[1])
             if (objects[number].work[2]) {
-                if (!(--objects[number].work[2]) && slRandom() < (strength.f0 >> 3) + 0x2000)
+                if (!(--objects[number].work[2]) && slRandom() < (strength >> 3) + 0x2000)
                     objects[number].work[1] = 6;
             } else
                 objects[number].work[2] = (slRandom() & 7) + 8;

@@ -1,8 +1,11 @@
 /* Menu tools */
 #include "menu.h"
 
-extern u16 menu_pad_history[]; extern s16 menu_pad_history_at; extern u16 menu_pad_new; extern u8 pads_connected; typedef struct { u8 id, x; u16 data; u8 y[4]; } PadData; extern PadData *pads;
-extern s16 data_060FFCE2, data_060FFD90, data_060FFD92, data_060FFDAC, data_060FFDD0, menu_frames;
+typedef struct { u8 id, x; u16 data; u8 y[4]; } MenuPad;
+extern s16 VDP2_MZCTL, VDP2_WCTLA, VDP2_WCTLB, VDP2_CCCTL, VDP2_CLOFEN, menu_frames, menu_pad_history_at;
+extern u16 menu_pad_history[], menu_pad_new, menu_pad_now;
+extern u8 pads_connected;
+extern MenuPad *pads;
 extern s32 clear_color_fades(), color_fade_task(), init_parts(), send_palettes(), draw_parts(), part_task(), sound_task(), voice_task_2();
 extern void clear_menu_pad(), set_window_1(), set_window_2(), slSynch(), slRotX(), slRotY(), slRotZ();
 
@@ -13,10 +16,10 @@ void clear_screens(void)
     send_palettes();
     clear_menu_pad();
     init_parts();
-    data_060FFCE2 = 0;
-    data_060FFD90 = (data_060FFD92 = 0);
-    data_060FFDAC = 0;
-    data_060FFDD0 = 0;
+    VDP2_MZCTL = 0;
+    VDP2_WCTLA = (VDP2_WCTLB = 0);
+    VDP2_CCCTL = 0;
+    VDP2_CLOFEN = 0;
     set_window_1(0, 0, 319, 223, 160, 112);
     set_window_2(0, 0, 319, 223, 160, 112);
     menu_frames = 0;
@@ -91,6 +94,35 @@ void clear_menu_pad(void)
     else
         menu_pad_history[i] = 0xFFFF;
     menu_pad_new = 0xFFFF;
+}
+
+s32 read_menu_pad(void)
+{
+    s32 menu_pad_history2, i, value, value3;
+    u16 result, value2;
+    s16 menu_pad_history3;
+
+    menu_pad_history2 = *((u16 *)(&menu_pad_history_at)) - 1;
+    if (menu_pad_history2 < 0)
+        menu_pad_history2 = 7;
+    if (pads_connected && (s32)(*((u8 *)(*((s32 *)(&pads)))) == 2))
+        result = *((u16 *)(*((s32 *)(&pads)) + 2));
+    else
+        result = 0xFFFF;
+    menu_pad_now = result;
+    menu_pad_new = ~((s16 *)menu_pad_history)[menu_pad_history2] | result;
+    menu_pad_history3 = *((u16 *)(&menu_pad_history_at));
+    *((u16 *)(&menu_pad_history_at)) = menu_pad_history3 + 1;
+    ((s16 *)menu_pad_history)[(u16)menu_pad_history3] = result;
+    *((u16 *)(&menu_pad_history_at)) = (menu_pad_history3 + 1) & 7;
+    value2 = 0;
+    for (i = 0; i <= 7; i++)
+        value2 |= ((s16 *)menu_pad_history)[i];
+    value3 = menu_pad_history2;
+    value = value3 * 2;
+    result = ~(*((s16 *)((u8 *)((s16 *)menu_pad_history) + value))) | result;
+    result = value2 & result;
+    return result;
 }
 
 void print_hex_4(u16 number, s16 *to)

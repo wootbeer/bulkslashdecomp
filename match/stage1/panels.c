@@ -2,11 +2,11 @@
 #include "stage.h"
 
 extern s32 score, time_left;
-extern u8 data_060B6700[], data_060B5000[], data_060B4700[];
-extern s16 data_0605C9C8, player_energy;
-extern s8 data_06023627;
+extern u8 speed_bar[], speed_bar_on[], speed_bar_off[];
+extern s16 speed_bar_length, player_energy;
+extern s8 energy_changed;
 extern Player player;
-extern u16 data_0605EFAC, energy_shown;
+extern u16 energy_drawn, energy_shown;
 extern s32 slTransferEntry(), fill_text(), put_picture(), put_picture_256(), slLocate();
 extern void slDMAXCopy();
 
@@ -215,17 +215,17 @@ void draw_speed(void)
     to[0] = letter;
     to[64] = letter + 16;
     length = player.speed_shown * 28 / 1000 * 2;
-    old = data_0605C9C8;
-    data_0605C9C8 = length;
+    old = speed_bar_length;
+    speed_bar_length = length;
     if (length != old) {
         if (length - old > 0) {
             length -= old;
-            slDMAXCopy(data_060B4700 + old, data_060B6700 + old, length, 7);
+            slDMAXCopy(speed_bar_off + old, speed_bar + old, length, 7);
         } else {
             old -= length;
-            slDMAXCopy(data_060B5000 + length, data_060B6700 + length, old, 7);
+            slDMAXCopy(speed_bar_on + length, speed_bar + length, old, 7);
         }
-        data_06023627 = 1;
+        energy_changed = 1;
     }
 }
 
@@ -252,18 +252,18 @@ void draw_energy(void)
             for (p = (s16 *)0x60B6740 + energy_shown; change >= 0; change--)
                 *(p++) = 0x801F;
         }
-        data_06023627 = 1;
+        energy_changed = 1;
     }
     if (!player.unknown_96) {
-        change = energy_shown - data_0605EFAC;
+        change = energy_shown - energy_drawn;
         if (change < 0) {
-            now = data_0605EFAC * 2;
+            now = energy_drawn * 2;
             *((s16 *)(0x60B6740 + now)) = *((s16 *)(0x60B5040 + now));
-            now = --data_0605EFAC * 2;
+            now = --energy_drawn * 2;
             *((s16 *)(0x60B6740 + now)) = *((s16 *)(0x60B5040 + now));
-            data_06023627 = 1;
+            energy_changed = 1;
         } else
-            data_0605EFAC = energy_shown;
+            energy_drawn = energy_shown;
     } else
         player.unknown_96--;
 }

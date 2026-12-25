@@ -1,27 +1,27 @@
 #include "game.h"
 extern u16 pad_now, pad_new, pad_before;
 extern s16 next_program, last_stage, stages_cleared, stage, stage_result, stage_end_wait;
-extern s16 navigator, navigator_level, data_060235E6, stage_end_asked, second_battle, difficulty, demo;
-extern s16 data_060235DC, navigators_cleared_count, movie_asked, player_energy;
+extern s16 navigator, navigator_level, stage_over, stage_end_asked, second_battle, difficulty, demo;
+extern s16 no_disc, navigators_cleared_count, movie_asked, player_energy;
 extern u16 demo_number, pad_type, strength;
 extern s16 navigator_levels[7];
-extern u32 score, best_score, random_seed, ram_060FFF3C;
-extern u8 stage_cleared[8], navigators_cleared[7], ram_060FFC12;
+extern u32 score, best_score, random_seed, seed_kept;
+extern u8 stage_cleared[8], navigators_cleared[7], SynchConst;
 typedef struct { u8 a, b, c, d, e; } Left;
-extern Left data_06023AC4;
+extern Left unused_06023AC4;
 extern void run_overlay(char *name, int count, int map, int x, int page);
 extern s16 soft_reset_asked(void);
 extern int sound_reset_requests(void), sound_set_map(int), sound_mark_maps_loaded(void);
 extern void set_buttons(u16), slInitSynch(void), install_vblank(void), install_soft_reset(void), slSynch(void);
-extern void load_stage(void), allow_soft_reset(int), data_06026000(void), close_stage(void);
+extern void load_stage(void), allow_soft_reset(int), overlay_start(void), close_stage(void);
 
 typedef struct { int from[3], to[3]; } Fade;
 /* The linker's: where the variables that start as 0 are */
 #define bss_start ram_06021E70
 #define bss_end ram_06023AC8
-#define common_start data_06023AC8
-#define common_end data_06024884
-extern u8 bss_start[], bss_end[], common_start[], common_end[], ram_060FFC00[], ram_060B0000[], data_0601DD50[];
+#define common_start pcm_flag_dma_use
+#define common_end ram_06024884
+extern u8 bss_start[], bss_end[], common_start[], common_end[], SYSTEM_CTRL[], textures[], SGL_ASCII_CG[];
 extern void __main(void), slInitSystem(int, void *, int), slColRAMMode(int), init_files(void), slTVOff(void);
 extern void slBack1ColSet(int, int), slCharNbg0(int, int), slPageNbg0(int, int, int), slPlaneNbg0(int);
 extern void slMapNbg0(int, int, int, int), setASC_1to4(void *, int, int, int, int), slDMAXCopy(void *, int, int, int);
@@ -29,8 +29,8 @@ extern void slDMAWait(void), show_loading_screen(int), load_fonts(void);
 extern int slScrAutoDisp(int), sound_start(int), voice_init(void), clear_color_fades(void), backup_init(void);
 extern int find_saves(void), set_current_save(int), load_game(void);
 extern int time_left;
-extern u32 data_060234F8;
-extern s16 data_06023542, section_loading, section_wanted, data_06023590, data_06021FC4, current_save;
+extern u32 random_seed_start;
+extern s16 unused_06023542, section_loading, section_wanted, unused_06023590, debug_on, current_save;
 extern void play_game(void), play_demo(void);
 
 void main(void)
@@ -44,10 +44,10 @@ void main(void)
         *p = 0;
     for (p = common_start; p < common_end; p++)
         *p = 0;
-    p = ram_060FFC00;
+    p = SYSTEM_CTRL;
     for (i = 0; i < 0x400; i++)
         *p = 0;
-    slInitSystem(0, ram_060B0000, -1);
+    slInitSystem(0, textures, -1);
     install_soft_reset();
     allow_soft_reset(0);
     slColRAMMode(1);
@@ -59,7 +59,7 @@ void main(void)
     slPageNbg0(0x25E60000, 0, 0xC000);
     slPlaneNbg0(0);
     slMapNbg0(0x25E7C000, 0x25E7C000, 0x25E7C000, 0x25E7C000);
-    setASC_1to4(data_0601DD50, 0x25E60000, 0x80, 0, 32);
+    setASC_1to4(SGL_ASCII_CG, 0x25E60000, 0x80, 0, 32);
     zero[0] = 0;
     zero[1] = 0;
     slDMAXCopy(zero, 0x25E7C000, 0x4000, 10);
@@ -69,13 +69,13 @@ void main(void)
     stage = 0;
     score = 0;
     second_battle = 0;
-    time_left = data_06023542 = 0;
+    time_left = unused_06023542 = 0;
     section_loading = section_wanted = 0;
-    data_060235DC = 0;
-    data_06023590 = 1;
-    random_seed = data_060234F8 = 0x41C64E6D;
-    data_06021FC4 = 0;
-    data_060235DC = 0;
+    no_disc = 0;
+    unused_06023590 = 1;
+    random_seed = random_seed_start = 0x41C64E6D;
+    debug_on = 0;
+    no_disc = 0;
     sound_start(0x26026000);
     show_loading_screen(0);
     load_fonts();
@@ -149,7 +149,7 @@ void play_game(void)
     score = best_score = 0;
     navigator = -1;
     navigator_level = 0;
-    data_06023AC4.a = data_06023AC4.b = data_06023AC4.d = data_06023AC4.e = 0;
+    unused_06023AC4.a = unused_06023AC4.b = unused_06023AC4.d = unused_06023AC4.e = 0;
     do {
         run_overlay("SEL_DEMO.ALL", 0, 0, 1, 31);
         if (soft_reset_asked())
@@ -166,7 +166,7 @@ void play_game(void)
             player_energy = 0x1000;
             score = 0;
         }
-        data_060235E6 = stage_end_asked = 0;
+        stage_over = stage_end_asked = 0;
         stage_result = stage_end_wait = 0;
         second_battle = 0;
         last_stage = stage;
@@ -180,7 +180,7 @@ void play_game(void)
             i -= 3;
         strength += (u16)i * 0x1800;
         demo = 0;
-        ram_060FFC12 = 2;
+        SynchConst = 2;
         slInitSynch();
         install_vblank();
         install_soft_reset();
@@ -189,13 +189,13 @@ void play_game(void)
         load_stage();
         sound_mark_maps_loaded();
         allow_soft_reset(0);
-        data_06026000();
+        overlay_start();
         close_stage();
         if (soft_reset_asked())
             break;
         if (score > best_score)
             best_score = score;
-        ram_060FFC12 = 1;
+        SynchConst = 1;
         slSynch();
         install_vblank();
         install_soft_reset();
@@ -204,7 +204,7 @@ void play_game(void)
             if (stage_result > 0) {
                 stage_cleared[stage]++;
                 stages_cleared++;
-                if (data_060235DC)
+                if (no_disc)
                     stage++;
                 if ((u16)stages_cleared > 6)
                     last_stage = -1;
@@ -246,19 +246,19 @@ void play_demo(void)
         strength = 0x4000;
         player_energy = 0x1000;
         score = best_score = 0;
-        data_060235E6 = stage_end_asked = 0;
+        stage_over = stage_end_asked = 0;
         stage_result = stage_end_wait = 0;
         second_battle = 0;
         sound_reset_requests();
         set_buttons(0);
-        ram_060FFC12 = 2;
+        SynchConst = 2;
         slInitSynch();
         install_vblank();
         install_soft_reset();
         slSynch();
-        a = ram_060FFF3C;
+        a = seed_kept;
         b = random_seed;
-        ram_060FFF3C = random_seed = 0x41C64E6D;
+        seed_kept = random_seed = 0x41C64E6D;
         c = navigators_cleared[0];
         if (stage) {
             navigator = stage;
@@ -272,14 +272,14 @@ void play_demo(void)
         load_stage();
         sound_mark_maps_loaded();
         allow_soft_reset(0);
-        data_06026000();
+        overlay_start();
         close_stage();
-        ram_060FFC12 = 1;
+        SynchConst = 1;
         slInitSynch();
         install_vblank();
         install_soft_reset();
         slSynch();
-        ram_060FFF3C = a;
+        seed_kept = a;
         random_seed = b;
         navigators_cleared[0] = c;
         navigator = -1;

@@ -1,14 +1,24 @@
 /* Boss */
 #include "stage.h"
 
+typedef struct {
+    Vector *points;
+    u32 point_count;
+    void *polygons;
+    u32 polygon_count;
+    s32 (*attributes)[3];
+} Model;
 extern Object objects[112];
 extern s16 boss6_poses[][21][6];
 extern Player player;
-extern u8 WORK_RAM_LOW[];
+extern Vector boss6_trail_points[];
+extern Model boss6_trail_model, *data_060941FC;
+extern s32 boss6_trail_attributes[][3];
 extern Shot shots[64];
 extern u32 slSquart();
-extern s32 sound_play_at_2(), slMulFX(), free_object_parts(), check_far(), angles_to_vector(), turn_angle(), check_far_shot(), check_map();
-extern s32 distance_to_player(), get_angles_to_player(), slRandom(), add_to_vector();
+extern s32 sound_play_at_2(), slMulFX(), free_object_parts(), check_far(), angles_to_vector(), slPushMatrix(), slPopMatrix(), slCalcPoint();
+extern s32 turn_angle(), check_far_shot(), check_map(), distance_to_player(), get_angles_to_player(), slRandom(), add_to_vector();
+extern void slLoadMatrix();
 
 void boss6_set_pose(s8 object, s16 pose)
 {
@@ -119,6 +129,68 @@ void obj_boss6_bomb(s8 object)
             objects[object].angle.y += 0x1000;
             break;
         }
+}
+
+void obj_boss6_sword_trail(s8 object)
+{
+    Vector unused;
+    s8 i, boss;
+
+    if (objects[object].flags > 0) {
+        objects[object].flags |= -0x8000;
+        objects[object].shape = 0;
+        objects[object].radius = 256;
+        objects[object].model = 127;
+        data_060941FC = &boss6_trail_model;
+        objects[object].hidden = -1;
+        objects[object].work[0] = 9;
+        objects[object].work[2] = 16;
+        sound_play_at_2(16, &objects[object].position);
+        return;
+    }
+    boss = objects[object].argument;
+    slPushMatrix();
+    slLoadMatrix(&objects[boss].matrix);
+    if (objects[object].work[2]) {
+        slCalcPoint(0, -0x200000, 0, &boss6_trail_points[objects[object].work[1]]);
+        boss6_trail_points[objects[object].work[1]].x -= objects[object].position.x;
+        boss6_trail_points[objects[object].work[1]].y -= objects[object].position.y;
+        boss6_trail_points[objects[object].work[1]].z -= objects[object].position.z;
+        slCalcPoint(0, 0x200000, 0, &boss6_trail_points[objects[object].work[1] + 1]);
+        boss6_trail_points[objects[object].work[1] + 1].x -= objects[object].position.x;
+        boss6_trail_points[objects[object].work[1] + 1].y -= objects[object].position.y;
+        boss6_trail_points[objects[object].work[1] + 1].z -= objects[object].position.z;
+        objects[object].work[1] += 2;
+        objects[object].work[2]--;
+    } else {
+        slCalcPoint(0, -0x200000, 0, &boss6_trail_points[objects[object].work[1] - 2]);
+        boss6_trail_points[objects[object].work[1] - 2].x -= objects[object].position.x;
+        boss6_trail_points[objects[object].work[1] - 2].y -= objects[object].position.y;
+        boss6_trail_points[objects[object].work[1] - 2].z -= objects[object].position.z;
+        slCalcPoint(0, 0x200000, 0, &boss6_trail_points[objects[object].work[1] - 1]);
+        boss6_trail_points[objects[object].work[1] - 1].x -= objects[object].position.x;
+        boss6_trail_points[objects[object].work[1] - 1].y -= objects[object].position.y;
+        boss6_trail_points[objects[object].work[1] - 1].z -= objects[object].position.z;
+    }
+    slPopMatrix();
+    if (!objects[object].work[0]) {
+        for (i = 0; i < objects[object].work[1]; i++) {
+            boss6_trail_points[i].x = boss6_trail_points[i + 2].x;
+            boss6_trail_points[i].y = boss6_trail_points[i + 2].y;
+            boss6_trail_points[i].z = boss6_trail_points[i + 2].z;
+        }
+        objects[object].work[1] -= 2;
+        if (objects[object].work[1] < 4)
+            free_object_parts(object);
+    } else
+        objects[object].work[0]--;
+    boss6_trail_model.point_count = objects[object].work[1];
+    boss6_trail_model.polygon_count = boss6_trail_model.point_count - 2 >> 1;
+    boss6_trail_model.attributes = &boss6_trail_attributes[8 - boss6_trail_model.polygon_count];
+    if (boss6_trail_model.point_count < 4)
+        objects[object].hidden = -1;
+    else
+        objects[object].hidden = 0;
 }
 
 void obj_boss6_jet(s8 object)

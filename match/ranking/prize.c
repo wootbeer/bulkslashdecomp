@@ -1,14 +1,11 @@
 /* Prize */
 #include "menu.h"
 
-typedef struct { s16 place, at, letter; u8 name[4]; s16 turning, move; } NameEntry;
-extern s16 menu_frames, ranking_result, data_06014F80, data_06014F7E;
+extern s16 menu_frames, ranking_result;
 extern u16 menu_pad_new;
 extern s32 best_score;
-extern s8 data_06027628[];
 extern Part parts[64];
-extern NameEntry data_06014F7C;
-extern u8 data_06014F82[];
+extern NameEntry menu_state;
 extern void free(), slScrMosSize(), slScrMosaicOn(), end_prize(), init_prize(), slSynch(), slTVOn();
 extern s32 read_menu_pad(), menu_frame(), soft_reset_asked(), start_color_offset_fade(), sound_play(), slSin(), slMulFX(), slCos();
 
@@ -106,7 +103,7 @@ void part_letter_wheel(s16 number)
             parts[part].position.z = slMulFX(0x1540000, slSin(angle));
             part = parts[part].after;
         }
-        parts[number].work[2] = data_06014F7C.letter;
+        parts[number].work[2] = menu_state.letter;
     }
     if (parts[number].step) {
         if (parts[number].work[3] > 0)
@@ -115,50 +112,50 @@ void part_letter_wheel(s16 number)
             parts[number].angle.y = parts[number].work[1] - slMulFX(parts[number].work[0] << 14, -1638);
         if (++parts[number].work[0] > 4) {
             parts[number].step = 0;
-            parts[number].angle.y = data_06014F7C.letter * -1638 - 0x4000;
-            data_06014F7C.turning = 0;
+            parts[number].angle.y = menu_state.letter * -1638 - 0x4000;
+            menu_state.turning = 0;
         }
         for (part = parts[number].after; part >= 0; part = parts[part].after)
             parts[part].scale.x = (parts[part].scale.y = 0x10000);
         parts[number].work[7] = 0;
     } else {
         part = parts[number].after;
-        if (data_06014F7C.letter)
-            for (i = 0; i < data_06014F7C.letter; i++)
+        if (menu_state.letter)
+            for (i = 0; i < menu_state.letter; i++)
                 part = parts[part].after;
         parts[part].scale.x = (parts[part].scale.y = slSin(parts[number].work[7] & 0x7FFF) + 0x10000);
         parts[number].work[7] += 512;
     }
     if (!parts[number].step) {
-        if (parts[number].work[2] != data_06014F7C.letter)
-            parts[number].angle.y = data_06014F7C.letter * -1638 - 0x4000;
-        parts[number].work[2] = data_06014F7C.letter;
-        if (data_06014F7C.move) {
-            parts[number].work[1] = data_06014F7C.letter * -1638 - 0x4000;
-            data_06014F7C.letter += data_06014F7C.move;
+        if (parts[number].work[2] != menu_state.letter)
+            parts[number].angle.y = menu_state.letter * -1638 - 0x4000;
+        parts[number].work[2] = menu_state.letter;
+        if (menu_state.move) {
+            parts[number].work[1] = menu_state.letter * -1638 - 0x4000;
+            menu_state.letter += menu_state.move;
             i = 0;
-            if (data_06014F7C.at != 3) {
-                if (data_06014F7C.letter < 0)
-                    data_06014F7C.letter = 39;
-                if (data_06014F7C.letter > 39)
-                    data_06014F7C.letter = 0;
+            if (menu_state.at != 3) {
+                if (menu_state.letter < 0)
+                    menu_state.letter = 39;
+                if (menu_state.letter > 39)
+                    menu_state.letter = 0;
             } else {
-                if (data_06014F7C.letter <= 37) {
-                    data_06014F7C.move = 0;
-                    data_06014F7C.letter = 39;
+                if (menu_state.letter <= 37) {
+                    menu_state.move = 0;
+                    menu_state.letter = 39;
                     i = 1;
                 }
-                if (data_06014F7C.letter > 39) {
-                    data_06014F7C.move = 0;
-                    data_06014F7C.letter = 38;
+                if (menu_state.letter > 39) {
+                    menu_state.move = 0;
+                    menu_state.letter = 38;
                     i = 1;
                 }
             }
             if (!i) {
                 parts[number].step = 1;
                 parts[number].work[0] = 0;
-                parts[number].work[3] = data_06014F7C.move;
-                data_06014F7C.turning = 1;
+                parts[number].work[3] = menu_state.move;
+                menu_state.turning = 1;
                 sound_play(0);
             }
         }
@@ -167,7 +164,7 @@ void part_letter_wheel(s16 number)
 
 void part_name(s16 number)
 {
-    u8 *name = data_06014F7C.name;
+    u8 *name = menu_state.name;
     s32 i, x, part;
 
     if (parts[number].flags > 0) {
@@ -183,19 +180,19 @@ void part_name(s16 number)
             x += 0x400000;
         }
         parts[number].work[0] = 0;
-    } else if (parts[number].work[0] != data_06014F7C.at) {
+    } else if (parts[number].work[0] != menu_state.at) {
         part = number;
-        if (data_06014F7C.at) {
-            for (i = 0; i < data_06014F7C.at - 1; i++) {
+        if (menu_state.at) {
+            for (i = 0; i < menu_state.at - 1; i++) {
                 parts[part].hidden = 0;
                 part = parts[part].after;
             }
             parts[part].hidden = 0;
-            parts[part].model = name[data_06014F7C.at - 1] - 49;
+            parts[part].model = name[menu_state.at - 1] - 49;
             part = parts[part].after;
         }
         for (; part >= 0; part = parts[part].after)
             parts[part].hidden = -1;
-        parts[number].work[0] = data_06014F7C.at;
+        parts[number].work[0] = menu_state.at;
     }
 }

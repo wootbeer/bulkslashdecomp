@@ -1,7 +1,7 @@
 /* Map more */
 #include "stage.h"
 
-extern s16 view_distance, data_0605DEEE, room, room_shown, stage;
+extern s16 view_distance, far_fade_distance, room, room_shown, stage;
 extern u8 data_06034648[], data_06034588[], building_hidden[];
 extern void sl16MapRA(), memcpy(), load_map_around();
 extern s32 place_objects_around();
@@ -32,7 +32,7 @@ void room_task(void)
     }
     if (stage == 6) {
         view_distance = distances[room][0];
-        data_0605DEEE = distances[room][1];
+        far_fade_distance = distances[room][1];
     }
     load_map_around();
     sl16MapRA(pictures[plan][room]);

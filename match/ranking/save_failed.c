@@ -2,8 +2,8 @@
 #include "menu.h"
 
 extern s16 ranking_result;
-extern s32 data_060FFD44, data_060FFD40, data_060FFD34, data_060FFD30;
-extern u8 data_060286A4[], VDP2_VRAM[];
+extern s32 VDP2_SCYIN1, VDP2_SCXIN1, VDP2_SCYIN0, VDP2_SCXIN0;
+extern u8 VDP2_VRAM[];
 extern u16 menu_pad_new;
 extern s32 start_color_fade(), slScrAutoDisp(), slLocate(), slDynamicFrame(), send_palettes(), draw_kanji_text(), color_fade_task();
 extern s32 clear_screens(), read_menu_pad(), menu_frame(), soft_reset_asked();
@@ -63,7 +63,7 @@ void init_save_failed(void)
     start_color_fade(1, 0, 0x1000, 2048, 0, 0);
     color_fade_task();
     send_palettes();
-    data_060FFD30 = (data_060FFD34 = (data_060FFD40 = (data_060FFD44 = 0)));
+    VDP2_SCXIN0 = (VDP2_SCYIN0 = (VDP2_SCXIN1 = (VDP2_SCYIN1 = 0)));
     ranking_result = 0;
     slScrAutoDisp(0x1C0003);
     slSynch();

@@ -1,11 +1,5 @@
 /* by itself: its declarations differ from the others' */
 #include "stage.h"
-extern void __movstr();
-extern s32 __ashrsi3();
-extern s32 __ashlsi3();
-extern u8 data_06049CD4[];
-extern u8 WORK_RAM_LOW[];
-typedef struct { s32 x[4]; } Block16;
 extern void slTranslate(), boss4_change_shape(), boss4_light_colors(), boss4_make_matrices(), boss4_place_guns(), slGetTranslate(), slLoadTranslate(), slRotY();
 extern s32 kill_objects_from_kind(), say_line(), sound_change_map_start(), draw_gauge(), clear_gauge(), angles_to_vector(), boss4_launch(), boss4_part_falls(), boss4_range(), clear_shots(), free_object_parts(), get_angles_to_player(), music_play_after(), new_object(), rotate_matrix(), section_load_later(), shoot_snake_laser(), slCalcPoint(), slDivFX(), slPopMatrix(), slPushMatrix(), slPushUnitMatrix(), slRandom(), slow_down_y(), sound_change_map_end(), start_color_fade(), start_color_offset_fade(), stop_stage_fades(), turn_angle(), turn_angle_smooth();
 extern Camera cameras[4];
@@ -13,11 +7,11 @@ extern Object objects[112];
 extern Player player;
 extern Target targets[16];
 extern s8 boss4_tentacles_off;
-extern u16 camera;
-extern s16 data_06021FC4;
-extern s16 data_060235DC;
-extern s16 data_060235E6;
-extern u8 data_0606A640[];
+extern u16 camera_wanted;
+extern s16 debug_on;
+extern s16 no_disc;
+extern s16 stage_over;
+extern u8 boss4_guns_made[];
 extern s8 object_destroyed[];
 extern s16 second_battle;
 extern s16 section_loading;
@@ -60,7 +54,7 @@ void obj_boss_stage_4(s8 object)
     s32 i, part, height, value;
 
     if (objects[object].flags > 0) {
-        if (!data_060235DC) {
+        if (!no_disc) {
             if (!objects[object].work[0]) {
                 second_battle = 1;
                 if (section_load_later(7))
@@ -91,7 +85,7 @@ void obj_boss_stage_4(s8 object)
         stop_stage_fades();
         start_color_fade(1, 0xD00, 0x1400, 0x100, 0, 0);
         for (part = 0; part <= 28; part++)
-            data_0606A640[part] = 0;
+            boss4_guns_made[part] = 0;
         second_battle = 1;
         objects[object].flags |= 0x8300;
         i = 0;
@@ -144,7 +138,7 @@ void obj_boss_stage_4(s8 object)
         if (objects[object].position.y < -0x6000000)
             objects[object].position.y = -0x6000000;
         objects[object].angle.y = objects[object].work[5] = -(ANGLE)(angles[0] + 0x8000);
-        camera = 2;
+        camera_wanted = 2;
         cameras[2].position.x = objects[object].position.x;
         cameras[2].position.y = objects[object].position.y;
         cameras[2].position.z = objects[object].position.z;
@@ -211,7 +205,7 @@ void obj_boss_stage_4(s8 object)
                         objects[part].hit_by |= 0x8880;
                 }
                 objects[object].step++;
-                camera = 0;
+                camera_wanted = 0;
             }
             break;
         }
@@ -491,9 +485,9 @@ void obj_boss_stage_4(s8 object)
                 free_object_parts(object);
                 start_color_offset_fade(0, 16, 8, colors[2], colors[1]);
                 start_color_offset_fade(1, 64, 8, colors[0], colors[1]);
-                if (!data_06021FC4)
-                    data_060235E6 = 1;
-                camera = 0;
+                if (!debug_on)
+                    stage_over = 1;
+                camera_wanted = 0;
                 return;
             }
             break;
@@ -710,7 +704,7 @@ void obj_boss_stage_4(s8 object)
             clear_shots();
             for (i = objects[object].root; i >= 0; i = objects[i].after)
                 objects[i].hit_by &= 0x7F7F;
-            camera = 2;
+            camera_wanted = 2;
             cameras[2].position.x = objects[part].position.x;
             cameras[2].position.y = objects[part].position.y;
             cameras[2].position.z = objects[part].position.z;
@@ -763,3 +757,5 @@ void obj_boss_stage_4(s8 object)
         }
     }
 }
+
+

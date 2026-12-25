@@ -21,6 +21,8 @@ import readable
 
 SMALL = re.compile(r'(s16|u16|s8|u8|ANGLE)$')
 ALONE = '/* by itself: its declarations differ from the others\' */'
+# a text that two routines have is there once if they are in one file
+TOGETHER = {'draw_mission_failure': 'draw_mission_complete', 'draw_target_cleared': 'draw_target_destroyed'}
 NOT_OURS = {'run_main', 'voice_task_2'}      # pieces of the library's start and of voice_task
 
 
@@ -34,6 +36,14 @@ def plan():
             elif p:
                 program.append((int(p[0], 16), p[1]))
     return out
+
+
+def one_each(source):
+    """extern s32 a, b[]; -> a line for each"""
+    def split(m):
+        return '\n'.join(f'extern {m[1]}{x.strip()};' for x in m[2].split(','))
+    source = re.sub(r'; +(?=(extern|typedef) )', ';\n', source)
+    return re.sub(r'(?m)^extern ((?:volatile |struct )?\w+ )((?:\**\w+(?:\[\w*\])*(?:\(\))?, *)+\**\w+(?:\[\w*\])*(?:\(\))?);', split, source)
 
 
 def suited(source, data):
@@ -208,8 +218,8 @@ def main():
         files, alone = collections.OrderedDict((n, []) for _, n in where[program]), {}
         for f in os.listdir(folder) if os.path.isdir(folder) else []:
             if f.endswith('.c'):
-                source = open(os.path.join(folder, f)).read()
-                if source.startswith('/* MATCH '):
+                source = one_each(open(os.path.join(folder, f)).read())
+                if source.startswith('/* MATCH'):
                     if f[:-2] not in by:
                         print(f'  {f[:-2]}: no routine has this name')
                         continue
@@ -289,9 +299,11 @@ def main():
         for n in list(files):
             if spare[n]:
                 m = n + '_more'
-                files[m] = [Piece('\n' + p.source, types, avoid) for p in spare[n]]
+                files[m] = [Piece('\n' + p.source, types, avoid) for p in sorted(spare[n], key=lambda p: by[p.name])]
                 old[m], value[m], spare[m], spare[n] = set(), {}, [], []
         settle()
+        for n in files:
+            alone.update((p.name, open(os.path.join(folder, p.name + '.c')).read()) for p in spare[n])
         files = {n: ps for n, ps in files.items() if ps or not n.endswith('_more')}
         out = os.path.join(cmatch.MATCH, program)
         os.makedirs(out, exist_ok=True)
@@ -301,14 +313,26 @@ def main():
             with open(os.path.join(out, n + '.c'), 'w') as f:
                 f.write(text)
             good += len(ps)
-            alone.update((p.name, open(os.path.join(folder, p.name + '.c')).read()) for p in spare[n])
         # and what can't be put with others at all: as it was written
         for f in os.listdir(out):
             if open(os.path.join(out, f)).read().startswith(ALONE) and f[:-2] not in alone:
                 os.remove(os.path.join(out, f))
+        for n, first in TOGETHER.items():
+            if n in alone and first in alone:
+                rest = alone.pop(n)
+                have = set(alone[first].split('\n'))
+                head = rest[rest.index('\n', rest.index('#include')) + 1:]
+                alone[first] += '\n' + '\n'.join(x for x in head.split('\n') if not (x.startswith('extern') and x in have))
+                if os.path.exists(os.path.join(out, n + '.c')):
+                    os.remove(os.path.join(out, n + '.c'))
         for n, source in alone.items():
             with open(os.path.join(out, n + '.c'), 'w') as f:
                 f.write(ALONE + '\n' + source[source.index('\n') + 1:])
+        there = '\n'.join(open(os.path.join(out, f)).read() for f in os.listdir(out))
+        for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            if f[:-2] in by and f[:-2] not in NOT_OURS and open(os.path.join(folder, f)).read().startswith('/* MATCH') \
+                    and not re.search(r'(?m)^\w[^;\n]*\b%s\([^;{]*\)[^{}()]*\{' % f[:-2], there):
+                print(f'{program}: {f[:-2]} got lost')
         print(f'{program}: {good} routines in {len(files)} files, by themselves:', ' '.join(alone) or 'none')
 
 

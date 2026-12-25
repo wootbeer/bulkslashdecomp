@@ -1,9 +1,8 @@
 /* Pad menu */
 #include "menu.h"
 
-extern s16 menu_choice, data_06036760[], data_06036780[], data_060FFD50, data_060FFD52, data_060FFD54, data_060FFD56, pad_type, menu_pad_new;
-extern s16 menu_frames;
-extern s32 data_060FFD30, data_060FFD34, data_060FFD40, data_060FFD44;
+extern s16 menu_choice, pad_line_first[], pad_line_length[], VDP2_SCXN2, VDP2_SCYN2, VDP2_SCXN3, VDP2_SCYN3, pad_type, menu_pad_new, menu_frames;
+extern s32 VDP2_SCXIN0, VDP2_SCYIN0, VDP2_SCXIN1, VDP2_SCYIN1;
 extern s32 clear_screens(), color_fade_task(), draw_kanji_text(), fill_text(), new_part(), send_palettes(), slDynamicFrame(), slScrAutoDisp();
 extern s32 start_color_fade(), sound_play(), read_menu_pad(), cd_music_fade_out(), cd_music_stop(), menu_frame(), start_color_offset_fade();
 extern void draw_pad_menu(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slMapNbg0(), slMapNbg1(), slPageNbg0(), slPageNbg1(), slPlaneNbg0();
@@ -61,14 +60,14 @@ void init_pad_menu(void)
     first = 0;
     color_fade_task();
     send_palettes();
-    data_060FFD30 = (data_060FFD34 = (data_060FFD40 = (data_060FFD44 = 0)));
-    data_060FFD50 = (data_060FFD52 = (data_060FFD54 = (data_060FFD56 = 0)));
+    VDP2_SCXIN0 = (VDP2_SCYIN0 = (VDP2_SCXIN1 = (VDP2_SCYIN1 = 0)));
+    VDP2_SCXN2 = (VDP2_SCYN2 = (VDP2_SCXN3 = (VDP2_SCYN3 = 0)));
     new_part(8, place, 0, 0);
     to = 0x25E30000;
     do {
-        data_06036760[i] = first;
+        pad_line_first[i] = first;
         length = draw_kanji_text(texts[i], to);
-        data_06036780[i] = length;
+        pad_line_length[i] = length;
         first += length;
         to += length * 128;
         i++;

@@ -1191,6 +1191,68 @@
 060FFFC4 SmpcPerMode
 0601FBA2 dma_list_end           ; the end of the loop before it, that a branch goes to ?
 
+# --- variables and tables, from the C
+06007898 cd_music_files         ; the names of the CD's own tracks, and what goes with them
+0600822C save_comment           ; the comment that the console shows with a save
+06021A50 sound_map_mix          ; for each sound map: volume and pan of the voices
+06021FC4 debug_on               ; set, one can look at a paused stage and use object 0; the game never sets it
+060235DC no_disc                ; set: no music, voices or sections off the disc. For debugging; the game never sets it
+060235E6 stage_over             ; the boss is beaten and gone
+06023430 button_robot_left
+060235E8 button_robot_right
+0602363A button_robot_turn_left
+06023634 button_robot_turn_right
+06023432 button_plane_left
+0602356E button_plane_right
+0602356C button_plane_turn_left
+06023526 button_plane_turn_right
+06023627 energy_changed         ; the bar's color or length has to be sent
+06023B34 voice_block            ; the next of the six blocks of the buffer
+06023F20 voice_pcm_setup        ; what PCM_CreateMemHandle is given
+060FFC12 SynchConst             ; SGL's: frames for each picture
+060FFC38 sorted_sprites         ; SGL's: the list of sprites by depth ?
+060FFC3C texture_list           ; SGL's
+060FFC68 MsScreenDist           ; SGL's: how far the screen is
+060FFC70 window_depth           ; SGL's
+060FFCE2 VDP2_MZCTL             ; SGL's copy of VDP2's registers, from 060FFCC0 on
+060FFD30 VDP2_SCXIN0
+060FFD34 VDP2_SCYIN0
+060FFD40 VDP2_SCXIN1
+060FFD44 VDP2_SCYIN1
+060FFD50 VDP2_SCXN2
+060FFD52 VDP2_SCYN2
+060FFD54 VDP2_SCXN3
+060FFD56 VDP2_SCYN3
+060FFD90 VDP2_WCTLA
+060FFD92 VDP2_WCTLB
+060FFDAC VDP2_CCCTL
+060FFDC6 VDP2_CCRSD
+060FFDD0 VDP2_CLOFEN
+06022078 sound_turn             ; which half of the sounds has its turn
+06022090 file_names
+06022520 gfs_work
+060234F8 random_seed_start
+06023542 unused_06023542
+06023590 unused_06023590
+060235D4 unused_060235D4
+060235F0 file_table
+06023613 sound_map_wanted_low
+06023AC4 unused_06023AC4
+06023F04 voice_error
+06026000 overlay_start
+060AA000 backup_work
+060AC000 backup_library
+060B0000 textures
+060B4000 palettes_loaded
+060B6000 palettes_shown
+060B8000 file_buffer
+060B8002 file_buffer_next
+060B8C00 loading_map_work
+060FFF3C seed_kept              ; not cleared by a soft reset
+
+# --- variables and tables, from the C
+06022513 stage_low              ; the low byte of stage
+
 [title]
 06014F7C menu_choice            ; which line of the menu. In the middle of the C library's free() in 1ST.BIN, that nothing calls there
 06014F7E gallery_count
@@ -1322,6 +1384,26 @@
 0602FC6C SpriteEntry            ; puts a sprite in the list SGL sorts by depth
 06026018 title_main_2           ; calls title_run; nothing uses it
 
+# --- variables and tables, from the C
+0602FD00 navigator_voice_files  ; VCP0.DAT and on
+0602FD80 option_texts
+060366D0 part_draw_modes        ; by the high byte of a part's sprite flags
+060366F0 pad_choice
+060366F6 menu_text_color
+06036700 options_unused
+06036722 stereo_choice_low
+06036760 pad_line_first
+06036780 pad_line_length
+06039020 window_edges           ; two windows: left, top, right, bottom ...
+
+# --- variables and tables, from the C
+0602B054 save_text_which
+0602FE10 save_text_none
+0602FE24 save_text_full
+0602FE5C save_text_broken
+0602FE7C save_text_loaded
+0602FEAC save_text_saved
+
 [select]
 06026000 select_main
 06026018 select_loop            ; the navigator first if one is cleared, then the stage
@@ -1393,6 +1475,52 @@
 060333A8 slCalcVector
 060333CC DMA_ScuMemCopy
 060260B8 select_main_2          ; calls select_main; nothing uses it
+
+# --- variables and tables, from the C
+06014F7C menu_state                   ; the menus' state: each menu has its own struct here
+06014F80 menu_item
+06014F82 briefing_target
+06014F83 briefing_target_low
+06014F84 briefing_target_turning
+06014F86 briefing_target_height
+06014F88 briefing_target_steps
+06014F8C briefing_room
+06014F96 briefing_lines_wanted
+06028BC0 briefing_mark_places
+0602B790 briefing_text_1
+0602B86C briefing_text_2
+0602B94C briefing_text_3
+0602B9F8 briefing_text_4
+0602BAF8 briefing_text_5
+0602BBF0 briefing_text_6
+0602BCEC briefing_text_7
+06039D10 briefing_time
+0603C568 briefing_column
+0603C580 briefing_scroll        ; frames
+0603C584 briefing_lines_left
+0603C588 briefing_row
+
+# --- variables and tables, from the C
+06014F8E type_frames
+06014F90 type_at
+06014F92 type_column
+06014F94 type_row
+
+# --- variables and tables, from the C
+06029354 navigator_data_0
+060293A0 navigator_words_0
+060293D0 navigator_data_1
+06029414 navigator_words_1
+06029448 navigator_data_2
+0602949C navigator_words_2
+060294D0 navigator_data_3
+06029520 navigator_words_3
+06029554 navigator_data_4
+0602959C navigator_words_4
+060295D0 navigator_data_5
+06029624 navigator_words_5
+06029654 navigator_data_6
+06029694 navigator_words_6
 
 [movie]
 06026000 movie_main
@@ -2500,6 +2628,160 @@
 06069E30 camera_wanted
 060B8000 bezier_points          ; also room for other work
 
+# --- variables and tables, from the C
+060283EC player_shadow_places
+0602B504 player_panel_texts
+06034C34 radar_texts
+06048A04 boss1_broken_parts
+0605913C spark_lives
+06059144 player_picture_colors
+06059148 player_look            ; two banks
+0605915C player_look_2
+06059170 player_pictures
+0605963C player_animation_models
+060596D8 map_hidden             ; frames until the big map is shown again
+060596DC snow_kinds
+060596E2 weather_kinds_4
+060596E8 weather_kinds_6
+060596F0 face_talk_frames
+060596FC face_talk_frames_moving
+060597AC warning_times          ; time_left at which she says how much is left
+0605988C lines_with_faces
+060598A0 faces_start
+060598A8 stage_start_clips
+060598B0 faces_moving
+060598B8 faces_target
+060598C0 faces_chatter          ; first, how many
+060598D0 faces_direction
+060598D8 faces_hurt
+060598F0 faces_kills
+06059920 faces_time
+06059928 faces_item
+06059930 faces_energy
+06059938 faces_boss
+06059958 faces_boss_hurt
+06059960 faces_boss_end
+06059968 faces_lost
+06059970 faces_won
+0605999C talk_texts             ; by stage; the last for all
+060599E0 talk_beats             ; by stage: frames of each piece
+060599FC talk_window_points
+06059B14 talk_window
+06059B28 talk_window_edge
+06059B3C flash_attributes
+0605A1FC sprite_draw_modes      ; by the high byte of the sprite flags
+0605A210 debug_object           ; its kind and argument
+0605A42C flyby_kinds            ; kind, how many
+0605A440 ground_ram             ; the slave's work ? cleared at the start of a stage
+0605A4B0 bonus
+0605A4C8 bonus_on
+0605A4D3 continue_count_low
+0605A4E0 target_turn_wait
+0605A4E4 target_distance
+0605A634 target_distance_before
+0605A63A target_asked           ; look for the next target
+0605A63C target_direction_before
+0605A64C target_spark
+0605A670 target_asked_from      ; where the player was
+0605A680 chatter_left
+0605A690 stage_log              ; how the stage was played, for the navigator
+0605A6A8 stage_log_level
+0605A6F8 chatter_order
+0605A710 talk_file_head
+0605A714 talk_picture_part
+0605A716 talk_picture
+0605A718 talk_state
+0605A71B talk_request_low
+0605A71C talk_wait
+0605A720 talk_from              ; x and y that the window comes from
+0605A730 talk_work
+0605A73E talk_length
+0605A740 chain_points_shown
+0605A750 map_unused_1
+0605C9BC map_unused_2
+0605C9B4 map_unused_3
+0605C9CC map_unused_4
+0605C9C2 map_unused_5
+0605F0F6 map_unused_6
+0605C9C6 map_unused_7
+0605C9E4 map_unused_8
+0605DE60 map_unused_9
+0605F0F8 map_unused_10
+0605C860 map_row_x              ; the squares that are loaded when the player goes on in z
+0605EF6C map_row_z
+0605C86C map_row_to_x
+0605C9BE map_row_to_z
+0605CAF2 map_row_left           ; how many; below 0 backwards
+0605C9E8 map_column_x           ; and in x
+0605DE64 map_column_z
+0605C9BA map_column_to_x
+0605C97C map_column_to_z
+0605F0F2 map_column_left
+0605C9B6 map_square_x           ; where the player is
+0605EF3A map_square_z
+0605C868 map_middle_z
+0605EF68 map_middle_x
+0605C974 map_before_x
+0605C864 map_before_z
+0605C9B2 map_shift_x
+0605DE62 map_shift_z
+0605C978 player_speed           ; of this stage
+0605EF48 player_fall_speed
+0605C980 ground_matrix
+0605C9B8 free_player_effect_list
+0605EF44 free_player_shot_list
+0605EFA2 free_spark_list
+060682A1 free_shots_next        ; free_shots + 1
+0605C9C4 default_ground_type
+0605C9C8 speed_bar_length
+0605C9D0 chain_count_before
+0605C9D4 sky_move_x
+0605EFA8 sky_move_y
+0605CAEC sky_x
+0605EF3C sky_y
+0605C9D8 targets_left_before
+0605C9DC chain_points_to_add
+0605CAF0 pause_wanted
+0605DEEE far_fade_distance
+0605DEF0 lowest_y
+0605EFA4 chain_count_ended
+0605EFAC energy_drawn
+0605EFB0 stage_fades
+0605F792 chain_state
+0605F794 flyby_state
+0605F79A flyby_wait
+06067D72 chain_frames
+06067D80 object_seen_before     ; 1024 ?
+060681C2 flyby_angle
+060682E0 flybys_left
+060682E2 kills_shown
+060682E8 kills_x
+060682F8 boss1_unused
+06069410 flyby_kind
+06069E40 camera_offset
+06069E4E camera_asked
+06069F30 ground_ram_end
+06091000 demo_pads_file
+06092000 placed_objects
+06094000 models                 ; by number
+060941B8 ribbon_model
+060941D8 light_pillar_model
+060941FC boss6_trail_models
+060B4260 radar_colors
+060B4700 speed_bar_off
+060B5000 speed_bar_on
+060B4A00 face_colors
+060B5200 ground_color_low
+060B5202 ground_color_high
+060B6700 speed_bar
+060B6A00 face_colors_shown
+060B8060 radar_picture_top
+060B8080 radar_picture
+060B8A00 radar_dot_work
+
+# --- variables and tables, from the C
+0605A218 map_parts
+
 [stage2]
 06026000 stage_main
 
@@ -2631,6 +2913,11 @@
 0604F7D8 __ledf2
 0604D35C boss3_angles_between   ; the same as angles_between
 
+# --- variables and tables, from the C
+0605C33C boss_parts_hidden
+0606AA82 boss_light
+0606AA90 boss_unused
+
 [stage4]
 06026000 stage_main
 
@@ -2721,6 +3008,9 @@
 06050098 __ltdf2
 060500F8 __ledf2
 
+# --- variables and tables, from the C
+0606A640 boss4_guns_made
+
 [stage5]
 06026000 stage_main
 
@@ -2801,6 +3091,13 @@
 0604F1D4 __ltdf2
 0604F234 __ledf2
 
+# --- variables and tables, from the C
+06069D66 boss_door_fade
+0606B8BC boss5_hall             ; the player is in the boss's hall
+
+# --- variables and tables, from the C
+060941B8 ribbon_model
+
 [stage6]
 06026000 stage_main
 
@@ -2874,6 +3171,9 @@
 060502AC __gedf2
 06050310 __ltdf2
 06050370 __ledf2
+
+# --- variables and tables, from the C
+0605D134 boss6_trail_attributes
 
 [stage7]
 06026000 stage_main
@@ -2971,6 +3271,46 @@
 06051C28 __ltdf2
 06051C88 __ledf2
 
+# --- variables and tables, from the C
+0605E668 map_parts
+0605F106 last_boss_talk_step
+0605F190 map_unused_1
+060613FC map_unused_2
+060613F2 map_unused_3
+060628A2 map_unused_4
+060613F4 map_unused_5
+0606140C map_unused_6
+06061402 map_unused_7
+06063B36 map_unused_8
+06061406 map_unused_9
+06061424 map_unused_10
+06061532 map_unused_11
+06063B32 map_unused_12
+060628A0 map_unused_13
+06063B38 map_unused_14
+060612A0 map_row_x
+060639AC map_row_z
+060612AC map_row_to_x
+060613FE map_row_to_z
+06061428 map_column_x
+060628A4 map_column_z
+060613FA map_column_to_x
+060613BC map_column_to_z
+060613F6 map_square_x
+0606397A map_square_z
+060612B0 building_hidden
+060613C0 ground_matrix
+06061414 sky_move_x
+060639E8 sky_move_y
+0606152C sky_x
+0606397C sky_y
+0606292E far_fade_distance
+06062930 lowest_y
+06063B40 building_sizes
+0606CD31 room_door_step
+0606CD32 room_door_unused
+0606E88C camera
+
 [ending]
 06026000 ending_main
 06026488 ending_loop            ; the movie, the staff roll, and the navigator's movie if her level is high enough
@@ -3038,6 +3378,41 @@
 06028C00 movie_stream_close     ; calls STM_Close
 06028C18 movie_vblank           ; calls CPK_VblIn
 
+# --- variables and tables, from the C
+06028EC4 staff_text
+060414E0 movie_work             ; for STM_Init
+060AEA96 briefing_page_moving
+
+# --- variables and tables, from the C
+06014F7C menu_state
+06014F80 menu_item
+06014F82 briefing_target
+06014F83 briefing_target_low
+06014F84 briefing_target_turning
+06014F86 briefing_target_height
+06014F88 briefing_target_steps
+06014F8C briefing_room
+06014F8E type_frames
+06014F90 type_at
+06014F92 type_column
+06014F94 type_row
+
+# --- variables and tables, from the C
+060280D4 navigator_data_0
+06028120 navigator_words_0
+06028150 navigator_data_1
+06028194 navigator_words_1
+060281C8 navigator_data_2
+0602821C navigator_words_2
+06028250 navigator_data_3
+060282A0 navigator_words_3
+060282D4 navigator_data_4
+0602831C navigator_words_4
+06028350 navigator_data_5
+060283A4 navigator_words_5
+060283D4 navigator_data_6
+06028414 navigator_words_6
+
 [ranking]
 06026000 ranking_main
 06026018 ranking_loop           ; result and picture after the last stage, the name, then the ranking
@@ -3101,6 +3476,10 @@
 
 # --- the movie player
 0602A220 slColorCalcOn
+
+# --- variables and tables, from the C
+06014F7C menu_state
+06014F7E menu_frames_left
 
 [error]
 06026000 error_main
