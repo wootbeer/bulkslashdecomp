@@ -13,7 +13,8 @@
 - [ ] Variables, structures, and the numbers in the code
 
 ## 3. C that compiles to the same bytes
-- [ ] The compiler. The code is that of an old GCC that keeps a frame pointer. Not known yet: which version and options
+- [x] The compiler: Cygnus 2.7-96Q3, with `-m2` (see [NOTES.md](NOTES.md)). Three small routines match
+- [ ] Its optimization level: `-O` or `-O2`
 - [ ] A tool that compiles C and compares it with the original, routine by routine
 - [ ] The game's own routines. SGL is written in assembly and stays so
 - [ ] A copy for history, before any modern feature: branch `original-named`

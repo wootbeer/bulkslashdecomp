@@ -30,6 +30,13 @@ is newlib.
 GCC: `r14` is a frame pointer in every routine (`mov r15,r14` ... `mov r14,r15`), constants follow each routine, and a
 `switch` is `mova table,r0` / `mov.w @(r0,r1),r1` / `add r1,r0` / `jmp @r0`. The texts of a routine come before it.
 
+It is Cygnus's for the Saturn, `cygnus-2.7-96q3 SOA-960904` (`cc1` for DOS; it runs in DOSBox). C written for it gives the
+game's bytes for `allow_soft_reset`, `soft_reset_asked` and `sub_06006688`, 64 bytes in all, constants included. These
+three are too short to tell the optimization level: they are the same with `-O`, `-O2` and `-O3`.
+- `-m2` is on: without it a 32-bit multiplication calls `__mulsi3`, and `random` has `mul.l`
+- `-O` or `-O2` isn't settled. `sub_060066B0` loads the address of a variable twice, as `-O` does and `-O2` doesn't
+- `random` and `sub_060066B0` don't match yet; how their C is written is also open
+
 ## Rankings
 `first_rankings` (`06004F24`): ten scores of 12 bytes: the score, a number, three letters. The game copies them to
 `rankings` when it has none of its own.
