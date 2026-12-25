@@ -1,6 +1,8 @@
 """Builds the game's programs back from assembly and checks they are the same, byte for byte.
 
-  python tools/build.py [MODULE...]
+  python tools/build.py [--en] [MODULE...]
+
+--en: the English patch in place of the original.
 
 Needs GNU binutils for sh-elf (sh-elf-as, sh-elf-ld, sh-elf-objcopy in PATH, or SH_PREFIX set to what comes
 before `as`, such as C:/sh/bin/sh-elf-) and your disc in gamefiles/.
@@ -16,7 +18,7 @@ import gen_asm
 import modules
 
 PREFIX = os.environ.get('SH_PREFIX', 'sh-elf-')
-BUILD = os.path.join(disc.ROOT, 'build')
+BUILD = os.path.join(disc.ROOT, 'build', disc.VERSION)
 
 
 def build(name):

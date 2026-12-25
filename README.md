@@ -12,17 +12,17 @@ There is nothing to play yet. What is left is in [docs/PLAN.md](docs/PLAN.md).
 - [x] All 14 of the game's programs build from assembly back to the original, byte for byte (SHA-1 match): the resident
       program and the 13 overlays. Their pictures, maps and sound are taken from your disc as they are
 - [ ] Names for its routines and variables: begun, 118 of 5,562 (a routine that seven stages share counts seven times)
-- [ ] C that compiles to the same bytes
+- [ ] C that compiles to the same bytes with the game's own compiler: begun, 30 routines ([match/](match))
 - [ ] The port
 
 ## Game Files
-Put your disc image in `gamefiles/`: `.chd`, `.bin` or `.iso`. So far the project is made from this version:
+Put your disc image in `gamefiles/`: `.chd`, `.bin` (track 1) or `.iso`. The project is made from the original Japanese disc;
+the English patch builds too, from the same names:
 
 | Version | `1ST.BIN` SHA-1 |
 |---|---|
+| Japan (T-14310G, V1.001) | `a77616a014df36ab76b4942452a3d4bd6ce90122` |
 | English patch 1.001 | `ca6e334e589e82d9cbf55cef6e65ecaf100b43e3` |
-
-The original Japanese disc (T-14310G) is not compared yet.
 
 ## Building
 See [BUILDING.md](BUILDING.md).

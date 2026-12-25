@@ -1,7 +1,7 @@
 # Plan
 
 ## 1. Byte-exact assembly (done)
-- [x] All 14 programs build back to the original (`tools/build.py`)
+- [x] All 14 programs build back to the original, of the Japanese disc and of the English patch (`tools/build.py`)
 - [x] Code told from data, by following it. Some of Sega's hand-written library code (SGL) is still shown as numbers
 
 ## 2. Names
@@ -13,10 +13,10 @@
 - [ ] Variables, structures, and the numbers in the code
 
 ## 3. C that compiles to the same bytes
-- [x] The compiler: Cygnus 2.7-96Q3, with `-m2` (see [NOTES.md](NOTES.md)). Three small routines match
-- [ ] Its optimization level: `-O` or `-O2`
-- [ ] A tool that compiles C and compares it with the original, routine by routine
-- [ ] The game's own routines. SGL is written in assembly and stays so
+- [x] The compiler: Cygnus 2.7-96Q3, with `-m2` and `-O` (see [NOTES.md](NOTES.md))
+- [x] A tool that compiles C and compares it with the original, routine by routine (`tools/cmatch.py`)
+- [x] Files, overlays, the soft reset: 30 routines
+- [ ] The rest of the game's own routines. SGL is written in assembly and stays so
 - [ ] A copy for history, before any modern feature: branch `original-named`
 
 ## 4. The port
@@ -24,5 +24,5 @@ SDL3, CMake; Windows, Linux, Steam Deck, Android. The original's look and play b
 - [ ] What replaces SGL, VDP1, VDP2, the sound driver and the CD
 - [ ] Modern features, off by default
 
-## To be decided
-- The disc we have is the English patch 1.001. A decomp for history should match the untouched Japanese disc too
+[SaturnRecomp](https://github.com/sonsegajp/SaturnRecomp), a Saturn runtime, can be read for how the hardware behaves
+(its `docs/HARDWARE.md`). It has no license, so none of its code can go in here.

@@ -7,6 +7,7 @@ gamefiles/
 
 # the game's assembly: made from your disc by tools/build.py, never committed
 decomp/*.s
+decomp/en/
 
 # build output
 build/
@@ -16,7 +17,7 @@ __pycache__/
 *.o
 
 # the Saturn compiler and SDK, if you have them
-compiler/
+compiler
 
 .vs/
 .vscode/

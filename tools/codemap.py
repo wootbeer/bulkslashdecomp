@@ -1,7 +1,7 @@
 """Finds the code in a program: follows it from where it starts, through branches, calls, GCC's switch
 tables and the addresses in the constants after each routine, then looks for routines in what is left.
 
-  python tools/codemap.py [MODULE...]      how much of each is code
+  python tools/codemap.py [--en] [MODULE...]      how much of each is code
 """
 import os
 import sys

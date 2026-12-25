@@ -1,6 +1,7 @@
-"""Makes the assembly of each program from your copy of the game: decomp/MODULE.s, for the GNU assembler.
+"""Makes the assembly of each program from your copy of the game: decomp/MODULE.s, for the GNU assembler
+(decomp/en/MODULE.s for the English patch).
 
-  python tools/gen_asm.py [MODULE...]
+  python tools/gen_asm.py [--en] [MODULE...]
 """
 import os
 import re
@@ -10,7 +11,7 @@ import disc
 import modules
 import names as names_
 
-DECOMP = os.path.join(disc.ROOT, 'decomp')
+DECOMP = os.path.join(disc.ROOT, 'decomp', *(['en'] if disc.VERSION == 'en' else []))
 
 
 class Writer:
@@ -220,6 +221,7 @@ def write_all(only=None):
         if a < 0x06026000:
             resident.setdefault(a, 'sub_%08X' % a)
     done = {}
+    os.makedirs(DECOMP, exist_ok=True)
     for n in only or progs:
         w = Writer(progs[n], names[n], notes[n], hardware, resident)
         path = os.path.join(DECOMP, n + '.s')
