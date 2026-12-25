@@ -787,7 +787,7 @@ class Drafter:
                         self.loaded[a] = max(x)
                 elif op[0] == 'set':
                     at.pop(op[1], None)
-                    if op[2][0] == 'sym':
+                    if op[2][0] == 'sym' or op[2][0] == '+' and op[2][2][0] == 'c' and op[2][1][0] == 'r':
                         at[op[1]] = a
         if 'raw' not in self.options:
             for b in r.order:
@@ -1240,6 +1240,13 @@ class Drafter:
 
     def fold(self):
         self.meant = {}
+        self.many = set()           # definitions that some use sees together with others
+        for b in self.order:
+            for e in [e for op, _, _ in self.code[b] for e in self.inputs(op)] + \
+                    [e for e in self.next[b][1:] if isinstance(e, tuple) and e and isinstance(e[0], str)]:
+                for v in parts(e, 'v'):
+                    if len(v[1]) > 1:
+                        self.many |= v[1]
         for d in self.defs:
             d.web = d.id
         for round_ in range(60):
@@ -1301,8 +1308,15 @@ class Drafter:
                 e = es[0]
                 one = len(s) == 1
                 many = sum(len(x[1]) for x in by_def[min(s)])
+                again = one and min(s) in self.many and 'shared' not in self.options and all(self.here(s, x) for x in u)
+                if again and e[0] == 'c' and self.defs[min(s)].block == u[0][0] and all(self.kept(x, s) for x in u):
+                    continue
+                if e[0] == 'c' and self.bound(s, u) and 'bounds' not in self.options:
+                    continue
                 if e[0] in ('c', 'sym') or e == ('frame',):
                     swap[s] = e
+                    continue
+                if again and e[0] not in ('v', 'ext'):
                     continue
                 if any(True for _ in parts(e, 'call')):
                     continue
@@ -1370,6 +1384,11 @@ class Drafter:
             for ks in steps.values():
                 for k in ks[1:]:
                     self.defs[k].web = min(ks)
+            if 'reuse' in self.options:
+                for k in sets:
+                    k = self.web(k)
+                    if k >= self.n and self.defs[k].reg in range(4, 4 + self.n):
+                        self.defs[k].web = self.defs[k].reg - 4
             if 'regs' in self.options:
                 again = {}
                 for k, ops in sets.items():
@@ -1379,6 +1398,26 @@ class Drafter:
                 for ks in again.values():
                     for k in ks:
                         self.defs[k].web = min(ks)
+
+    def here(self, s, use):
+        b, k = use
+        now = self.code[b][k][2] if k < len(self.code[b]) else self.last[b]
+        return now.get(self.defs[min(s)].reg) == s
+
+    def kept(self, use, s):
+        """Is what it is used for a store of the variable itself?"""
+        b, k = use
+        return k < len(self.code[b]) and self.code[b][k][0][0] == 'store' and self.code[b][k][0][3] == ('v', s)
+
+    def bound(self, s, uses):
+        """i < 28 is made i <= 27: a 28 to compare with is a variable"""
+        for b, k in uses:
+            n = self.next[b]
+            if k < len(self.code[b]) or n[0] != 'if' or n[4][0] not in ('<', '>=') or n[4][2] != ('v', s):
+                return False
+        b = self.defs[min(s)].block
+        x = next((o[2] for o, _, _ in self.code[b] if o[:2] == ('set', min(s))), None)
+        return bool(x) and x[1] > 0
 
     def squared(self, d, e, where, uses):
         """x = ...; z = ...; x * x + z * z: something else was computed in between"""
@@ -1428,10 +1467,10 @@ class Drafter:
                 if v[0] != 'v' or len(v[1]) != 1 or min(v[1]) < self.n:
                     continue
                 d = min(v[1])
-                at = next((j for j in range(k - 2, -1, -1) if self.code[b][j][0][:2] == ('set', d)), None)
-                if at is None or any(o[0] != 'set' or o[1] in {x for q in vars_of(op[2]) for x in q[1]} for o, _, _ in self.code[b][at:k - 1]):
+                at = next((j for j in range(k - 2, -1, -1) if self.code[b][j][0][0] in ('set', 'call') and self.code[b][j][0][1] == d), None)
+                if at is None or any(o[0] != 'set' and j or o[1] in {x for q in vars_of(op[2]) for x in q[1]} for j, (o, _, _) in enumerate(self.code[b][at:k - 1])):
                     continue
-                if self.code[b][at][0][2][0] == 'ld' and self.code[b][at][0][2][3] != op[2]:
+                if self.code[b][at][0][0] == 'set' and self.code[b][at][0][2][0] == 'ld' and self.code[b][at][0][2][3] != op[2]:
                     continue
                 uses = [u for u in self.all_uses().get(d, []) if (u[0], u[1]) != (b, k - 1)]
                 if not uses or any(u[2] != v[1] or u[0] == b and u[1] < k for u in uses):
@@ -1460,7 +1499,7 @@ class Drafter:
 
                 def put(e):
                     if e[0] == 'ext' and e[3] == v and e[1] == size:
-                        return ('ld', size, e[2], op[2])
+                        return ('ext', size, True, ('ld', size, False, op[2])) if e[2] else ('ld', size, False, op[2])
                     if e[0] == 'v':
                         return f(e)
                     return (e[0],) + tuple(put(x) if isinstance(x, tuple) else x for x in e[1:])
@@ -1473,6 +1512,8 @@ class Drafter:
                     else:
                         n = self.next[x]
                         self.next[x] = tuple(put(y) if isinstance(y, tuple) and y and isinstance(y[0], str) else y for y in n)
+                if self.code[b][at][0][0] == 'call':
+                    continue
                 e = self.code[b][at][0][2]
                 self.code[b][k - 1] = (op[:3] + (e,),) + self.code[b][k - 1][1:]
                 del self.code[b][at]
@@ -1618,7 +1659,7 @@ class Drafter:
             if not v:
                 return False
             reg = self.defs[min(v)].reg
-            if len(v) > 1 and now.get(reg, frozenset()) != frozenset(v):
+            if (len(v) > 1 or v & self.many) and now.get(reg, frozenset()) != frozenset(v):
                 return False
         return True
 
@@ -1895,7 +1936,7 @@ class Writer:
             if self.types.get(k) not in ('s32', 'u32') or k == -1:
                 continue
             sizes, offs = {x[0] for x in s}, {x[2] for x in s}
-            if sizes == {4} and offs <= {0, 4, 8} and len(offs) > 1 and k in self.params:
+            if (sizes == {4} or sizes == {2, 4} and all(x[2] in (0, 4, 8) for x in s)) and offs <= {0, 4, 8} and len(offs) > 1 and k in self.params:
                 self.types[k] = 'Vector *'
             elif len(sizes) == 1 and all(x is None or x % min(sizes) == 0 for x in offs) and (offs != {None} or all(len(x) > 3 and x[3] for x in s)) and 'plain' not in d.options:
                 z = min(sizes)
@@ -1980,6 +2021,8 @@ class Writer:
             if t in self.w.struct:
                 rest = [x for x in terms if x[0] % fz]
                 at = [x for x in terms if x[0] % fz == 0]
+                if not n and terms and size == 4 and all(k % 4 == 0 for k, _ in terms) and inner % 4 == 0 and not address and all(x[3] == 4 for x in self.w.struct[t][1].values()):
+                    return f'((s32 *)&{base}{name})[{self.index(terms, 4, inner // 4)}]', 's32'
                 if n:
                     base2 = f'{base}{name}[{self.index(at, fz, inner // fz)}].'
                 else:
@@ -2009,6 +2052,8 @@ class Writer:
                 return None
             if address:
                 return (f'&{base}{name}', t) if inner == 0 else None
+            if inner == 0 and size == 2 and fz == 4 and not self.storing and 'high' not in self.d.options:
+                return f'(s16)({base}{name} >> 16)' if False else f'({base}{name} >> 16)', None
             if inner == 0 and size == fz:
                 self.w.signs.setdefault((s, name), {}).setdefault(self.how_read, set()).add(self.name) if self.w.noting and size < 4 else None
                 return base + name, t
@@ -2051,7 +2096,7 @@ class Writer:
     def find_locals(self):
         """self.places = {offset: (name, declaration, {offset: (field, size)})}"""
         d, seen, starts = self.d, {}, {0}
-        self.places = {}
+        self.places, self.rows = {}, {}
         if not d.taken:
             return
 
@@ -2061,7 +2106,25 @@ class Writer:
             if e[0] == '+' and e[1] == ('frame',) and e[2][0] == 'c':
                 return e[2][1]
 
-        def walk(e):
+        indexed = {}
+
+        def number(e):
+            sym, const, terms = self.flat(e)
+            rest = tuple(sorted((k, repr(x)) for k, x in terms if x != ('frame',)))
+            if len(rest) == len(terms) - 1 and rest and sym is None:
+                return const, rest, terms
+
+        def walk(e, size=None):
+            if e[0] == '+' and at(e) is None and number(e):
+                c, key, terms = number(e)
+                indexed.setdefault(key, set()).add((c, size))
+                for k, x in terms:
+                    walk(x)
+                starts.discard(0) if False else None
+                return
+            if e[0] == 'ld' and at(e[3]) is None and e[3][0] == '+' and number(e[3]):
+                walk(e[3], e[1])
+                return
             if e[0] == 'ld' and at(e[3]) is not None:
                 seen.setdefault(at(e[3]), set()).add((e[1], e[2]))
                 return
@@ -2072,6 +2135,10 @@ class Writer:
                 walk(x)
         for b in d.order:
             for op, a, _ in d.code[b]:
+                if op[0] == 'store' and at(op[2]) is None and op[2][0] == '+' and number(op[2]):
+                    walk(op[2], op[1])
+                    walk(op[3])
+                    continue
                 if op[0] == 'store' and at(op[2]) is not None:
                     seen.setdefault(at(op[2]), set()).add((op[1], None))
                     walk(op[3])
@@ -2088,6 +2155,16 @@ class Writer:
             for e in d.next[b][1:]:
                 if isinstance(e, tuple) and e and isinstance(e[0], str) and e[0] != 'labels':
                     walk(e)
+        rows = {}
+        for key, cs in indexed.items():
+            c = min(x for x, _ in cs)
+            starts.add(c)
+            for x, z in cs:
+                if z:
+                    seen.setdefault(x, set()).add((z, None))
+            z = {z for _, z in cs}
+            if len(z) == 1 and None not in z and len(key) == 1 and key[0][0] > min(z) and key[0][0] % min(z) == 0:
+                rows[c] = key[0][0] // min(z)
         code, k = d.code[d.start], 0
         while k < len(code) and k < 4 and code[k][0][0] == 'store' and code[k][0][3] == ('v', frozenset([k])) \
                 and code[k][0][2] == (('frame',) if not k else ('+', ('frame',), C(4 * k))):
@@ -2123,6 +2200,12 @@ class Writer:
             z = min(sizes)
             if len(sizes) == 1 and all(o % z == 0 for o in own):
                 n = (hi - lo) // z
+                if lo in rows and n >= rows[lo]:
+                    m = rows[lo]
+                    t = TYPE[z, not (z < 4 and any(False is x[1] for s in own.values() for x in s))]
+                    self.places[lo] = (name, f'{t} {name}[{n // m}][{m}]', {o: (f'{name}[{o // z // m}][{o // z % m}]', z) for o in range(0, hi - lo, z)})
+                    self.rows[lo] = m
+                    continue
                 if z == 4 and n == 3:
                     self.places[lo] = (name, f'Vector {name}', {0: (f'{name}.x', 4), 4: (f'{name}.y', 4), 8: (f'{name}.z', 4)})
                     continue
@@ -2150,6 +2233,20 @@ class Writer:
     def on_stack(self, e, size=None, sign=None):
         """The text of an address in the frame (size None) or of what is there"""
         o = 0 if e == ('frame',) else e[2][1] if e[0] == '+' and e[1] == ('frame',) and e[2][0] == 'c' else None
+        if o is None and size and e[0] == '+':
+            sym, const, terms = self.flat(e)
+            rest = [x for x in terms if x[1] != ('frame',)]
+            lo = max([x for x in self.places if x <= const], default=None)
+            if sym is None and len(rest) == len(terms) - 1 and lo is not None:
+                name, text, fields = self.places[lo]
+                t, m = text.split()[0], self.rows.get(lo, 1)
+                if text.endswith(']') and t in self.w.types and self.w.types[t][0] == size and (const - lo) % size == 0 and all(k % size == 0 for k, _ in rest):
+                    if m == 1:
+                        return f'{name}[{self.index(rest, size, (const - lo) // size)}]', t
+                    outer, inner = [x for x in rest if x[0] % (m * size) == 0], [x for x in rest if x[0] % (m * size)]
+                    c = (const - lo) // size
+                    return f'{name}[{self.index(outer, m * size, c // m)}][{self.index(inner, size, c % m)}]', t
+            return None
         if o is None:
             return None
         lo = max([x for x in self.places if x <= o], default=None)
@@ -2358,7 +2455,7 @@ class Writer:
         if k == 'callx':
             return self.call(e[1][1]), 15
         if k == 'ld':
-            old, self.how_read = self.how_read, None if bits else e[2] is not False
+            old, self.how_read = self.how_read, None if bits else e[2] is None
             text, t = self.lvalue(e[1], e[3], e[2])
             self.how_read = old
             if t and not bits and e[1] < 4:
@@ -2563,9 +2660,15 @@ class Writer:
             n = w.label(d.program, sym)
             w.seen_fields.setdefault(n, set()).add((tuple(sorted({abs(k) for k, _ in terms})), const, size, sign))
 
+        def points(size, sign, e):
+            for k, x in self.flat(e)[2]:
+                if k == 1 and x[0] == 'ld' and x[1] == 4:
+                    note(4, ('to', size, sign is not False), x[3])
+
         def look(e, bits):
             if e[0] == 'ld':
-                note(e[1], None if bits or e[1] == 4 else e[2] is not False, e[3])
+                points(e[1], e[2], e[3])
+                note(e[1], None if bits or e[1] == 4 else e[2] is None, e[3])
                 look(e[3], False)
                 return
             low = bits and e[0] in ('+', '-', '*', '&', '|', '^', 'neg', '~') or e[0] == 'ext' or e[0] == '&' and e[2][0] == 'c'
@@ -2575,6 +2678,7 @@ class Writer:
             for op, _, _ in d.code[b]:
                 if op[0] == 'store':
                     note(op[1], False if op[3][0] == 'c' and op[1] == 2 and op[3][1] >= 0xFF80 else None, op[2])
+                    points(op[1], None, op[2])
                     look(op[2], False)
                     look(op[3], op[1] < 4)
                 elif op[0] == 'call':
@@ -3053,7 +3157,7 @@ class Writer:
         return [ind + 'for (;;) {'] + text + [ind + '}'], follow
 
 
-def tidy(text):
+def tidy(text, ways=()):
     """do-while with a count to for"""
     lines = text.split('\n')
     k = 0
@@ -3073,7 +3177,12 @@ def tidy(text):
                     if s:
                         between = '\n'.join(lines[j + 1:k])
                         if v not in re.findall(r'\w+', between) and not re.search(r'[{}]|\b(if|else)\b', between):
-                            start = j
+                            try:        # a first test that is always true is left out by the compiler
+                                sure = eval(re.sub(r'\b%s\b' % v, s[1].split(' = ', 1)[1], c), {})
+                            except Exception:
+                                sure = False
+                            if sure:
+                                start = j
                         break
                     if re.search(r'[{}]|^L_', lines[j]):
                         break
@@ -3084,6 +3193,9 @@ def tidy(text):
                 body = lines[k + 1:end - 1]
                 if any(re.match(r'\s*continue;', x) for x in body):
                     pass
+                if start is None and 'for' in ways:
+                    k += 1
+                    continue
                 head = f'{ind}for ({lines[start].strip()[:-1] if start is not None else ""}; {c}; {step[:-1]}) {{'
                 lines[k:end + 1] = [head] + body + [ind + '}']
                 if start is not None:
@@ -3129,6 +3241,15 @@ def tidy(text):
                             k -= 1
                         break
         k += 1
+    # no test before the first time: it is do-while after all
+    k = 0
+    while k < len(lines):
+        r = re.match(r'( *)for \(; (.*); (.*)\) \{$', lines[k])
+        if r:
+            end = next(j for j in range(k + 1, len(lines)) if lines[j] == r[1] + '}')
+            if not any('continue;' in x for x in lines[k:end]):
+                lines[k:end + 1] = [r[1] + 'do {'] + lines[k + 1:end] + [f'{r[1]}    {r[3]};', f'{r[1]}}} while ({r[2]});']
+        k += 1
     return '\n'.join(lines)
 
 
@@ -3158,7 +3279,7 @@ def _voted(self, name):
     if len(sizes) != 1:
         return ('u8', True)
     size = next(iter(sizes))
-    s = False if (size, False) in kinds else True
+    s = False if (size, False) in kinds or (size, True) in kinds and size > 1 else True
     return TYPE[size, s if size < 4 else True], 'array' in v
 
 
@@ -3178,7 +3299,7 @@ def draft(w, program, start, options=(), times=2):
         x = Writer(d, name)
         text = x.text()
     x.names_seen = {n for n in w.votes if re.search(r'\b%s\b' % n, text) and n not in w.known}
-    return externs(w, x), tidy(re.sub(r'(?m)^(L_\w+:)$', r'\1', text))
+    return externs(w, x), tidy(re.sub(r'(?m)^(L_\w+:)$', r'\1', text), options)
 
 
 def guess(w):
@@ -3226,6 +3347,9 @@ def guess(w):
                     text += f' u8 pad{pad}[{c - at}];'
                     pad += 1
                 kind = TYPE[z, not (False in signs and True not in signs) if z < 4 else True]
+                to = {x[1:] for x in signs if isinstance(x, tuple)}
+                if z == 4 and len({x[0] for x in to}) == 1:
+                    kind = TYPE[next(iter(to))[0], all(x[1] for x in to)] + ' *'
                 count = 0
                 if many:
                     after = min([x for x in fields if x > c] + [step])

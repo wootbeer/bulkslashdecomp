@@ -20,7 +20,7 @@ import draftdiff
 import modules
 
 WAYS = ['flip', 'keep', 'once', 'int', 'raw', 'apart', 'regs', 'apart2', 'calls', 'chain', 'tails', 'copy', 'plain', 'unsigned', 'before', 'values',
-        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs']
+        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high']
 
 
 def is_c(w, program, a):
@@ -53,10 +53,11 @@ def todo(w, program):
 
 def apart(ours, theirs, m, at, want):
     """How many instructions have to change, in, out or to another"""
-    a = draftdiff.until_return(draftdiff.side(ours, at))
+    plain = lambda s: [re.sub(r'\+-?\d+$', '', x) for x in draftdiff.until_return(s)]
+    a = plain(draftdiff.side(ours, at))
     b = draftdiff.side(m.data[at - m.base:at - m.base + want], at)
     n = 0
-    for tag, i, j, k, l in difflib.SequenceMatcher(None, a, draftdiff.until_return(b), False).get_opcodes():
+    for tag, i, j, k, l in difflib.SequenceMatcher(None, a, plain(b), False).get_opcodes():
         if tag != 'equal':
             n += max(j - i, l - k)
     return max(n, 1)

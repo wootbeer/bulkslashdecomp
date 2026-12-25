@@ -97,7 +97,7 @@ typedef struct {
     s16 damage;
     u16 argument;
     u16 age;
-    s16 unknown_60;
+    u16 swing_frames;
     s16 hidden;
     Matrix matrix;
     s16 work[6];
@@ -115,7 +115,7 @@ typedef struct {
     u8 unknown_23;
     u8 unknown_24;
     s8 next;
-    s16 argument;
+    u16 argument;
 } Spark; /* sparks[124] */
 
 typedef struct {
@@ -147,7 +147,7 @@ typedef struct {
     s32 throttle;                   /* to 0x100000 */
     s32 unknown_6C;
     s32 points;                     /* to add */
-    ANGLE pitch, yaw, roll, tilt, unknown_7C;
+    ANGLE pitch, yaw, roll, tilt, flight_lag;
     s16 camera_height;              /* to 0x4000 */
     s16 on_ground;
     s16 in_air;
@@ -156,16 +156,17 @@ typedef struct {
     u16 radius;
     u16 form;                       /* 0 robot, 1 plane */
     u16 charge;
-    s16 unknown_8E;
+    s16 charge_ended;
     s16 transforming;
     s16 unknown_92;
     s16 energy_change;
     s16 unknown_96;
-    s16 weapon_wanted;
+    s16 weapon_wanted;               /* and 1 */
     s16 weapon;                     /* 0 to 3 */
-    s16 unknown_9C, unknown_9E;
+    s16 unknown_9C;
+    u16 sword_frames;
     s16 weapon_energy;              /* at most 780 */
-    s16 unknown_A2, unknown_A4;
+    s16 pitch_turn, yaw_turn;
     u16 unknown_A6;
     u16 animation;
     s16 unknown_AA;
@@ -174,11 +175,23 @@ typedef struct {
     s16 frame;
     s16 unknown_B2, unknown_B4;
     s16 model;
-    s16 unknown_B8[4];
+    s16 held_picture, held_frames;
+    s16 unknown_BC, unknown_BE;
     s8 hidden, hit_flash;
     s16 unknown_C2;
-    s16 blink;                      /* after a hit */
-    s16 unknown_C6[5];
+    s8 blink;                       /* after a hit */
+    s8 homing_shots;                /* on their way */
+    s16 sword_shot, jet_flame_shot; /* their numbers */
+    s16 damage_type;                /* of the last hit */
+    s16 unknown_CC, unknown_CE;
+    s8 unknown_D0;
+    s8 boss_turn_frames;
+    s16 shot_wait;
+    s16 throttle_wait;
+    s16 next_form;
+    s16 unknown_D8[13];
+    s16 destroyed;
+    s16 shooting_frames;
 } Player; /* player */
 
 typedef struct {
