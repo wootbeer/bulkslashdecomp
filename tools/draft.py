@@ -1,0 +1,2971 @@
+"""Drafts C for a routine, from its machine code: a start for the C in match/, to be named and corrected by hand.
+
+    python tools/draft.py PROGRAM ROUTINE...
+
+It knows only what this game's compiler (GCC 2.7 with -O) makes. Structs come from match/*.h, by the sizes and
+the comments `/* objects[112] */` after them (see structs()).
+"""
+import functools
+import glob
+import os
+import re
+import sys
+
+import disc
+import modules
+import names as names_
+import sh2
+
+RAM = names_.RAM
+CLOBBER = [0, 1, 2, 3, 4, 5, 6, 7, 'T', 'macl', 'mach']
+SIZE = {'b': 1, 'w': 2, 'l': 4}
+SHIFT = {'__ashiftrt_r4_%d' % n: n for n in range(33)}
+DIVIDE = {'__sdivsi3': ('/', 1), '__udivsi3': ('/', 0)}
+
+
+def C(v):
+    return ('c', v)
+
+
+def s32(v):
+    v &= 0xFFFFFFFF
+    return v - (1 << 32) if v >> 31 else v
+
+
+def s16(v):
+    return v - 65536 if v & 0x8000 else v
+
+
+# ---- expressions ----
+
+def add(a, b):
+    if a[0] == 'c' and b[0] == 'c':
+        return C(s32(a[1] + b[1]))
+    if a[0] == 'c':
+        a, b = b, a
+    if b[0] == 'c':
+        if b[1] == 0:
+            return a
+        if a[0] == '+' and a[2][0] == 'c':
+            return add(a[1], C(a[2][1] + b[1]))
+        if a[0] == 'sym':
+            return ('+', a, b)
+    ka, xa = scaled(a)
+    kb, xb = scaled(b)
+    if xa == xb and xa[0] != 'c':
+        return mul(xa, ka + kb)
+    return ('+', a, b)
+
+
+def scaled(e):
+    if e[0] == '*' and e[2][0] == 'c':
+        return e[2][1], e[1]
+    return 1, e
+
+
+def mul(a, k):
+    if a[0] == 'c':
+        return C(s32(a[1] * k))
+    if a[0] == '*' and a[2][0] == 'c':
+        return mul(a[1], a[2][1] * k)
+    if k == 1:
+        return a
+    if k == 256 and a[0] == '>>u' and a[2] in (C(1), C(2)) and scaled(a[1])[0] % 256 == 0:
+        return mul(a[1], 256 >> a[2][1])
+    return ('*', a, C(k))
+
+
+def kids(e):
+    """The expressions in an expression"""
+    if e[0] == 'hold':
+        return (e[1][2],) + e[1][3]
+    return [x for x in e[1:] if isinstance(x, tuple)]
+
+
+def pure(e):
+    """No memory is read and nothing is called"""
+    if e[0] in ('ld', 'call', 'callx'):
+        return False
+    return all(pure(x) for x in e[1:] if isinstance(x, tuple))
+
+
+def parts(e, kind):
+    if e[0] == 'hold':
+        for x in (e[1][2],) + e[1][3]:
+            yield from parts(x, kind)
+        return
+    if e[0] == kind:
+        yield e
+    for x in e[1:]:
+        if isinstance(x, tuple):
+            yield from parts(x, kind)
+
+
+@functools.lru_cache(200000)
+def vars_of(e):
+    return tuple(parts(e, 'v'))
+
+
+def ext(size, signed, e):
+    if e[0] == 'c':
+        v = e[1] & (0xFF if size == 1 else 0xFFFF)
+        if signed and v >> (size * 8 - 1):
+            v -= 1 << size * 8
+        return C(v)
+    if e[0] == 'ld' and e[1] == size:
+        return ('ld', size, signed, e[3])
+    if e[0] == 'ext' and e[1] == size and e[2] == signed:
+        return e
+    if e[0] == 'swapw' and size == 2:
+        return ('>>', e[1], C(16)) if signed else ('>>u', e[1], C(16))
+    return ('ext', size, signed, e)
+
+
+def neg_cond(c):
+    op = {'==': '!=', '!=': '==', '<': '>=', '>=': '<', '>': '<=', '<=': '>', '<u': '>=u', '>=u': '<u', '>u': '<=u', '<=u': '>u'}
+    if c[0] in op:
+        return (op[c[0]],) + c[1:]
+    if c[0] == '!':
+        return c[1]
+    return ('!', c)
+
+
+# ---- one instruction ----
+
+MEM = re.compile(r'@\((\d+),r(\d+)\)|@\(r0,r(\d+)\)|@(-?)r(\d+)(\+?)|@\((\d+),gbr\)')
+
+
+class Routine:
+    def __init__(self, world, program, start):
+        self.w, self.program, self.start = world, program, start
+        self.prog = world.progs[program]
+        self.m = self.prog.m
+        self.ins = {a: self.prog.map.ins[a] for a in self.prog.body[start]}
+        self.addresses = sorted(self.ins)
+        self.blocks()
+
+    def effects(self, a):
+        """The instruction as a list of ('set', reg, e) ('store', size, address, e) ('call', target) ('push', e)"""
+        i = self.ins[a]
+        t = i.text
+        op, _, rest = t.partition(' ')
+        R = lambda n: ('r', n)
+        n, m = i.n, i.m
+        if i.kind == 'pcl':
+            v = self.m.long(i.target)
+            if self.w.name(self.program, v) and v != 0x06000000 or 0x06004000 <= v < RAM[1]:
+                return [('set', n, ('sym', v))]
+            return [('set', n, C(s32(v)))]
+        if i.kind == 'pcw':
+            v = s16(self.m.half(i.target))
+            return [('set', n, C(v & 0xFFFF if -128 <= v < 0 else v))]
+        if i.kind == 'mova':
+            return [('set', 0, ('sym', i.target))]
+        if op.startswith('mov.'):
+            size = SIZE[op[4]]
+            x, y = re.fullmatch(r'(.*?),((?:@\(.*\)|@?-?r?\w+\+?))', rest).groups() if not rest.startswith('@(') \
+                else re.fullmatch(r'(@\([^)]*\)),(.*)', rest).groups()
+            load = x[0] == '@'
+            g = MEM.fullmatch(x if load else y)
+            if g[2]:
+                at, base = add(R(int(g[2])), C(int(g[1]))), None
+            elif g[3]:
+                at = ('+', R(int(g[3])), R(0))
+            elif g[7]:
+                at = ('+', ('gbr',), C(int(g[7])))
+            else:
+                at = R(int(g[5]))
+            reg = int((y if load else x)[1:])
+            if load:
+                out = [('set', reg, ('ld', size, None, at))]
+                if g[6]:
+                    out.append(('set', int(g[5]), add(at, C(size))))
+                return out
+            if g[4]:
+                if int(g[5]) == 15:
+                    return [('push', R(reg))]
+                return [('set', int(g[5]), add(at, C(-size))), ('store', size, at, R(reg))]
+            return [('store', size, at, R(reg))]
+        two = {'and': '&', 'or': '|', 'xor': '^'}
+        if op == 'mov':
+            return [('set', n, C(s32(i.word & 255) - (256 if i.word & 128 else 0)) if '#' in rest else R(m))]
+        if op == 'add':
+            return [('set', n, add(R(n), C((i.word & 255) - (256 if i.word & 128 else 0))) if '#' in rest else add(R(n), R(m)))]
+        if op == 'sub':
+            return [('set', n, ('-', R(n), R(m)))]
+        if op in two:
+            return [('set', 0, (two[op], R(0), C(i.word & 255))) if '#' in rest else ('set', n, (two[op], R(n), R(m)))]
+        if op == 'neg':
+            return [('set', n, ('neg', R(m)))]
+        if op == 'not':
+            return [('set', n, ('~', R(m)))]
+        if op in ('shll', 'shal', 'shll2', 'shll8', 'shll16'):
+            return [('set', n, ('<<', R(n), C(int(op[4:] or 1))))]
+        if op in ('shlr', 'shlr2', 'shlr8', 'shlr16'):
+            return [('set', n, ('>>u', R(n), C(int(op[4:] or 1))))]
+        if op == 'shar':
+            return [('set', n, ('>>', R(n), C(1)))]
+        if op in ('extu.b', 'extu.w', 'exts.b', 'exts.w'):
+            return [('set', n, ('ext', SIZE[op[5]], op[3] == 's', R(m)))]
+        if op == 'swap.w':
+            return [('set', n, ('swapw', R(m)))]
+        if op == 'swap.b':
+            return [('set', n, ('swapb', R(m)))]
+        if op == 'mul.l':
+            return [('set', 'macl', ('*', R(n), R(m)))]
+        if op in ('muls.w', 'mulu.w'):
+            s = op[3] == 's'
+            return [('set', 'macl', ('*', ('ext', 2, s, R(n)), ('ext', 2, s, R(m))))]
+        if op == 'sts' and rest.startswith('mac'):
+            return [('set', n, R(rest[:4]))]
+        if op == 'movt':
+            return [('set', n, R('T'))]
+        if op == 'tst':
+            x = ('&', R(0), C(i.word & 255)) if '#' in rest else R(n) if n == m else ('&', R(n), R(m))
+            return [('set', 'T', ('==', x, C(0)))]
+        cmps = {'cmp/eq': '==', 'cmp/hs': '>=u', 'cmp/ge': '>=', 'cmp/hi': '>u', 'cmp/gt': '>'}
+        if op in cmps:
+            if '#' in rest:
+                return [('set', 'T', ('==', R(0), C((i.word & 255) - (256 if i.word & 128 else 0))))]
+            return [('set', 'T', (cmps[op], R(n), R(m)))]
+        if op == 'cmp/pz':
+            return [('set', 'T', ('>=', R(n), C(0)))]
+        if op == 'cmp/pl':
+            return [('set', 'T', ('>', R(n), C(0)))]
+        if op == 'jsr':
+            return [('call', R(n))]
+        if op == 'bsr':
+            return [('call', ('sym', i.target))]
+        if op in ('nop', 'bra', 'bt', 'bf', 'bt.s', 'bf.s', 'rts', 'jmp', 'sts.l', 'lds.l'):
+            return []
+        if op in ('dmulu.l', 'dmuls.l'):
+            return [('set', 'mach', ('mulh', op[4] == 's', R(n), R(m))), ('set', 'macl', ('*', R(n), R(m)))]
+        # what a C compiler wouldn't write
+        self.strange.append(f'{a:08X} {t}')
+        out = [('set', n, ('asm', op, R(n)) + ((R(m),) if m is not None else ()))] if n is not None else []
+        return out
+
+    # ---- blocks ----
+
+    def blocks(self):
+        self.strange = []
+        ins, table = self.ins, self.prog.map.tables
+        leaders = {self.start}
+        slots = set()
+        for a in self.addresses:
+            i = ins[a]
+            if i.kind in sh2.DELAYED:
+                slots.add(a + 2)
+            if i.kind in ('bra', 'bt', 'bts'):
+                leaders.add(i.target)
+                leaders.add(a + (4 if i.kind != 'bt' else 2))
+            elif i.kind in ('rts', 'jmp'):
+                leaders.add(a + 4)
+        tables = {t: v for t, v in table.items()}
+        self.order, self.code, self.next = [], {}, {}
+        for t, v in tables.items():
+            if any(x in ins for x in v):
+                leaders |= set(x for x in v if x in ins)
+        lead = sorted(x for x in leaders if x in ins)
+        for b in lead:
+            code, a, nxt = [], b, None
+            while True:
+                if a not in ins:
+                    nxt = ('ret',)
+                    break
+                i = ins[a]
+                if i.kind in sh2.DELAYED:
+                    slot = [a + 2] if a + 2 in ins else []
+                    if i.kind in ('jsr', 'bsr'):
+                        code += slot + [a]
+                        a += 4
+                    else:
+                        code += slot
+                        code.append(a)
+                        if i.kind == 'bts':
+                            nxt = ('if', i.word >> 8 & 0xF == 0xD, i.target, a + 4)
+                        elif i.kind == 'bra':
+                            nxt = ('go', i.target)
+                        elif i.kind == 'jmp':
+                            near = [y for y in tables if a < y < a + 12]
+                            nxt = ('switch', tables[near[0]], near[0]) if near else ('ret',)
+                        else:
+                            nxt = ('ret',)
+                        break
+                elif i.kind == 'bt':
+                    code.append(a)
+                    nxt = ('if', i.word >> 8 & 0xF == 9, i.target, a + 2)
+                    break
+                else:
+                    code.append(a)
+                    a += 2
+                if a in leaders:
+                    nxt = ('go', a)
+                    break
+            self.order.append(b)
+            self.code[b], self.next[b] = code, nxt
+
+    def successors(self, b):
+        n = self.next[b]
+        out = [n[1]] if n[0] == 'go' else list(n[2:]) if n[0] == 'if' else list(dict.fromkeys(list(n[1]) + list(n[4:]))) if n[0] == 'switch' else []
+        return [x for x in out if x in self.code]
+
+    # ---- frame, calls ----
+
+    def prepare(self):
+        """self.ops[block] = [(op, address)], without the prologue and what it saves"""
+        saved = []
+        first = self.code[self.start]
+        self.saves = 0
+        self.frame = 0
+        k = 0
+        body = {}
+        entry = {}
+        for a in first:
+            i = self.ins[a]
+            t = i.text
+            if t in ('mov.l r8,@-r15', 'mov.l r9,@-r15', 'mov.l r10,@-r15', 'mov.l r11,@-r15', 'mov.l r12,@-r15',
+                     'mov.l r13,@-r15', 'mov.l r14,@-r15', 'sts.l pr,@-r15', 'sts.l macl,@-r15', 'sts.l mach,@-r15'):
+                entry[a] = 1
+                self.saves += 4
+            elif i.kind in ('jsr', 'bsr'):
+                break
+        framed = any(self.ins[a].text == 'mov r15,r14' for a in self.addresses)
+        self.framed = framed
+        ops = {}
+        for b in self.order:
+            out, r0 = [], None
+            for a in self.code[b]:
+                i = self.ins[a]
+                t = i.text
+                was, r0 = r0, i.word & 255 if i.word >> 8 == 0xE0 and not i.word & 128 else \
+                    r0 if i.kind not in ('jsr', 'bsr') and not t.endswith(',r0') else None
+                if a in entry or t == 'mov r15,r14' or t == 'mov r14,r15' or t.startswith('lds.l @r15+') \
+                        or re.fullmatch(r'mov\.l @r15\+,r(8|9|10|11|12|13|14)', t):
+                    continue
+                if t.endswith(',r15') and t.startswith('add '):
+                    if b == self.start and i.word & 128 and not self.frame:
+                        self.frame = 256 - (i.word & 255)
+                    continue
+                if t == 'sub r1,r15' or t == 'sub r2,r15' or t == 'sub r3,r15' or t == 'sub r7,r15':
+                    for x in self.code[b]:
+                        if self.ins[x].kind == 'pcw' and self.ins[x].n == i.n or self.ins[x].kind == 'pcw' and self.ins[x].n == i.m:
+                            self.frame = s16(self.m.half(self.ins[x].target))
+                    continue
+                if t.startswith('add ') and t.endswith(',r14') and self.next[b][0] == 'ret':
+                    continue
+                for e in self.effects(a):
+                    if was is not None:
+                        e = tuple(indexed(x, was) if isinstance(x, tuple) else x for x in e)
+                    out.append((e, a))
+            ops[b] = out
+        self.ops = ops
+
+
+def indexed(e, r0):
+    """@(r0,rN) on the stack, with the constant in r0"""
+    if e[0] == '+' and e[2] == ('r', 0) and e[1] in (('r', 14), ('r', 15)):
+        return ('+', e[1], C(r0))
+    return tuple(indexed(x, r0) if isinstance(x, tuple) else x for x in e)
+
+
+def reads(e, out):
+    if e[0] == 'r':
+        out.append(e[1])
+    else:
+        for x in e[1:]:
+            if isinstance(x, tuple):
+                reads(x, out)
+    return out
+
+
+class World:
+    def __init__(self):
+        self.names, self.notes, self.hardware = names_.load()
+        import pickle
+        self.progs = {}
+        for n in modules.FILES:
+            path = os.path.join(disc.BUILD if hasattr(disc, 'BUILD') else os.path.join(disc.ROOT, 'build'), f'map_{n}.pickle')
+            stamp = max(os.path.getmtime(os.path.join(disc.ROOT, x)) for x in
+                        ('tools/codemap.py', 'tools/names.py', 'tools/sh2.py', 'decomp/entries.txt'))
+            if os.path.exists(path) and os.path.getmtime(path) > stamp:
+                with open(path, 'rb') as f:
+                    self.progs[n] = pickle.load(f)
+            else:
+                self.progs[n] = names_.Program(n)
+                with open(path, 'wb') as f:
+                    pickle.dump(self.progs[n], f)
+        names_.spread(self.progs, self.names)
+        self.live_in = {}
+        self.routines = {}
+        self.structs()
+        self.returns = {}
+
+    def name(self, program, a):
+        return self.names[program].get(a) or self.names['main'].get(a) or self.hardware.get(a)
+
+    def label(self, program, a):
+        n = self.name(program, a)
+        if n:
+            return n
+        p = self.owner(program, a)
+        if p and a in self.progs[p].map.functions:
+            return 'sub_%08X' % a
+        return 'data_%08X' % a
+
+    def owner(self, program, a):
+        for p in (program, 'main'):
+            if self.progs[p].m.has(a):
+                return p
+
+    @staticmethod
+    def header(program):
+        return 'stage.h' if program.startswith('stage') else 'menu.h' if program in ('title', 'select', 'ranking', 'ending') else 'game.h'
+
+    # ---- structs ----
+
+    def structs(self):
+        """self.struct[name] = (size, {offset: (field, type, count)}); self.objects = {name: (struct, count)}"""
+        self.struct, self.objects = {}, {}
+        self.types = {'s8': (1, 1), 'u8': (1, 0), 'char': (1, 1), 's16': (2, 1), 'u16': (2, 0), 'int': (4, 1), 's32': (4, 1),
+                      'u32': (4, 0), 'FIXED': (4, 1), 'ANGLE': (2, 1)}
+        for path in sorted(glob.glob(os.path.join(disc.ROOT, 'match', '*.h'))):
+            with open(path) as f:
+                text = f.read()
+            for r in re.finditer(r'typedef struct(?: \w+)? \{(.*?)\n\} (\w+);[ \t]*(?:/\* (.*?) \*/)?', text, re.S):
+                off, fields, align = 0, {}, 1
+                body = re.sub(r'/\*.*?\*/', '', r[1], flags=re.S)
+                for d in body.split(';'):
+                    d = d.strip()
+                    if not d:
+                        continue
+                    if '(*' in d:
+                        d = re.sub(r'\(\*(\w+)\)\(.*\)', r'*\1', d)
+                    g = re.match(r'((?:struct )?\w+)\s+(.*)', d, re.S)
+                    t = g[1]
+                    for x in g[2].split(','):
+                        x = x.strip()
+                        h = re.fullmatch(r'(\**)\s*(\w+)((?:\[\w+\])*)', x)
+                        n = 1
+                        for q in re.findall(r'\[(\w+)\]', h[3]):
+                            n *= int(q, 0)
+                        size = 4 if h[1] else self.types[t][0] if t in self.types else self.struct[t][0]
+                        al = min(4, size) if h[1] or t in self.types else self.align[t]
+                        align = max(align, al)
+                        off = (off + al - 1) // al * al
+                        fields[off] = (h[2], t + h[1], n if h[3] else 0, size)
+                        off += size * n
+                self.align = getattr(self, 'align', {})
+                self.align[r[2]] = align
+                self.struct[r[2]] = ((off + align - 1) // align * align, fields)
+                for g in re.finditer(r'(\w+)(\[(\d*)\])?', r[3] or ''):
+                    if g[2] or g[1] in ('player',):
+                        self.objects[g[1]] = (r[2], int(g[3]) if g[3] else 1 if not g[2] else 9999)
+
+    def place(self, program, a):
+        """(name, struct, offset) if the address is in a known array or struct"""
+        if not hasattr(self, 'ranges'):
+            self.ranges = {}
+        if program not in self.ranges:
+            r = []
+            for b, n in {**self.names['main'], **self.names[program]}.items():
+                if n in self.objects:
+                    s, c = self.objects[n]
+                    r.append((b, b + self.struct[s][0] * c, n, s))
+            self.ranges[program] = r
+        for lo, hi, n, s in self.ranges[program]:
+            if lo <= a < hi:
+                return n, s, a - lo
+        return None
+
+    # ---- what a routine takes ----
+
+    def routine(self, program, a):
+        k = (program, a)
+        if k not in self.routines:
+            r = Routine(self, program, a)
+            r.prepare()
+            self.routines[k] = r
+        return self.routines[k]
+
+    def takes(self, program, a, deep=0):
+        """How many of r4 to r7 it reads before they are set"""
+        p = self.owner(program, a)
+        if not p or a not in self.progs[p].map.functions:
+            return None
+        k = (p, a)
+        if k in self.live_in:
+            return self.live_in[k]
+        self.live_in[k] = None
+        r = self.routine(p, a)
+        live = {b: set() for b in r.order}
+        change = True
+        while change:
+            change = False
+            for b in reversed(r.order):
+                s = set()
+                for x in r.successors(b):
+                    s |= live[x]
+                for op, at in reversed(r.ops[b]):
+                    if op[0] == 'call':
+                        n = 0
+                        t = self.target(r, b, at, op)
+                        if t is not None and deep < 12:
+                            n = self.takes(p, t, deep + 1) or 0
+                        s -= {0, 1, 2, 3, 4, 5, 6, 7}
+                        s |= {4 + x for x in range(n)}
+                        s |= set(reads(op[1], []))
+                    elif op[0] == 'set':
+                        s.discard(op[1])
+                        s |= set(reads(op[2], []))
+                    elif op[0] == 'store':
+                        s |= set(reads(op[2], []) + reads(op[3], []))
+                    elif op[0] == 'push':
+                        s |= set(reads(op[1], []))
+                if s != live[b]:
+                    live[b] = s
+                    change = True
+        n = 0
+        for x in (4, 5, 6, 7):
+            if x in live[r.start]:
+                n = x - 3
+        self.live_in[k] = n
+        r.live0 = live[r.start]
+        return n
+
+    def target(self, r, b, at, op):
+        """The address a call goes to, if a constant that one instruction puts in the register"""
+        if op[1][0] == 'sym':
+            return op[1][1]
+        reg = op[1][1]
+        found = None
+        for x, y in reversed([o for o in r.ops[b] if o[1] != at or o[0] == op][:self.index(r.ops[b], op, at)]):
+            if x[0] == 'set' and x[1] == reg:
+                return x[2][1] if x[2][0] == 'sym' else None
+        if reg >= 8:
+            v = {x[2] for q in r.order for x, _ in r.ops[q] if x[0] == 'set' and x[1] == reg}
+            if len(v) == 1 and next(iter(v))[0] == 'sym':
+                return next(iter(v))[1]
+            # the nearest before, in the order of the code
+            before = [x[2] for q in r.order for x, y in r.ops[q] if x[0] == 'set' and x[1] == reg and y < at]
+            if before and before[-1][0] == 'sym':
+                return before[-1][1]
+        return None
+
+    @staticmethod
+    def index(ops, op, at):
+        for k, (x, y) in enumerate(ops):
+            if y == at and x == op:
+                return k
+        return 0
+
+
+# ---- from registers to variables ----
+
+def subst(e, f):
+    """Every ('v', use) replaced by f(use)"""
+    if e[0] == 'v':
+        return f(e)
+    if e[0] == 'hold':
+        return e
+    return simplify((e[0],) + tuple(subst(x, f) if isinstance(x, tuple) else x for x in e[1:]))
+
+
+LITERALS = {}
+
+
+def simplify(e):
+    k = e[0]
+    if k == 'ld' and e[1] == 4 and e[3][0] == 'sym' and e[3][1] in LITERALS:
+        return C(LITERALS[e[3][1]])
+    if k == '>>u' and e[1][0] == '/u' and e[2][0] == 'c' and e[2][1] < 5:
+        return ('/u', e[1][1], C(e[1][2][1] << e[2][1]))
+    if k == 'half':
+        z, x = scaled(e[1])
+        return mul(x, z // 2) if z % 2 == 0 else C(e[1][1] // 2) if e[1][0] == 'c' else e
+    if k == '+':
+        return add(e[1], e[2])
+    if k == '*':
+        if e[2][0] == 'c':
+            return mul(e[1], e[2][1])
+        if e[1][0] == 'c':
+            return mul(e[2], e[1][1])
+        return e
+    if k == '<<' and e[2][0] == 'c':
+        return mul(e[1], 1 << e[2][1]) if e[2][1] < 31 else e
+    if k == '-' and not (e[1][0] == '>>' and e[1][1][0] == 'mulh' or e[2][0] == '*' and e[2][1][0] in ('/', '/u')):
+        if e[2][0] == 'c':
+            return add(e[1], C(-e[2][1]))
+        if e[1] == e[2]:
+            return C(0)
+        ka, xa = scaled(e[1])
+        kb, xb = scaled(e[2])
+        if xa == xb and pure(xa) and ka > kb:
+            return mul(xa, ka - kb)
+        if e[1] == C(0):
+            return ('neg', e[2])
+        return e
+    if k == '>>u' and e[2] == C(8) and e[1][0] == '*' and e[1][2] in (C(2), C(4)) and e[1][1][0] == '>>u' \
+            and e[1][1][2] in (C(8), C(16)):
+        return ('>>u', e[1][1][1], C(e[1][1][2][1] + 8 - (1 if e[1][2] == C(2) else 2)))
+    if k in ('>>u', '>>') and e[2][0] == 'c' and e[1][0] != 'mulh':
+        if e[1][0] == k and e[1][2][0] == 'c':
+            return simplify((k, e[1][1], C(e[1][2][1] + e[2][1])))
+        if k == '>>u' and e[2][1] == 31 and e[1][0] == 'v':
+            return ('<', e[1], C(0))
+        return e
+    if k == 'ext':
+        return ext(e[1], e[2], e[3])
+    if k == 'swapw' and e[1][0] == 'c':
+        v = e[1][1] & 0xFFFFFFFF
+        return C(s32(v << 16 | v >> 16))
+    if k == '&':
+        if e[1][0] == 'c' and e[2][0] == 'c':
+            return C(e[1][1] & e[2][1])
+        if e[1][0] == 'c':
+            return simplify(('&', e[2], e[1]))
+        if e[2] == C(255) and e[1][0] == 'ld' and e[1][1] == 1:
+            return ext(1, False, e[1])
+        return e
+    if k in ('|', '^') and e[1][0] == 'c':
+        return (k, e[2], e[1])
+    if k in ('>>u', '>>') and e[1][0] == 'mulh' and e[1][1] == (k == '>>') and e[2][0] == 'c' and k == '>>u':
+        for x, y in (e[1][2:], e[1][:1:-1]):
+            if y[0] == 'c':
+                d = round((1 << 32 + e[2][1]) / (y[1] & 0xFFFFFFFF))
+                return ('/u', x, C(d))
+    if k == '-' and e[1][0] == '>>' and e[1][1][0] == 'mulh' and e[2][0] == '>>' and e[2][2] == C(31):
+        for x, y in (e[1][1][2:], e[1][1][:1:-1]):
+            if y[0] == 'c' and x == e[2][1]:
+                return ('/', x, C(round((1 << 32 + e[1][2][1]) / y[1])))
+    if k == '-' and e[2][0] == '*' and e[2][1][0] in ('/', '/u') and e[2][1][2] == e[2][2] and e[2][1][1] == e[1]:
+        return ('%' + e[2][1][0][1:], e[1], e[2][2])
+    if k in ('neg', '~') and e[1][0] == 'c':
+        return C(-e[1][1] if k == 'neg' else ~e[1][1])
+    if k == '==' and e[1][0] in NEG and e[2] == C(0):
+        return neg_cond(e[1])
+    if k == '==' and e[1][0] == 'ext' and e[2] == C(0) and e[1][3][0] == 'ld' and e[1][3][1] == e[1][1]:
+        return e
+    return e
+
+
+NEG = {'==', '!=', '<', '>=', '>', '<=', '<u', '>=u', '>u', '<=u'}
+
+
+class Def:
+    __slots__ = ('id', 'reg', 'e', 'block', 'web', 'reach')
+
+
+class Drafter:
+    def __init__(self, world, program, start, options=()):
+        self.w, self.program, self.start = world, program, start
+        self.sizes = {z for z, _ in world.struct.values() if z > 12}
+        self.options = set(options)
+        self.r = world.routine(program, start)
+        LITERALS.clear()
+        g = self.r
+        for a in g.addresses:
+            i = g.ins[a]
+            if i.kind == 'pcl':
+                v = g.m.long(i.target)
+                if start - 0x1000 < v < g.addresses[-1] + 0x1000 and v % 4 == 0 and not world.name(program, v) and v not in g.ins:
+                    LITERALS[v] = s32(g.m.long(v))
+        self.n = world.takes(program, start) or 0
+        self.graph()
+        self.link()
+        self.fold()
+
+    # the ops of each block, with calls that know their arguments, and delay slots where they belong
+
+    def graph(self):
+        r = self.r
+        self.order = list(r.order)
+        self.ops, self.next = {}, dict(r.next)
+        frame, saves = r.frame, r.saves
+        r.ops = self.direct(r)
+        taken = False
+        for b in r.order:
+            for op, a in r.ops[b]:
+                for e in op[1:]:
+                    if isinstance(e, tuple):
+                        s = self.stack(e if op[0] != 'store' or e is not op[2] else C(0))
+                        taken = taken or s
+        fp = 14 if r.framed else 15
+        self.taken, given = taken, 0
+        if taken:
+            # a struct given in registers is put at the start: the rest are the compiler's own places, if no address of them is taken
+            for op, a in r.ops[self.start][:8]:
+                if op[0] == 'store' and op[1] == 4 and op[3] == ('r', 4 + given) and op[2] == (('r', fp) if not given else ('+', ('r', fp), C(4 * given))):
+                    given += 1
+            for b in r.order:
+                for op, a in r.ops[b]:
+                    for e in op[1:]:
+                        if isinstance(e, tuple):
+                            for x in parts(e, '+'):
+                                if x[1] == ('r', fp) and x[2][0] == 'c' and x[2][1] >= 4 * given and not (
+                                        op[0] == 'store' and x is op[2]) and not any(y[3] is x for y in parts(e, 'ld')):
+                                    given = 0
+            if given < 2:
+                given = 0
+
+        def slot(e):
+            """The offset in the frame of an address"""
+            if e == ('r', fp):
+                return 0
+            if e[0] == '+' and e[1] == ('r', fp) and e[2][0] == 'c':
+                return e[2][1]
+
+        def loads(e):
+            if e[0] == 'ld':
+                o = slot(e[3])
+                if o is not None:
+                    if o >= frame + saves:
+                        k = (o - frame - saves) // 4
+                        self.n = max(self.n, 5 + k)
+                        v = ('r', 'a%d' % (4 + k))
+                    elif not taken or given and o >= 4 * given:
+                        v = ('r', 's%d' % (o & ~3))
+                    else:
+                        return ('ld', e[1], e[2], ('+', ('frame',), C(o)))
+                    return v if e[1] == 4 else ('ext', e[1], True, v) if o % 4 == 4 - e[1] else ('ld', e[1], e[2], ('odd', v))
+            if e == ('r', fp):
+                return ('frame',)
+            return (e[0],) + tuple(loads(x) if isinstance(x, tuple) else x for x in e[1:])
+        for b in r.order:
+            out, pushed = [], []
+            for op, a in r.ops[b]:
+                if op[0] == 'call':
+                    t = r.w.target(r, b, a, op)
+                    name = r.w.name(self.program, t) if t is not None else None
+                    if name in SHIFT:
+                        out.append((('set', 4, ('>>', ('r', 4), C(SHIFT[name]))), a))
+                        continue
+                    if name in DIVIDE:
+                        o, s = DIVIDE[name]
+                        out.append((('set', 0, (o if s else o + 'u', ('r', 4), ('r', 5))), a))
+                        continue
+                    n = r.w.takes(self.program, t) if t is not None else None
+                    if n is None:
+                        n = 0
+                        for x, _ in reversed(out):
+                            if x[0] == 'call':
+                                break
+                            if x[0] == 'set' and x[1] in (4, 5, 6, 7):
+                                n = max(n, x[1] - 3)
+                    if pushed:
+                        n = 4
+                    tgt = ('sym', t) if t is not None else loads(op[1])
+                    how = op[1][1] if op[1][0] == 'r' else None
+                    out.append((('call', tgt, tuple(('r', 4 + k) for k in range(n)) + tuple(reversed(pushed)), how), a))
+                    pushed = []
+                elif op[0] == 'push':
+                    # its value now, in a variable of its own
+                    v = 'p%X' % a
+                    out.append((('set', v, loads(op[1])), a))
+                    pushed.append(('r', v))
+                elif op[0] == 'store':
+                    o = slot(op[2])
+                    if o is not None and (not taken or given and o >= 4 * given) and o < frame:
+                        out.append((('set', 's%d' % (o & ~3), loads(op[3])), a))
+                    elif o is not None and o >= frame + saves and (op[1] == 4 or o % 4 == 4 - op[1]):
+                        k = (o - frame - saves) // 4
+                        self.n = max(self.n, 5 + k)
+                        out.append((('set', 'a%d' % (4 + k), loads(op[3])), a))
+                    else:
+                        out.append((('store', op[1], loads(op[2]), loads(op[3])), a))
+                else:
+                    out.append((('set', op[1], loads(op[2])), a))
+            self.ops[b] = out
+        self.loaded = {}
+        for b in r.order:
+            at = {}
+            for op, a in r.ops[b]:
+                if op[0] == 'store':
+                    x = [at[q] for q in reads(op[2], []) if q in at]
+                    if x:
+                        self.loaded[a] = max(x)
+                elif op[0] == 'set':
+                    at.pop(op[1], None)
+                    if op[2][0] == 'sym':
+                        at[op[1]] = a
+        if 'raw' not in self.options:
+            for b in r.order:
+                self.ops[b] = self.in_order(self.ops[b])
+        for b in r.order:
+            n = self.next[b]
+            if n[0] == 'switch':
+                ops = self.ops[b]
+                k = next((k for k, (o, _) in enumerate(ops) if o[0] == 'set' and o[2] == ('sym', n[2])), None)
+                j = next((j for j, (o, _) in enumerate(ops) if k is not None and j > k and o[0] == 'set' and o[2][0] == 'ld' and o[2][3][0] == '+'
+                          and ('r', ops[k][0][1]) in o[2][3]), None)
+                if j is None:
+                    continue
+                x = [y for y in ops[j][0][2][3][1:] if y != ('r', ops[k][0][1])][0]
+                self.next[b] = n + (('half', x),)
+                self.ops[b] = [o for i, o in enumerate(ops) if i not in (k, j) and i < j]
+        self.twice()
+        self.returns()
+        self.slots()
+
+    def direct(self, r):
+        """r1 = frame + 8; ... *r1 is *(frame + 8)"""
+        fp = 14 if r.framed else 15
+        if getattr(r, 'direct', False):
+            return r.ops
+        r.direct = True
+        new = {}
+        for b in r.order:
+            held, out = {}, []
+
+            def place(e):
+                if e[0] == 'r' and e[1] in held:
+                    return held[e[1]]
+                if e[0] == '+' and e[1][0] == 'r' and e[1][1] in held and e[2][0] == 'c':
+                    return add(held[e[1][1]], e[2])
+                return e
+
+            def loads(e):
+                if e[0] == 'ld':
+                    return ('ld', e[1], e[2], place(e[3]))
+                return (e[0],) + tuple(loads(x) if isinstance(x, tuple) else x for x in e[1:])
+            for op, a in r.ops[b]:
+                if op[0] == 'store':
+                    out.append((('store', op[1], place(op[2]), loads(op[3])), a))
+                    continue
+                if op[0] == 'set':
+                    e = loads(op[2])
+                    x = place(e)
+                    if x == ('r', fp) or x[0] == '+' and x[1] == ('r', fp) and x[2][0] == 'c':
+                        held[op[1]] = x
+                        out.append((('set', op[1], x), a))
+                        continue
+                    held.pop(op[1], None)
+                    out.append((('set', op[1], e), a))
+                    continue
+                if op[0] == 'call':
+                    for q in CLOBBER:
+                        held.pop(q, None)
+                out.append((op, a))
+            new[b] = out
+
+        def read_later(b, k, reg):
+            seen, todo = set(), [(b, k + 1)]
+            while todo:
+                x, at = todo.pop()
+                for op, a in new[x][at:]:
+                    if op[0] == 'call':
+                        n = reg in (4, 5, 6, 7) or op[1] == ('r', reg)
+                        if n:
+                            return True
+                        if reg in CLOBBER:
+                            break
+                    else:
+                        if reg in [q for e in op[2:] if isinstance(e, tuple) for q in reads(e, [])]:
+                            return True
+                        if op[0] == 'set' and op[1] == reg:
+                            break
+                        if op[0] == 'push' and reg in reads(op[1], []):
+                            return True
+                else:
+                    if self.next[x][0] == 'ret' and reg == 0:
+                        return True
+                    for y in r.successors(x):
+                        if y not in seen:
+                            seen.add(y)
+                            todo.append((y, 0))
+            return False
+        for b in r.order:
+            new[b] = [(op, a) for k, (op, a) in enumerate(new[b]) if not (
+                op[0] == 'set' and (op[2] == ('r', fp) or op[2][0] == '+' and op[2][1] == ('r', fp) and op[2][2][0] == 'c')
+                and op[1] != fp and not read_later(b, k, op[1]))]
+        return new
+
+    FLIP = {'==': '==', '!=': '!=', '>': '<', '>=': '<=', '>u': '<u', '>=u': '<=u'}
+
+    def in_order(self, ops):
+        """a + b and a > b with the side first that was computed first"""
+        at, out = {}, []
+        for k, (op, a) in enumerate(ops):
+            if op[0] == 'set' and op[2][0] in ('+', '&', '|', '^', '*', *self.FLIP):
+                x, y = op[2][1:]
+                rx, ry = [z[3] if z[0] == 'ext' else z for z in (x, y)]
+                if rx[0] == ry[0] == 'r' and rx[1] in at and ry[1] in at and at[ry[1]] < at[rx[1]]:
+                    op = ('set', op[1], (self.FLIP.get(op[2][0], op[2][0]), y, x))
+            if op[0] == 'set':
+                # a step or a copy of itself doesn't count
+                if op[2][0] == 'r':
+                    at.pop(op[1], None)
+                elif not (op[2][0] in ('+', 'ext', '<<', '>>', '>>u') and op[1] in reads(op[2], [])):
+                    at[op[1]] = k
+            elif op[0] == 'call':
+                at = {q: v for q, v in at.items() if q not in CLOBBER}
+                at[0] = k
+            out.append((op, a))
+        return out
+
+    def twice(self):
+        """if (c) r = f; else r = g; (*r)() is two calls"""
+        for b in list(self.order):
+            ops = self.ops[b]
+            k = next((k for k, (op, _) in enumerate(ops) if op[0] == 'call'), None)
+            if k is None or ops[k][0][1][0] != 'r' or any(o[0] == 'set' and o[1] == ops[k][0][1][1] for o, _ in ops[:k]):
+                continue
+            reg = ops[k][0][1][1]
+            preds = [p for p in self.order if b in self.succ(p)]
+            if reg in (8, 9, 10, 11, 12, 13) or len(preds) < 2:
+                continue
+            last = [next((o[2] for o, _ in reversed(self.ops[p]) if o[0] == 'set' and o[1] == reg), None) for p in preds]
+            if not all(x and x[0] == 'sym' for x in last):
+                continue
+            rest = b + 0.25
+            self.ops[rest], self.next[rest] = ops[k + 1:], self.next[b]
+            self.order.append(rest)
+            for j, (p, x) in enumerate(zip(preds, last)):
+                new = p + 0.125
+                call = ops[k][0]
+                n = self.w.takes(self.program, x[1])
+                if n is not None:
+                    call = (call[0], x, tuple(('r', 4 + q) for q in range(n)) + call[2][4:], call[3])
+                self.ops[new] = ops[:k] + [(call, ops[k][1])]
+                self.next[new] = ('go', rest)
+                m = self.next[p]
+                self.next[p] = tuple(new if y == b and i else y for i, y in enumerate(m)) if m[0] != 'switch' else m
+                self.order.append(new)
+            self.order.remove(b)
+            self.order.sort()
+
+    def stack(self, e):
+        fp = 14 if self.r.framed else 15
+        if e[0] == 'ld':
+            x = e[3]
+            if x == ('r', fp) or x[0] == '+' and x[1] == ('r', fp) and x[2][0] == 'c':
+                return False
+        if e == ('r', fp):
+            return True
+        return any(self.stack(x) for x in e[1:] if isinstance(x, tuple))
+
+    def succ(self, b):
+        n = self.next[b]
+        out = [n[1]] if n[0] == 'go' else list(n[2:4]) if n[0] == 'if' else list(dict.fromkeys(list(n[1]) + list(n[4:]))) if n[0] == 'switch' else []
+        return [x for x in out if x in self.ops]
+
+    def live(self):
+        live = {b: set() for b in self.order}
+        change = True
+        while change:
+            change = False
+            for b in reversed(self.order):
+                s = set()
+                for x in self.succ(b):
+                    s |= live[x]
+                n = self.next[b]
+                if n[0] == 'if':
+                    s |= set(reads(n[4] if len(n) > 4 else ('r', 'T'), []))
+                if n[0] == 'ret' and self.value:
+                    s.add(0)
+                if n[0] == 'switch' and len(n) > 3:
+                    s |= set(reads(n[3], []))
+                for op, _ in reversed(self.ops[b]):
+                    s = self.before(op, s)
+                if s != live[b]:
+                    live[b] = s
+                    change = True
+        return live
+
+    @staticmethod
+    def before(op, s):
+        s = set(s)
+        if op[0] == 'call':
+            s -= set(CLOBBER)
+            for x in op[2]:
+                s |= set(reads(x, []))
+            s |= set(reads(op[1], []))
+        elif op[0] == 'set':
+            s.discard(op[1])
+            s |= set(reads(op[2], []))
+        else:
+            s |= set(reads(op[2], []) + reads(op[3], []))
+        return s
+
+    def returns(self):
+        """Does it return something: is r0 set for nothing else?"""
+        known = self.w.returns.get((self.w.owner(self.program, self.start), self.start))
+        self.value = False
+        if known is False:
+            return
+        rets = [b for b in self.order if self.next[b][0] == 'ret']
+        # what reaches the end in r0
+        for b in self.order:
+            ops = self.ops[b]
+            for k, (op, a) in enumerate(ops):
+                if op[0] == 'set' and op[1] == 0:
+                    seen, todo, used, end = set(), [(b, k + 1)], False, False
+                    while todo and not used:
+                        x, at = todo.pop()
+                        over = False
+                        for o, _ in self.ops[x][at:]:
+                            if o[0] == 'set':
+                                if 0 in reads(o[2], []):
+                                    used = True
+                                if o[1] == 0:
+                                    over = True
+                            elif o[0] == 'call':
+                                if 0 in reads(o[1], []):
+                                    used = True
+                                over = True
+                            elif 0 in reads(o[2], []) + reads(o[3], []):
+                                used = True
+                            if over or used:
+                                break
+                        if over or used:
+                            continue
+                        if self.next[x][0] == 'ret':
+                            end = True
+                        if self.next[x][0] == 'switch':
+                            used = True
+                        for y in self.succ(x):
+                            if y not in seen:
+                                seen.add(y)
+                                todo.append((y, 0))
+                    if end and not used:
+                        self.value = True
+        if known:
+            self.value = True
+
+    def slots(self):
+        """What a delay slot does belongs before the branch or on one of its two ways"""
+        r = self.r
+        live = self.live()
+        k = 0
+        for b in list(self.order):
+            n = self.next[b]
+            if n[0] != 'if' or not r.code.get(b):
+                continue
+            last = r.code[b][-1]
+            if r.ins[last].kind != 'bts':
+                continue
+            mine = [x for x in self.ops[b] if x[1] == last + 2]
+            if not mine or self.ops[b][-len(mine):] != mine:
+                continue
+            sets = {x[0][1] for x in mine if x[0][0] == 'set'}
+            stores = any(x[0][0] != 'set' for x in mine)
+            t, f = n[2], n[3]
+            cond = [x[0] for x in self.ops[b][:-len(mine)] if x[0][0] == 'set' and x[0][1] == 'T'][-1:]
+            if not stores and sets and cond and not sets & set(reads(cond[0][2], [])):
+                move = len(mine) == 1 and mine[0][0][2][0] == 'r' and mine[0][0][2] in kids(cond[0][2]) and cond[0][2][0] in ('<', '>=', '<=', '>')
+                if 'before' in self.options or move:
+                    continue
+            on_t = t in live and sets & live[t]
+            on_f = f in live and sets & live[f]
+            if stores or not sets or (on_t and on_f):
+                # is a register of the condition changed?
+                cond = [x[0] for x in self.ops[b][:-len(mine)] if x[0][0] == 'set' and x[0][1] == 'T'][-1:]
+                if not cond or not sets & set(reads(cond[0][2], [])):
+                    continue
+                ways = [(2, t), (3, f)]
+            elif on_t and t <= b and r.m.half(int(t) - 2) != r.ins[last + 2].word and not self.in_test(b, mine, sets):
+                continue
+            elif on_t:
+                ways = [(2, t)]
+            elif on_f:
+                ways = [(3, f)]
+            else:
+                ways = []
+            self.ops[b] = self.ops[b][:-len(mine)]
+            n = list(n)
+            for w, to in ways:
+                k += 1
+                new = to - k / 4096 if w == 2 else b + 0.5
+                self.ops[new] = list(mine)
+                self.next[new] = ('go', to)
+                n[w] = new
+                self.order.append(new)
+            self.next[b] = tuple(n)
+        for b in self.order:
+            self.lift(b)
+        self.order.sort()
+        # only what can be reached
+        seen, todo = {self.start}, [self.start]
+        while todo:
+            for y in self.succ(todo.pop()):
+                if y not in seen:
+                    seen.add(y)
+                    todo.append(y)
+        self.order = [b for b in self.order if b in seen]
+        # a return of its own for each way to an end that does nothing
+        for b in [b for b in self.order if self.next[b][0] == 'ret' and not self.ops[b]]:
+            preds = [p for p in self.order if self.next[p] == ('go', b)]
+            for p in preds:
+                if self.value or len(preds) > 1 and False:
+                    self.next[p] = ('ret',)
+        seen, todo = {self.start}, [self.start]
+        while todo:
+            for y in self.succ(todo.pop()):
+                if y not in seen:
+                    seen.add(y)
+                    todo.append(y)
+        self.order = [b for b in self.order if b in seen]
+
+    def lift(self, b):
+        """What the compiler moved into the delay slot at the end came before the steps i++"""
+        ops = self.ops[b]
+        code = self.r.code.get(b)
+        if not ops or not code or self.r.ins[code[-1]].kind not in ('bts', 'bra', 'rts') or ops[-1][1] != code[-1] + 2:
+            return
+        op, a = ops[-1]
+        if op[0] == 'call' or op[0] == 'set' and op[1] == 'T':
+            return
+        k = len(ops) - 1
+        if op[0] == 'set' and op[2][0] == '+' and op[2][1] == ('r', op[1]) and op[2][2][0] == 'c':
+            while k:
+                p = ops[k - 1][0]
+                if p[0] == 'call' or op[1] in reads(p[2], []) + (reads(p[3], []) if p[0] == 'store' else []) or p[0] == 'set' and p[1] == op[1]:
+                    break
+                k -= 1
+            ops.insert(k, ops.pop())
+            return
+        used = set(reads(op[2], []) + (reads(op[3], []) if op[0] == 'store' else []))
+        while k:
+            p = ops[k - 1][0]
+            step = p[0] == 'set' and (p[1] == 'T' or p[2][0] in ('+', 'ext', '-') and p[2][1:2] and pure(p[2]))
+            if not step or p[1] in used or op[0] == 'set' and (op[1] in reads(p[2], []) or op[1] == p[1]) \
+                    or p[1] == 'T' and op[0] == 'store' and not pure(p[2]):
+                break
+            k -= 1
+        while k < len(ops) - 1 and ops[k][0][1] == 'T':
+            k += 1
+        ops.insert(k, ops.pop())
+
+    def in_test(self, b, mine, sets):
+        cond = [x[0] for x in self.ops[b][:-len(mine)] if x[0][0] == 'set' and x[0][1] == 'T'][-1:]
+        return not cond or bool(sets & set(reads(cond[0][2], [])))
+
+    # which definition each use sees
+
+    def link(self):
+        self.defs = []
+        self.copied = {}
+
+        def new(reg, e, b):
+            d = Def()
+            d.id, d.reg, d.e, d.block, d.web = len(self.defs), reg, e, b, len(self.defs)
+            self.defs.append(d)
+            return d.id
+        params = {}
+        for k in range(self.n):
+            reg = 4 + k if k < 4 else 'a%d' % k
+            params[reg] = new(reg, ('param', k), None)
+        # number the definitions
+        for b in self.order:
+            for k, (op, a) in enumerate(self.ops[b]):
+                if op[0] == 'set':
+                    d = new(op[1], None, b)
+                    if op[2][0] == 'r' and k and self.ops[b][k - 1][0][0] == 'set' and self.ops[b][k - 1][0][1] == op[2][1]:
+                        self.copied[d] = self.ops[b][k - 1][0][3]
+                    self.ops[b][k] = (op + (d,), a)
+                elif op[0] == 'call':
+                    self.ops[b][k] = (op + (new(0, ('call',), b),), a)
+        into = {b: {} for b in self.order}
+        into[self.start] = {reg: frozenset([d]) for reg, d in params.items()}
+
+        def run(b, state, keep=False):
+            state = dict(state)
+
+            def use(e):
+                if e[0] == 'r':
+                    return ('v', state.get(e[1], frozenset()))
+                return (e[0],) + tuple(use(x) if isinstance(x, tuple) else x for x in e[1:])
+            out = []
+            for op, a in self.ops[b]:
+                if op[0] == 'set':
+                    if keep:
+                        out.append((('set', op[3], use(op[2])), a, dict(state)))
+                    state[op[1]] = frozenset([op[3]])
+                elif op[0] == 'call':
+                    if keep:
+                        out.append((('call', op[4], use(op[1]), tuple(use(x) for x in op[2]), op[3]), a, dict(state)))
+                    for x in CLOBBER:
+                        state.pop(x, None)
+                    state[0] = frozenset([op[4]])
+                elif keep:
+                    out.append((('store', op[1], use(op[2]), use(op[3])), a, dict(state)))
+            if keep:
+                n = self.next[b]
+                if n[0] == 'if':
+                    c = use(('r', 'T'))
+                    self.next[b] = ('if', n[1], n[2], n[3], c)
+                elif n[0] == 'switch' and len(n) > 3:
+                    self.next[b] = n[:3] + (use(n[3]),)
+                elif n[0] == 'ret':
+                    self.next[b] = ('ret', use(('r', 0)) if self.value else None)
+                self.code[b] = out
+                self.last[b] = dict(state)
+            return state
+        todo = list(self.order)
+        done = set()
+        while todo:
+            b = todo.pop(0)
+            done.add(b)
+            s = run(b, into[b])
+            for x in self.succ(b):
+                old = into[x]
+                m = dict(old)
+                for reg, d in s.items():
+                    m[reg] = m.get(reg, frozenset()) | d
+                if m != old or x not in done:
+                    into[x] = m
+                    if x not in todo:
+                        todo.append(x)
+        self.code, self.last = {}, {}
+        for b in self.order:
+            run(b, into[b], True)
+        self.into = into
+
+    def web(self, d):
+        while self.defs[d].web != d:
+            d = self.defs[d].web
+        return d
+
+    # expressions put where they are used
+
+    def fold(self):
+        self.meant = {}
+        for d in self.defs:
+            d.web = d.id
+        for round_ in range(60):
+            uses = {}
+
+            def count(e, where):
+                for v in vars_of(e):
+                    uses.setdefault(v[1], []).append(where)
+            for b in self.order:
+                for k, (op, a, st) in enumerate(self.code[b]):
+                    for e in self.inputs(op):
+                        count(e, (b, k))
+                n = self.next[b]
+                if n[0] == 'switch' and len(n) > 3:
+                    count(n[3], (b, len(self.code[b])))
+                if n[0] == 'if':
+                    count(n[4], (b, len(self.code[b])))
+                elif n[0] == 'ret' and n[1]:
+                    count(n[1], (b, len(self.code[b])))
+            where = {}
+            for b in self.order:
+                for k, (op, a, st) in enumerate(self.code[b]):
+                    if op[0] in ('set', 'call'):
+                        where[op[1]] = (b, k)
+            by_def = {}
+            for s, u in uses.items():
+                for d in s:
+                    by_def.setdefault(d, []).append((s, u))
+            change = False
+            # what nobody uses
+            for b in self.order:
+                keep = []
+                for c in self.code[b]:
+                    op = c[0]
+                    if op[0] == 'set' and op[1] not in by_def and not any(x for x in parts(op[2], 'call')):
+                        change = True
+                        continue
+                    keep.append(c)
+                self.code[b] = keep
+            if change:
+                continue
+            swap = {}
+            for s, u in uses.items():
+                if not s or not all(d in where for d in s):
+                    continue
+                if any(len(by_def[d]) != 1 for d in s):
+                    # partly shared with another use: only when all say the same constant
+                    pass
+                es = []
+                for d in sorted(s):
+                    b, k = where[d]
+                    op = self.code[b][k][0]
+                    es.append(op[2] if op[0] == 'set' else None)
+                if None in es:
+                    continue
+                es = self.computed(es, sorted(s), where)
+                if any(e != es[0] for e in es) and not self.same(es):
+                    continue
+                e = es[0]
+                one = len(s) == 1
+                many = sum(len(x[1]) for x in by_def[min(s)])
+                if e[0] in ('c', 'sym') or e == ('frame',):
+                    swap[s] = e
+                    continue
+                if any(True for _ in parts(e, 'call')):
+                    continue
+                if one and self.gathered(min(s), e, where, u):
+                    continue
+                together = len({x for q in by_def[min(s)] for x in q[1]}) == 1 and 'apart2' not in self.options and self.weight(e) <= 14
+                if not together and not self.worth(e, many):
+                    continue
+                if any(not self.same_there(e, s, where, x) for x in u):
+                    continue
+                if not pure(e):
+                    if not one:
+                        continue
+                    b, k = where[min(s)]
+                    if any(self.changed(b, k, x, e) for x in u) or len(by_def[min(s)]) != 1:
+                        continue
+                swap[s] = self.joined(es)
+            if not swap:
+                break
+            # one at a time where they depend on each other
+            clean = {s: e for s, e in swap.items() if not any(v[1] in swap for v in vars_of(e))}
+            f = lambda v: clean.get(v[1], v)
+            hit = lambda e: any(v[1] in clean for v in vars_of(e))
+            for b in self.order:
+                self.code[b] = [(self.change(op, f), a, st) if any(hit(e) for e in self.inputs(op)) else (op, a, st)
+                                for op, a, st in self.code[b]]
+                n = self.next[b]
+                if n[0] == 'switch' and len(n) > 3 and hit(n[3]):
+                    self.next[b] = n[:3] + (subst(n[3], f),)
+                if n[0] == 'if' and not hit(n[4]) or n[0] == 'ret' and n[1] and not hit(n[1]):
+                    continue
+                if n[0] == 'if':
+                    self.next[b] = n[:4] + (subst(n[4], f),)
+                elif n[0] == 'ret' and n[1]:
+                    self.next[b] = ('ret', subst(n[1], f))
+            if not clean:
+                break
+        # the variables: definitions that a use sees together
+        if 'values' not in self.options:
+            self.through_memory()
+        self.copies()
+        uses = set()
+        for b in self.order:
+            for e in [e for op, _, _ in self.code[b] for e in self.inputs(op)] + \
+                    [e for e in self.next[b][1:] if isinstance(e, tuple) and e and isinstance(e[0], str)]:
+                uses |= {v[1] for v in parts(e, 'v')}
+        for s in uses:
+            s = sorted(s)
+            for d in s[1:]:
+                x, y = self.web(s[0]), self.web(d)
+                if x != y:
+                    self.defs[max(x, y)].web = min(x, y)
+        # a counter that is used again for the next loop
+        if 'apart' not in self.options:
+            sets = {}
+            for b in self.order:
+                for op, _, _ in self.code[b]:
+                    if op[0] == 'set':
+                        sets.setdefault(self.web(op[1]), []).append(op)
+            steps = {}
+            for k, ops in sets.items():
+                if len(ops) > 1 and any(o[2][0] == '+' and o[2][1][0] == 'v' and o[2][2][0] == 'c' and k in {self.web(q) for q in o[2][1][1]} or
+                                        o[2][0] == 'ext' and o[2][3][0] == '+' for o in ops) and any(o[2][0] == 'c' for o in ops):
+                    steps.setdefault((self.defs[k].reg, tuple(sorted({o[2][1:3] for o in ops if o[2][0] == 'ext'}))), []).append(k)
+            for ks in steps.values():
+                for k in ks[1:]:
+                    self.defs[k].web = min(ks)
+            if 'regs' in self.options:
+                again = {}
+                for k, ops in sets.items():
+                    k = self.web(k)
+                    if len(ops) > 1 and k >= self.n and isinstance(self.defs[k].reg, int):
+                        again.setdefault(self.defs[k].reg, set()).add(k)
+                for ks in again.values():
+                    for k in ks:
+                        self.defs[k].web = min(ks)
+
+    def gathered(self, d, e, where, uses):
+        """v = v | f(), and used only after another call"""
+        reg = self.defs[d].reg
+        if e[0] not in ('|', '+', '&', '^', '-') or reg not in (8, 9, 10, 11, 12, 13) or not any(
+                v[0] == 'v' and len(v[1]) == 1 and self.defs[min(v[1])].reg in (0, reg) and min(v[1]) in where
+                and self.code[where[min(v[1])][0]][where[min(v[1])][1]][0][0] == 'call' for v in kids(e)):
+            return False
+        b, k = where[d]
+        return any(x != b or any(op[0] == 'call' for op, _, _ in self.code[b][k + 1:j]) for x, j in uses)
+
+    def through_memory(self):
+        """v = e; m = v; f(v): m = e; f(m)"""
+        def place(e):
+            return (e[1], e[2][1]) if e[0] == '+' and e[2][0] == 'c' else (e, 0)
+
+        def apart(a, x, b, y):
+            (p, i), (q, j) = place(a), place(b)
+            if p == q:
+                return i + x <= j or j + y <= i
+            return p[0] == 'sym' and q[0] == 'sym' or 'sym' in (p[0], q[0]) and 'frame' in (p[0], q[0])
+        for b in self.order:
+            k = 0
+            while k < len(self.code[b]):
+                op = self.code[b][k][0]
+                k += 1
+                if op[0] != 'store':
+                    continue
+                v = op[3][3] if op[3][0] == 'ext' else op[3]
+                if v[0] != 'v' or len(v[1]) != 1 or min(v[1]) < self.n:
+                    continue
+                d = min(v[1])
+                at = next((j for j in range(k - 2, -1, -1) if self.code[b][j][0][:2] == ('set', d)), None)
+                if at is None or any(o[0] != 'set' or o[1] in {x for q in vars_of(op[2]) for x in q[1]} for o, _, _ in self.code[b][at:k - 1]):
+                    continue
+                if self.code[b][at][0][2][0] == 'ld' and self.code[b][at][0][2][3] != op[2]:
+                    continue
+                uses = [u for u in self.all_uses().get(d, []) if (u[0], u[1]) != (b, k - 1)]
+                if not uses or any(u[2] != v[1] or u[0] == b and u[1] < k for u in uses):
+                    continue
+                # where the memory still holds it
+                fine, seen, todo = set(), {b}, [(b, k)]
+                while todo:
+                    x, j = todo.pop()
+                    for q, (o, _, _) in list(enumerate(self.code[x]))[j:]:
+                        fine.add((x, q))
+                        if o[0] == 'call' or o[0] == 'store' and not apart(op[2], op[1], o[2], o[1]) or \
+                                o[0] == 'set' and self.defs[o[1]].reg in {self.defs[z].reg for w in vars_of(op[2]) for z in w[1]}:
+                            break
+                    else:
+                        fine.add((x, len(self.code[x])))
+                        for y in self.succ(x):
+                            if y not in seen and sum(1 for p in self.order if y in self.succ(p)) == 1:
+                                seen.add(y)
+                                todo.append((y, 0))
+                if any((u[0], u[1]) not in fine for u in uses):
+                    continue
+                size = op[1]
+
+                def f(w):
+                    return ('ld', size, True, op[2]) if w[1] == v[1] else w
+
+                def put(e):
+                    if e[0] == 'ext' and e[3] == v and e[1] == size:
+                        return ('ld', size, e[2], op[2])
+                    if e[0] == 'v':
+                        return f(e)
+                    return (e[0],) + tuple(put(x) if isinstance(x, tuple) else x for x in e[1:])
+                for x, j in {(u[0], u[1]) for u in uses}:
+                    if j < len(self.code[x]):
+                        o, a, st = self.code[x][j]
+                        o = o[:2] + (put(o[2]),) if o[0] == 'set' else o[:2] + (put(o[2]), put(o[3])) if o[0] == 'store' else \
+                            o[:2] + (put(o[2]), tuple(put(y) for y in o[3])) + o[4:]
+                        self.code[x][j] = (o, a, st)
+                    else:
+                        n = self.next[x]
+                        self.next[x] = tuple(put(y) if isinstance(y, tuple) and y and isinstance(y[0], str) else y for y in n)
+                e = self.code[b][at][0][2]
+                self.code[b][k - 1] = (op[:3] + (e,),) + self.code[b][k - 1][1:]
+                del self.code[b][at]
+                k -= 1
+
+    def copies(self):
+        """x = v + 1; v = x; and then x where v would do: v = v + 1"""
+        uses = self.all_uses()
+        self.copies_of(uses)
+
+    def all_uses(self):
+        uses = {}
+        for b in self.order:
+            rows = [(k, e, st) for k, (op, _, st) in enumerate(self.code[b]) for e in self.inputs(op)]
+            rows += [(len(self.code[b]), e, self.last[b]) for e in self.next[b][1:] if isinstance(e, tuple) and e and isinstance(e[0], str)]
+            for k, e, st in rows:
+                for v in parts(e, 'v'):
+                    for x in v[1]:
+                        uses.setdefault(x, []).append((b, k, v[1], st))
+        return uses
+
+    def copies_of(self, uses):
+        for b in self.order:
+            k = 0
+            while k < len(self.code[b]):
+                op = self.code[b][k][0]
+                x = op[2] if op[0] == 'set' else None
+                if x and x[0] == 'ext':
+                    x = x[3]
+                if not x or x[0] != 'v' or len(x[1]) != 1:
+                    k += 1
+                    continue
+                d1, d2 = min(x[1]), op[1]
+                at = next((j for j in range(k) if self.code[b][j][0][0] in ('set', 'call') and self.code[b][j][0][1] == d1), None)
+                reg = self.defs[d2].reg
+                if d1 < self.n and 'copy' not in self.options and self.defs[d2].web == d2:
+                    fine = True
+                    for u in uses.get(d1, []):
+                        if (u[0], u[1]) == (b, k) or u[0] == b and u[1] < k and b not in self.succ(b):
+                            continue
+                        if u[2] != x[1] or u[3].get(reg) != frozenset([d2]):
+                            fine = False
+                    if fine:
+                        self.defs[d2].web = d1
+                        del self.code[b][k]
+                        for q in self.code:
+                            pass
+                        uses = self.all_uses()
+                        continue
+                ok = at is not None and all(u[2] == x[1] for u in uses.get(d1, []))
+                for u in uses.get(d1, []) if ok else []:
+                    if (u[0], u[1]) != (b, k) and u[3].get(reg) != frozenset([d2]):
+                        ok = False
+                if ok:
+                    for j in range(at + 1, k):
+                        for e in self.inputs(self.code[b][j][0]):
+                            for v in parts(e, 'v'):
+                                if any(self.defs[q].reg == reg for q in v[1]):
+                                    ok = False
+                if ok:
+                    self.defs[self.web(d2)].web = self.web(d1)
+                    if op[2][0] == 'ext':
+                        o = self.code[b][at]
+                        if o[0][0] == 'set':
+                            self.code[b][at] = (('set', d1, op[2][:3] + (o[0][2],)),) + o[1:]
+                    del self.code[b][k]
+                    continue
+                k += 1
+
+    def computed(self, es, s, where):
+        """A constant that is another's expression with its variable's first value: 63 * 112 before a loop"""
+        e = next((x for x in es if x[0] != 'c'), None)
+        if e is None or all(x[0] != 'c' for x in es) or not pure(e):
+            return es
+        vs = list(parts(e, 'v'))
+        if len(vs) != 1:
+            return es
+        reg = {self.defs[d].reg for d in vs[0][1]}
+        out = []
+        for d, x in zip(s, es):
+            if x[0] == 'c' and len(reg) == 1:
+                b, k = where[d]
+                near = [c[0] for c in self.code[b] if c[0][0] == 'set' and self.defs[c[0][1]].reg in reg]
+                if near and near[-1][2][0] == 'c' and subst(e, lambda v: near[-1][2]) == x:
+                    x = subst(e, lambda v: ('v', frozenset([near[-1][1]])))
+                    self.meant[d] = x
+            out.append(x)
+        return out
+
+    @staticmethod
+    def same(es):
+        """The same but for which definitions a variable comes from"""
+        def shape(e):
+            return ('v',) if e[0] == 'v' else tuple(shape(x) if isinstance(x, tuple) else x for x in e)
+        return all(shape(e) == shape(es[0]) for e in es)
+
+    @staticmethod
+    def joined(es):
+        def go(*x):
+            if x[0][0] == 'v':
+                return ('v', frozenset().union(*(y[1] for y in x)))
+            return tuple(go(*(y[k] for y in x)) if isinstance(x[0][k], tuple) else x[0][k] for k in range(len(x[0])))
+        return go(*es) if len(es) > 1 else es[0]
+
+    def worth(self, e, uses):
+        if uses == 1:
+            return True
+        if not pure(e):
+            return 'once' not in self.options and self.weight(e) <= 5
+        if e[0] == 'v':
+            return True
+        if 'keep' in self.options:
+            return e[0] in ('ext', '*') and self.weight(e) <= 3
+        return self.weight(e) <= 9 and any(True for _ in parts(e, 'sym')) or self.weight(e) <= 3 \
+            or e[0] == '*' and e[2][0] == 'c' and e[2][1] in self.sizes and self.weight(e) <= 6
+
+    def weight(self, e):
+        return 1 + sum(self.weight(x) for x in e[1:] if isinstance(x, tuple))
+
+    def same_there(self, e, s, where, use):
+        """Do the variables of e have the same values at the use as where it was computed?"""
+        b, k = use
+        now = self.code[b][k][2] if k < len(self.code[b]) else self.last[b]
+        need = {}
+        for d in s:
+            x, y = where[d]
+            op = self.code[x][y][0]
+            for n, v in enumerate(vars_of(self.meant.get(d, op[2]))):
+                need.setdefault(n, set()).update(v[1])
+        for v in need.values():
+            if not v:
+                return False
+            reg = self.defs[min(v)].reg
+            if len(v) > 1 and now.get(reg, frozenset()) != frozenset(v):
+                return False
+        return True
+
+    def changed(self, b, k, use, e):
+        """Is memory changed on the way, or is it not one way?"""
+        x, end = use
+        for _ in range(6):
+            if x == b:
+                return self.stored(b, k, end, e)
+            if self.stored(x, -1, end, e):
+                return True
+            preds = [p for p in self.order if x in self.succ(p)]
+            if len(preds) != 1:
+                return True
+            x, end = preds[0], len(self.code[preds[0]])
+        return True
+
+    def stored(self, b, k, to, e):
+        """Is memory changed between the two?"""
+        for op, _, _ in self.code[b][k + 1:to]:
+            if op[0] in ('store', 'call'):
+                return True
+        return False
+
+    @staticmethod
+    def inputs(op):
+        return [op[2]] if op[0] == 'set' else [op[2], op[3]] if op[0] == 'store' else [op[2], *op[3]]
+
+    @staticmethod
+    def change(op, f):
+        if op[0] == 'set':
+            return ('set', op[1], subst(op[2], f))
+        if op[0] == 'store':
+            return ('store', op[1], subst(op[2], f), subst(op[3], f))
+        return ('call', op[1], subst(op[2], f), tuple(subst(x, f) for x in op[3]), op[4])
+
+
+# ---- C ----
+
+PREC = {'*': 13, '/': 13, '/u': 13, '%': 13, '%u': 13, '+': 12, '-': 12, '<<': 11, '>>': 11, '>>u': 11, '<': 10, '>': 10, '<=': 10, '>=': 10,
+        '<u': 10, '>u': 10, '<=u': 10, '>=u': 10, '==': 9, '!=': 9, '&': 8, '^': 7, '|': 6, '&&': 5, '||': 4}
+MIX = {8, 7, 6, 11}
+TYPE = {(1, True): 's8', (1, False): 'u8', (2, True): 's16', (2, False): 'u16', (4, True): 's32', (4, False): 'u32', (4, None): 's32',
+        (2, None): 's16', (1, None): 's8'}
+
+
+class Writer:
+    """Drafter -> the text of a routine. `world.globals` = {name: declaration}, filled as it goes"""
+
+    def __init__(self, d, name):
+        self.d, self.w, self.name = d, d.w, name
+        self.structure = {}
+        self.vars, self.types = {}, {}
+        self.externs, self.calls, self.my_register, self.blocks = {}, {}, {}, set()
+        self.inline_calls()
+        self.collapse()
+        self.places, self.given = {}, None
+        self.find_types()
+        self.find_locals()
+        self.structs_given()
+
+    def inline_calls(self):
+        """A call whose result only the next statement uses"""
+        d = self.d
+        uses = {}
+        for b in d.order:
+            for e in [e for op, _, _ in d.code[b] for e in d.inputs(op)] + [e for e in d.next[b][1:] if isinstance(e, tuple) and e and isinstance(e[0], str)]:
+                for v in parts(e, 'v'):
+                    for x in v[1]:
+                        uses.setdefault(x, []).append(v[1])
+        if 'calls' in d.options:
+            for b in d.order:
+                for (o, _, _), (q, _, _) in zip(d.code[b], d.code[b][1:]):
+                    if o[0] == 'call' and q[0] == 'set' and d.defs[q[1]].reg == 0 and len(uses.get(o[1], ())) and \
+                            all(v[1] == frozenset([o[1]]) for v in parts(q[2], 'v')) and all(u == frozenset([o[1]]) for u in uses[o[1]]):
+                        x, y = sorted((d.web(o[1]), d.web(q[1])))
+                        d.defs[y].web = x
+            return
+        for b in d.order:
+            code, k = d.code[b], 0
+            while k < len(code):
+                op = code[k][0]
+                if op[0] == 'call' and len(uses.get(op[1], ())) == 1 and uses[op[1]][0] == frozenset([op[1]]):
+                    x = ('callx', ('hold', op))
+                    f = lambda v: x if v[1] == frozenset([op[1]]) else v
+                    has = lambda e: any(v[1] == frozenset([op[1]]) for v in parts(e, 'v'))
+                    if k + 1 < len(code) and any(has(e) for e in d.inputs(code[k + 1][0])):
+                        code[k + 1] = (d.change(code[k + 1][0], f),) + code[k + 1][1:]
+                        del code[k]
+                        continue
+                    n = d.next[b]
+                    if k + 1 == len(code) and n[0] == 'if' and has(n[4]):
+                        d.next[b] = n[:4] + (subst(n[4], f),)
+                        del code[k]
+                        continue
+                    if k + 1 == len(code) and n[0] == 'ret' and n[1] and has(n[1]):
+                        d.next[b] = ('ret', subst(n[1], f))
+                        del code[k]
+                        continue
+                k += 1
+
+    # names and types of variables
+
+    def var(self, e):
+        d = min(e[1]) if e[1] else None
+        if d is None:
+            return 'unset'
+        k = self.d.web(d)
+        return self.vars.setdefault(k, 'v%d' % k)
+
+    def key(self, e):
+        return self.d.web(min(e[1])) if e[1] else -1
+
+    def find_types(self):
+        d = self.d
+        defs = {}
+        for b in d.order:
+            for op, a, _ in d.code[b]:
+                if op[0] == 'set':
+                    defs.setdefault(d.web(op[1]), []).append(op[2])
+                elif op[0] == 'call':
+                    defs.setdefault(d.web(op[1]), []).append(('call',))
+        used = {}
+
+        def look(e, outer):
+            if e[0] == 'v':
+                used.setdefault(self.key(e), []).append(outer)
+            for x in kids(e):
+                look(x, e)
+        for b in d.order:
+            for op, a, _ in d.code[b]:
+                for k, e in enumerate(d.inputs(op)):
+                    look(e, ('to', op[1]) if op[0] == 'store' and k == 1 else None)
+            n = d.next[b]
+            for e in n[1:]:
+                if isinstance(e, tuple) and e and isinstance(e[0], str):
+                    look(e, None)
+        # parameters: int, or what they are always cut to
+        sig = self.w.args.get((self.w.owner(d.program, d.start), d.start), {})
+        self.params = []
+        for k in range(d.n):
+            t = sig.get(k)
+            u = used.get(k, [])
+            cut = {(o[1], o[2]) if o and o[0] == 'ext' else ('to', o[1]) if o and o[0] == 'to' else None for o in u}
+            if k in defs:
+                cut = {None}
+            if not t:
+                firm = {x for x in cut if x and x[0] != 'to'}
+                if len(firm) == 1 and None not in cut:
+                    t = TYPE[next(iter(firm))]
+                elif cut and all(x and x[0] == 'to' and x[1] < 4 for x in cut):
+                    t = TYPE[(min(x[1] for x in cut), True)]
+                else:
+                    t = 's32'
+            if k in defs and not t.endswith(' *'):
+                t = self.w.param_types.get((d.start, k), 's32')
+            self.types[k] = t
+            self.vars[k] = 'a%d' % k
+            self.params.append(k)
+        for k, es in defs.items():
+            if k in self.types and k >= d.n:
+                continue
+            cut = set()
+            for e in es:
+                if e[0] == 'ext':
+                    cut.add((e[1], e[2]))
+                elif e[0] == 'ld' and e[1] < 4:
+                    cut.add((e[1], e[2] is not False))
+                elif e[0] == 'c':
+                    cut.add(('c', e[1]))
+                else:
+                    cut.add(None)
+            kinds = {x for x in cut if x and x[0] != 'c'}
+            fits = {(1, True): (-128, 127), (1, False): (0, 255), (2, True): (-32768, 32767), (2, False): (0, 65535)}
+            t = 's32'
+            if len(kinds) == 1 and None not in cut and 'int' not in self.d.options:
+                lo, hi = fits[next(iter(kinds))]
+                if all(lo <= x[1] <= hi for x in cut if x[0] == 'c'):
+                    t = TYPE[next(iter(kinds))]
+            if t == 's32' and 'int' not in self.d.options:
+                u = {(o[1], o[2]) if o and o[0] == 'ext' else None for o in used.get(k, [])
+                     if not (o and (o[0] == 'to' and o[1] < 4 or o[0] in ('+', '-', '&', '|', '^') and o[2][0] == 'c'))}
+                if len(u) == 1 and None not in u:
+                    t = TYPE[next(iter(u))]
+            if k < d.n and self.types[k] != 's32':
+                continue
+            self.types[k] = t
+        if 'unsigned' in self.d.options:
+            for k, u in used.items():
+                if self.types.get(k) == 's32' and any(o and o[0] in ('>>u', '/u', '%u', '<u', '>u', '<=u', '>=u') for o in u):
+                    self.types[k] = 'u32'
+        # pointers, from what is put in them
+        for _ in range(4):
+            for k, es in defs.items():
+                if '*' in self.types[k]:
+                    continue
+                ps = {self.points(e) for e in es if e != C(0)}
+                if len(ps) == 1 and None not in ps:
+                    self.types[k] = next(iter(ps)) + ' *'
+        # and from what is read through them
+        seen = {}
+
+        def through(size, sign, e):
+            if e[0] == 'v':
+                seen.setdefault(self.key(e), []).append((size, sign, 0))
+            elif e[0] == '+' and e[2][0] == 'c' and e[1][0] == 'v':
+                seen.setdefault(self.key(e[1]), []).append((size, sign, e[2][1]))
+            elif e[0] == '+':
+                for x, y in (e[1:], e[:0:-1]):
+                    if x[0] == 'v' and scaled(y)[0] % size == 0:
+                        seen.setdefault(self.key(x), []).append((size, sign, None))
+
+        def walk(e, cut=None):
+            if e[0] == 'ld':
+                through(e[1], e[2], e[3])
+            for x in kids(e):
+                walk(x)
+        for b in d.order:
+            for op, a, _ in d.code[b]:
+                if op[0] == 'store':
+                    through(op[1], None, op[2])
+                for e in d.inputs(op):
+                    walk(e)
+            for e in d.next[b][1:]:
+                if isinstance(e, tuple) and e and isinstance(e[0], str):
+                    walk(e)
+        for k, s in seen.items():
+            if self.types.get(k) not in ('s32', 'u32') or k == -1:
+                continue
+            sizes, offs = {x[0] for x in s}, {x[2] for x in s}
+            if sizes == {4} and offs <= {0, 4, 8} and len(offs) > 1 and k in self.params:
+                self.types[k] = 'Vector *'
+            elif len(sizes) == 1 and all(x is None or x % min(sizes) == 0 for x in offs) and offs != {None} and 'plain' not in d.options:
+                z = min(sizes)
+                self.types[k] = TYPE[z, False if (z, False) in {x[:2] for x in s} and z < 4 else True] + ' *'
+
+    def points(self, e):
+        """The struct an address is the start of"""
+        if e[0] == 'v':
+            t = self.types.get(self.key(e), '')
+            return t[:-2] if t.endswith(' *') else None
+        if e[0] not in ('+', 'sym', '*'):
+            return None
+        sym, const, terms = self.flat(e)
+        if sym is not None:
+            p = self.w.place(self.d.program, sym + const)
+            if p and p[1] and all(k % self.w.struct[p[1]][0] == 0 for k, _ in terms):
+                return self.inner(p[1], p[2] % self.w.struct[p[1]][0])
+            return None
+        for n, (k, x) in enumerate(terms):
+            if k == 1 and x[0] == 'v':
+                s = self.points(x)
+                if s and all(q % self.w.struct[s][0] == 0 for m, (q, _) in enumerate(terms) if m != n):
+                    return self.inner(s, const) if const >= 0 else None
+        return None
+
+    def inner(self, s, off):
+        """The struct that starts at an offset of another, or None"""
+        size, fields = self.w.struct[s]
+        if off == 0:
+            return s
+        for o, (name, t, n, z) in fields.items():
+            if o <= off < o + z * max(n, 1) and t in self.w.struct:
+                return self.inner(t, (off - o) % z)
+        return None
+
+    @staticmethod
+    def flat(e):
+        sym, const, terms = None, 0, []
+        todo = [(1, e)]
+        while todo:
+            k, x = todo.pop()
+            if x[0] == '+':
+                todo += [(k, x[2]), (k, x[1])]
+            elif x[0] == '*' and x[2][0] == 'c' and x[1][0] == '+':
+                todo.append((k * x[2][1], x[1]))
+            elif x[0] == '*' and x[2][0] == 'c':
+                todo.append((k * x[2][1], x[1]))
+            elif x[0] == 'c':
+                const += k * x[1]
+            elif x[0] == 'sym' and k == 1 and sym is None:
+                sym = x[1]
+            else:
+                terms.append((k, x))
+        return sym, const, terms
+
+    # expressions
+
+    def index(self, terms, size, const=0):
+        """terms / size + const as text"""
+        out = ''
+        e = None
+        for k, x in terms:
+            t = mul(x, k // size)
+            e = t if e is None else ('+', e, t)
+        if e is None:
+            return str(const)
+        out = self.expr(e, 12)
+        if const:
+            out += f' {"+" if const > 0 else "-"} {abs(const)}'
+        return out
+
+    def member(self, base, s, off, terms, size, sign, address=False):
+        """The field of a struct: base is `x.` or `p->`"""
+        z, fields = self.w.struct[s]
+        for o, (name, t, n, fz) in fields.items():
+            if not o <= off < o + fz * max(n, 1):
+                continue
+            inner = off - o
+            if t in self.w.struct:
+                rest = [x for x in terms if x[0] % fz]
+                at = [x for x in terms if x[0] % fz == 0]
+                if n:
+                    base2 = f'{base}{name}[{self.index(at, fz, inner // fz)}].'
+                else:
+                    if at:
+                        return None
+                    rest = terms
+                    base2 = f'{base}{name}.'
+                if address and inner % fz == 0 and not rest:
+                    return '&' + base2[:-1], t
+                return self.member(base2, t, inner % fz, rest, size, sign, address)
+            fs, fu = self.w.types.get(t, (4, 1))
+            if n:
+                if inner % fz or any(k % fz for k, _ in terms):
+                    if terms:
+                        return None
+                    if address:
+                        return None
+                else:
+                    text = f'{base}{name}[{self.index(terms, fz, inner // fz)}]'
+                    if address:
+                        return ('&' + text if inner or terms else base + name), t
+                    if size == fz:
+                        return text, t
+                    text = '&' + text if inner or terms else base + name
+                    return f'*({TYPE[size, sign]} *){text}', None
+            elif terms:
+                return None
+            if address:
+                return (f'&{base}{name}', t) if inner == 0 else None
+            if inner == 0 and size == fz:
+                return base + name, t
+            if inner + size == fz and size < fz:
+                return f'({TYPE[size, sign is not False]}){base}{name}', TYPE[size, sign is not False]
+            return f'*({TYPE[size, sign]} *)&{base}{name}' if inner == 0 else f'*({TYPE[size, sign]} *)((u8 *)&{base}{name} + {inner})', None
+        return None
+
+    def structs_given(self):
+        """Parameters that are put on the stack at once and used only there: a struct"""
+        d = self.d
+        code = d.code[d.start]
+        k = 0
+        while k < len(code) and k < 4 and code[k][0][0] == 'store' and code[k][0][3] == ('v', frozenset([k])) \
+                and code[k][0][2] == (('frame',) if not k else ('+', ('frame',), C(4 * k))):
+            k += 1
+        if k < 2 or 0 not in self.places:
+            return
+        name, text, fields = self.places[0]
+        self.given = name
+        self.size_given = 4 * k
+        self.own_struct = f'typedef {text.replace(name, "Given", 1) if False else self.as_struct(text, name)} Given_{self.name};'
+        self.places[0] = (name, text, {o: (f[0].replace(name + '[', name + '.x['), f[1]) for o, f in fields.items()})
+        if ']' in text and not text.startswith('struct'):
+            self.places[0] = (name, 'struct ' + text.rstrip(']') + '] ', self.places[0][2])
+        del code[:k]
+        self.params = self.params[k:]
+
+    @staticmethod
+    def as_struct(text, name):
+        if text.startswith('struct'):
+            return text[:-len(name)].strip()
+        t, n = text.split(None, 1)
+        return f'struct {{ {t} x{n[len(name):]}; }}' if '[' in n else t
+
+    own_struct = ''
+
+    def find_locals(self):
+        """self.places = {offset: (name, declaration, {offset: (field, size)})}"""
+        d, seen, starts = self.d, {}, {0}
+        self.places = {}
+        if not d.taken:
+            return
+
+        def at(e):
+            if e == ('frame',):
+                return 0
+            if e[0] == '+' and e[1] == ('frame',) and e[2][0] == 'c':
+                return e[2][1]
+
+        def walk(e):
+            if e[0] == 'ld' and at(e[3]) is not None:
+                seen.setdefault(at(e[3]), set()).add((e[1], e[2]))
+                return
+            if at(e) is not None:
+                starts.add(at(e))
+                return
+            for x in kids(e):
+                walk(x)
+        for b in d.order:
+            for op, a, _ in d.code[b]:
+                if op[0] == 'store' and at(op[2]) is not None:
+                    seen.setdefault(at(op[2]), set()).add((op[1], None))
+                    walk(op[3])
+                    continue
+                if op[0] == 'call' and len([x for x in op[3] if x[0] == 'ld' and x[1] == 4 and at(x[3]) is not None]) >= 2:
+                    # a struct given as it is
+                    for x in op[3]:
+                        if not (x[0] == 'ld' and at(x[3]) is not None):
+                            walk(x)
+                    starts.add(min(at(x[3]) for x in op[3] if x[0] == 'ld' and at(x[3]) is not None))
+                    continue
+                for e in d.inputs(op):
+                    walk(e)
+            for e in d.next[b][1:]:
+                if isinstance(e, tuple) and e and isinstance(e[0], str):
+                    walk(e)
+        code, k = d.code[d.start], 0
+        while k < len(code) and k < 4 and code[k][0][0] == 'store' and code[k][0][3] == ('v', frozenset([k])) \
+                and code[k][0][2] == (('frame',) if not k else ('+', ('frame',), C(4 * k))):
+            k += 1
+        if k >= 2:
+            for j in range(k):
+                if any(x[0] != 4 for o in range(4 * j, 4 * j + 4) for x in seen.get(o, ())):
+                    seen.get(4 * j, set()).discard((4, None))
+                    if not seen.get(4 * j, 1):
+                        del seen[4 * j]
+        for o, s in list(seen.items()):
+            for z, sign in list(s):
+                for big in (4, 2):
+                    if big > z and any(x[0] == big for x in seen.get(o + z - big, ())):
+                        s.discard((z, sign))
+                        break
+            if not s:
+                del seen[o]
+        if k >= 2:
+            starts = {x for x in starts if x >= 4 * k} | {0, 4 * k}
+            for o in range(1, 4 * k, 2):
+                if o in seen and o - 1 not in seen:
+                    seen[o - 1] = {(2, None)}
+                    del seen[o]
+        starts = sorted(x for x in starts if 0 <= x < d.r.frame and (x in seen or x < 4 * k or not k))
+        for lo, hi in zip(starts, starts[1:] + [d.r.frame]):
+            own = {o - lo: s for o, s in seen.items() if lo <= o < hi}
+            name = 'local' + (str(lo) if lo else '')
+            sizes = {x[0] for s in own.values() for x in s}
+            if len(sizes) > 1 and any(len({x[0] for x in s}) > 1 for s in own.values()) or not sizes:
+                self.places[lo] = (name, f'u8 {name}[{hi - lo}]', {})
+                continue
+            z = min(sizes)
+            if len(sizes) == 1 and all(o % z == 0 for o in own):
+                n = (hi - lo) // z
+                if z == 4 and n == 3:
+                    self.places[lo] = (name, f'Vector {name}', {0: (f'{name}.x', 4), 4: (f'{name}.y', 4), 8: (f'{name}.z', 4)})
+                    continue
+                if z == 2 and n in (3, 4) and max(own) <= 4:
+                    self.places[lo] = (name, f'Point {name}', {0: (f'{name}.x', 2), 2: (f'{name}.y', 2), 4: (f'{name}.z', 2)})
+                    continue
+                t = TYPE[z, False if z < 4 and any(False is x[1] for s in own.values() for x in s) else True]
+                self.places[lo] = (name, f'{t} {name}[{n}]', {o: (f'{name}[{o // z}]', z) for o in range(0, hi - lo, z)})
+                continue
+            fields, at_, pad, text = {}, 0, 0, ''
+            for o in sorted(own):
+                z = next(iter(own[o]))[0]
+                if o < at_:
+                    continue
+                if o > at_ and (o - at_ >= z or at_ % z):
+                    text += f' u8 pad{pad}[{o - at_}];'
+                    pad += 1
+                text += f' {TYPE[z, True]} f{o};'
+                fields[o] = (f'{name}.f{o}', z)
+                at_ = o + z
+            if hi - lo > at_ and hi - lo - at_ >= 4:
+                text += f' u8 pad{pad}[{hi - lo - at_}];'
+            self.places[lo] = (name, f'struct {{{text} }} {name}', fields)
+
+    def on_stack(self, e, size=None, sign=None):
+        """The text of an address in the frame (size None) or of what is there"""
+        o = 0 if e == ('frame',) else e[2][1] if e[0] == '+' and e[1] == ('frame',) and e[2][0] == 'c' else None
+        if o is None:
+            return None
+        lo = max([x for x in self.places if x <= o], default=None)
+        if lo is None:
+            return None
+        name, text, fields = self.places[lo]
+        array = text.endswith(']')
+        if size is None:
+            if o == lo:
+                return name if array else '&' + name
+            f = fields.get(o - lo)
+            return '&' + f[0] if f else f'(u8 *){"" if array else "&"}{name} + {o - lo}'
+        f = fields.get(o - lo)
+        if f and f[1] == size:
+            return f[0], text.split()[0] if text.split()[0] in self.w.types else {4: 's32', 2: 's16', 1: 's8'}[size]
+        for big in (4, 2):
+            f = fields.get(o - lo + size - big)
+            if f and f[1] == big > size:
+                return f'({TYPE[size, sign is not False]}){f[0]}', TYPE[size, sign is not False]
+        return None
+
+    def lvalue(self, size, e, sign):
+        """(text, type) of the thing of this size at an address"""
+        s = self.on_stack(e, size, sign) if self.places else None
+        if s:
+            return s
+        at = self.address(size, e, sign, False)
+        if at:
+            return at
+        return f'*({TYPE[size, sign]} *){self.paren(self.expr(e, 14, True))}', None
+
+    @staticmethod
+    def paren(t):
+        return t if re.fullmatch(r'&?\w+', t) or t[0] == '(' and t[-1] == ')' and t.count('(') == 1 else f'({t})'
+
+    def address(self, size, e, sign, address):
+        w, p = self.w, self.d.program
+        sym, const, terms = self.flat(e)
+        if sym is not None and const and w.name(p, sym) is None and not w.place(p, sym):
+            sym, const = sym + const, 0
+        if sym is not None:
+            at = w.place(p, sym + const)
+            if not at and w.place(p, sym):
+                at = None
+            if at:
+                name, s, off = at
+                z = w.struct[s][0]
+                single = w.objects[name][1] == 1
+                inner = [x for x in terms if x[0] % z]
+                outer = [x for x in terms if x[0] % z == 0]
+                if not (single and outer):
+                    self.externs[name] = f'extern {s} {name}' + ('' if single else f'[{w.objects[name][1]}]')
+                    base = name if single else f'{name}[{self.index(outer, z, off // z)}]'
+                    if address and off % z == 0 and not inner:
+                        return (f'&{name}' if single else f'&{base}' if outer or off else name), s
+                    r = self.member(base + '.', s, off % z, inner, size, sign, address)
+                    if r:
+                        return r
+            name = w.label(p, sym)
+            if name in w.objects:
+                if address:
+                    return ('&' + name if w.objects[name][1] == 1 else name, w.objects[name][0]) if not terms and not const else None
+                return None
+            if name.startswith('sub_') or w.owner(p, sym) and sym in w.progs[w.owner(p, sym)].map.functions:
+                self.calls.setdefault(name, sym)
+                return (name, None) if address and not terms and not const else None
+            known = w.known.get(name)
+            self.w.votes.setdefault(name, set())
+            if known:
+                t, count = known
+                fz = w.types[t][0] if t in w.types else w.struct[t][0] if t in w.struct else 4
+                self.externs[name] = None
+                if address:
+                    if not terms and not const:
+                        return (name if count else '&' + name), t
+                    if count and all(k % fz == 0 for k, _ in terms) and const % fz == 0:
+                        return f'&{name}[{self.index(terms, fz, const // fz)}]', t
+                    return None
+                if t in w.struct:
+                    inner = [x for x in terms if x[0] % fz]
+                    outer = [x for x in terms if x[0] % fz == 0]
+                    if count or not outer and const < fz:
+                        return self.member((f'{name}[{self.index(outer, fz, const // fz)}]' if count else name) + '.', t,
+                                           const % fz, inner, size, sign)
+                    return None
+                if count and size == fz and all(k % fz == 0 for k, _ in terms) and const % fz == 0:
+                    return f'{name}[{self.index(terms, fz, const // fz)}]', t
+                if not count and size == fz and not terms and not const:
+                    return name, t
+                if not terms and not const:
+                    return f'*({TYPE[size, sign]} *){"" if count else "&"}{name}', None
+                return None
+            v = self.w.votes[name]
+            if address:
+                v.add('array')
+                if not terms and not const:
+                    return name, None
+                return None
+            if terms or const:
+                v.add('array')
+                if all(k % size == 0 for k, _ in terms) and const % size == 0:
+                    v.add((size, sign))
+                    t, many = self.w.voted(name)
+                    if w.types.get(t, (0,))[0] == size:
+                        return f'{name}[{self.index(terms, size, const // size)}]', t
+                return None
+            v.add((size, sign))
+            t, many = self.w.voted(name)
+            if w.types.get(t, (0,))[0] == size:
+                return (name + '[0]' if many else name), t
+            return None
+        for n, (k, x) in enumerate(terms):
+            if k == 1 and x[0] in ('v', 'ld'):
+                t = self.types.get(self.key(x), '') if x[0] == 'v' else self.lvalue(x[1], x[3], x[2])[1] or '' if x[1] == 4 else ''
+                if not t.endswith('*'):
+                    continue
+                name = self.expr(x, 15)
+                s = t[:-1].strip()
+                rest = terms[:n] + terms[n + 1:]
+                if s not in w.struct:
+                    fz = w.types.get(s, (0,))[0]
+                    if fz and address and const % fz == 0 and all(q % fz == 0 for q, _ in rest):
+                        return f'{name} + {self.index(rest, fz, const // fz)}', s
+                    if fz and not address and fz == size and all(q % fz == 0 for q, _ in rest) and const % fz == 0:
+                        if not rest and not const:
+                            return '*' + name, s
+                        return f'{name}[{self.index(rest, fz, const // fz)}]', s
+                    return None
+                z = w.struct[s][0]
+                inner = [q for q in rest if q[0] % z]
+                outer = [q for q in rest if q[0] % z == 0]
+                if const < 0 or const >= z:
+                    outer = outer or [(z, C(0))]
+                base = f'{name}[{self.index([q for q in outer if q[1] != C(0)], z, const // z)}]' if outer else name
+                if address and const % z == 0 and not inner:
+                    return ('&' + base if outer else base), s
+                return self.member(base + ('.' if outer else '->'), s, const % z, inner, size, sign, address)
+        return None
+
+    def typed(self, e):
+        """(size, signed) of an expression's value, or None: an int"""
+        if e[0] == 'ext':
+            return e[1], e[2]
+        if e[0] == 'v':
+            t = self.types.get(self.key(e))
+            return (self.w.types[t][0], bool(self.w.types[t][1])) if t in self.w.types else None
+
+    def expr(self, e, prec=0, value=False, bits=False):
+        """bits: only the low bits matter, so the sign of what is loaded doesn't"""
+        t = self._expr(e, bits)
+        text, p = t
+        return f'({text})' if p < prec else text
+
+    def _expr(self, e, bits=False):
+        k = e[0]
+        if k == 'c':
+            v = e[1]
+            if abs(v) >= 0x1000 and v % 10:
+                return (hex(v & 0xFFFFFFFF) if v < -0x100000 else ('-' if v < 0 else '') + '0x%X' % abs(v)).replace('0X', '0x'), 15 if v >= 0 else 14
+            return str(v), 15 if v >= 0 else 14
+        if k == 'v':
+            return self.var(e), 15
+        if k == 'unset':
+            return 'unset', 15
+        if k in ('sym', 'frame', '+', '*') and (k in ('sym', 'frame') or self.has_base(e)):
+            r = self.address(1, e, None, True) if k != 'frame' else None
+            if r:
+                return r[0], 15 if re.fullmatch(r'\w+', r[0]) else 14 if r[0][0] == '&' else 12
+            if k == 'sym':
+                n = self.w.label(self.d.program, e[1])
+                return n, 15
+            if k == 'frame':
+                return self.on_stack(e) or 'local', 14
+            if self.places and self.on_stack(e):
+                s = self.on_stack(e)
+                return s, 14 if s[0] == '&' else 12
+            if k == '+':
+                sym, const, terms = self.flat(e)
+                if sym is not None or any(q == ('frame',) for _, q in terms):
+                    base = self._expr(('sym', sym), False)[0] if sym is not None else 'local'
+                    rest = [q for q in terms if q[1] != ('frame',)]
+                    out = f'(u8 *){base}'
+                    z = min([c & -c for c, _ in rest] + [4]) if const % 4 == 0 else 1
+                    if rest and z > 1:
+                        x = None
+                        for c, q in rest:
+                            x = mul(q, c // z) if x is None else ('+', x, mul(q, c // z))
+                        out += f' + {self.expr(x, 13)} * {z}'
+                    elif rest:
+                        x = None
+                        for c, q in rest:
+                            x = mul(q, c) if x is None else ('+', x, mul(q, c))
+                        out += ' + ' + self.expr(x, 13)
+                    if const:
+                        out += f' {"+" if const > 0 else "-"} {abs(const)}'
+                    return out, 12
+        if k == 'callx':
+            return self.call(e[1][1]), 15
+        if k == 'ld':
+            text, t = self.lvalue(e[1], e[3], e[2])
+            if t and not bits and e[1] < 4:
+                want = e[2] is not False
+                s = self.w.types.get(t)
+                if s and bool(s[1]) != want:
+                    return f'({TYPE[e[1], want]}){text}', 14
+            return text, 14 if text[0] in '*(' else 15
+        if k == 'ext':
+            if self.typed(e[3]) == (e[1], e[2]):
+                return self._expr(e[3], bits)
+            if e[3][0] == '==' or e[3][0] in NEG:
+                return self._expr(e[3])
+            return f'({TYPE[e[1], e[2]]}){self.expr(e[3], 14, bits=True)}', 14
+        if k == 'neg':
+            return '-' + self.expr(e[1], 14, bits=bits), 14
+        if k == '~':
+            return '~' + self.expr(e[1], 14, bits=bits), 14
+        if k == '!':
+            return '!' + self.expr(e[1], 14), 14
+        if k in ('mulh', 'swapw', 'swapb', 'asm', 'odd', 'gbr', 'call', 'param'):
+            return f'{k}({", ".join(self.expr(x) if isinstance(x, tuple) else str(x) for x in e[1:])})', 15
+        p = PREC[k]
+        if k in ('+', '-') and any(x[0] == 'v' and self.types.get(self.key(x), '').endswith(' *') for x in e[1:]):
+            f = lambda x: '(s32)' + self.var(x) if x[0] == 'v' and self.types.get(self.key(x), '').endswith(' *') else self.expr(x, 13)
+            if e[2][0] == 'c' and e[2][1] < 0 and k == '+':
+                return f'{f(e[1])} - {-e[2][1]}', 12
+            return f'{f(e[1])} {k} {f(e[2])}', 12
+        if k in ('==', '!=') and e[2] == C(0):
+            x = e[1]
+            if self.boolean:
+                return (self._expr(x, True) if k == '!=' else ('!' + self.expr(x, 14, bits=True), 14))
+        if k == '+' and e[2][0] == 'c' and e[2][1] < 0:
+            return f'{self.expr(e[1], 12, bits=bits)} - {self.expr(C(-e[2][1]))}', 12
+        o = k.rstrip('u')
+        low = bits and k in ('+', '-', '*', '&', '|', '^') or k == '&' and e[2][0] == 'c' and 0 <= e[2][1] < 0x8000
+        a = self.expr(e[1], p if p not in MIX else max(p, 12), bits=low)
+        b = self.expr(e[2], p + 1 if p not in MIX else max(p, 12) + (e[2][0] != k), bits=low)
+        if k.endswith('u'):
+            if not (self.small(e[1]) and (o in ('>>', '/') or self.small(e[2]))):
+                a = '(u32)' + self.expr(e[1], 14)
+        if k == '+' and e[2][0] == '-' and False:
+            pass
+        return f'{a} {o} {b}', p
+
+    boolean = False
+
+    def small(self, e):
+        """Never negative, by its type"""
+        if e[0] == 'c':
+            return e[1] >= 0
+        t = self.typed(e)
+        return bool(t and t[0] < 4 and not t[1]) or e[0] == 'ld' and e[1] < 4 and e[2] is False
+
+    def has_base(self, e):
+        sym, const, terms = self.flat(e)
+        if sym is not None:
+            return True
+        return any(k == 1 and (x == ('frame',) or x[0] == 'v' and self.types.get(self.key(x), '').endswith(' *') or
+                               x[0] == 'ld' and x[1] == 4 and (self.lvalue(4, x[3], x[2])[1] or '').endswith('*')) for k, x in terms)
+
+    def cond(self, e):
+        if e[0] == '&&' or e[0] == '||':
+            p = PREC[e[0]]
+            sides = []
+            for x in e[1:]:
+                t = self.cond(x)
+                sides.append(f'({t})' if x[0] in ('&&', '||') and x[0] != e[0] else t)
+            return f' {e[0]} '.join(sides)
+        self.boolean = True
+        t = self._expr(e)[0]
+        self.boolean = False
+        return t
+
+    # statements
+
+    def statements(self, b):
+        out = []
+        code = self.d.code[b]
+        k = 0
+        while k < len(code):
+            op, a, _ = code[k]
+            chain = [op]
+            while op[0] == 'store' and k + 1 < len(code) and code[k + 1][0][0] == 'store' and code[k + 1][0][3] == op[3] \
+                    and self.d.loaded.get(code[k + 1][1], 1 << 40) < self.d.loaded.get(code[k][1], 0) and 'chain' not in self.d.options:
+                k += 1
+                chain.append(code[k][0])
+            if op[0] == 'set' and op[2][0] == 'c' and k + 1 < len(code) and code[k + 1][0][0] == 'set' and code[k + 1][0][2] == op[2] \
+                    and self.d.copied.get(code[k + 1][0][1]) == op[1] and 'chain' not in self.d.options:
+                self.assigned.add(self.key(('v', frozenset([code[k + 1][0][1]]))))
+                out.append(f"{self.var(('v', frozenset([code[k + 1][0][1]])))} = {self.statement(op)}")
+                k += 2
+                continue
+            if len(chain) > 1:
+                last = self.statement(chain[0])
+                for o in chain[1:]:
+                    last = self.lvalue(o[1], o[2], None)[0] + ' = ' + last
+                out.append(last)
+            else:
+                out.append(self.statement(op))
+            k += 1
+        return out
+
+    def statement(self, op):
+        if op[0] == 'store':
+            size, at, e = op[1:]
+            left, t = self.lvalue(size, at, None)
+            return self.assign(left, ('ld', size, None, at), e, bits=size < 4)
+        if op[0] == 'set':
+            v = ('v', frozenset([op[1]]))
+            k = self.key(v)
+            self.assigned.add(k)
+            e = op[2]
+            t = self.w.types.get(self.types.get(k))
+            if e[0] == 'ext' and t and (e[1], e[2]) == (t[0], bool(t[1])):
+                e = e[3]
+            return self.assign(self.var(v), v, e, bits=bool(t and t[0] < 4))
+        call = self.call(op)
+        v = ('v', frozenset([op[1]]))
+        if op[1] in self.used:
+            self.assigned.add(self.key(v))
+            return f'{self.var(v)} = {call};'
+        return call + ';'
+
+    def call(self, op):
+        target, args = op[2], op[3]
+        sig = {}
+        if target[0] == 'sym':
+            name = self.w.label(self.d.program, target[1])
+            own = (self.w.owner(self.d.program, target[1]), target[1])
+            self.calls[name] = target[1]
+            sig = self.w.args.get(own, {})
+            at = lambda x: x[3][2][1] if x[0] == 'ld' and x[1] == 4 and x[3][0] == '+' and x[3][1] == ('frame',) and x[3][2][0] == 'c' else \
+                0 if x[0] == 'ld' and x[1] == 4 and x[3] == ('frame',) else None
+            n = 1
+            while n < len(args) and at(args[0]) is not None and at(args[n]) == at(args[0]) + 4 * n:
+                n += 1
+            if n > 1:
+                e = ('frame',) if not at(args[0]) else ('+', ('frame',), C(at(args[0])))
+                text = self.on_stack(e)
+                self.blocks.add(4 * n)
+                rest = ', '.join(self.expr(x) for x in args[n:])
+                if op[4] in (0, 1):
+                    self.my_register.setdefault(name, []).append(op[4])
+                return f'{name}(*(Block{4 * n} *){text}{", " if rest else ""}{rest})'
+            for k, x in enumerate(args):
+                p = self.points(x)
+                if p:
+                    self.w.seen_args.setdefault(own, {}).setdefault(k, set()).add(p + ' *')
+                elif x != C(0):
+                    self.w.seen_args.setdefault(own, {}).setdefault(k, set()).add(None)
+            if op[4] in (0, 1):
+                self.w.by_register.setdefault(name, []).append(op[4])
+                self.my_register.setdefault(name, []).append(op[4])
+        else:
+            name = f'(*{"(void (*)())"}{self.expr(target, 14)})'
+            if target[0] == 'ld':
+                name = f'(*(void (**)()){self.paren(self.address_text(target[3]))})'
+        return f'{name}({", ".join(self.expr(x, bits=sig.get(k) in ("s16", "u16", "s8", "u8")) for k, x in enumerate(args))})'
+
+    def address_text(self, e):
+        r = self.address(1, e, None, True)
+        return r[0] if r else self.expr(e)
+
+    def step(self, same, e):
+        """v + 4 with v an int * is v + 1"""
+        t = self.types.get(self.key(same), '') if same[0] == 'v' else ''
+        if t.endswith(' *') and e[0] == '+' and e[1][0] == 'v' and e[2][0] == 'c':
+            z = self.w.types.get(t[:-2], (0,))[0] or self.w.struct.get(t[:-2], (0,))[0]
+            if z and e[2][1] % z == 0:
+                return ('+', e[1], C(e[2][1] // z))
+        return e
+
+    def assign(self, left, same, e, bits):
+        if same[0] == 'v' and e[0] == '+' and self.alike(e[1], same):
+            e = self.step(same, e)
+        if e[0] in ('+', '-', '&', '|', '^', '*', '<<', '>>') and self.alike(e[1], same):
+            o = e[0]
+            x = e[2]
+            if o == '+' and x[0] == 'c':
+                if abs(x[1]) == 1:
+                    return left + ('++;' if x[1] > 0 else '--;')
+                if x[1] < 0:
+                    return f'{left} -= {self.expr(C(-x[1]))};'
+            return f'{left} {o}= {self.expr(x, bits=bits)};'
+        if e[0] in ('+', '|', '&', '^') and self.alike(e[2], same):
+            return f'{left} {e[0]}= {self.expr(e[1], bits=bits)};'
+        return f'{left} = {self.expr(e, bits=bits)};'
+
+    def alike(self, a, b):
+        if a[0] == 'v' and b[0] == 'v':
+            return self.key(a) == self.key(b)
+        if a[0] == 'ld' and b[0] == 'ld':
+            return a[1] == b[1] and a[3] == b[3]
+        return a[0] == 'ext' and b[0] != 'ext' and self.alike(a[3], b)
+
+    # blocks to if, while, for, switch
+
+    def collapse(self):
+        """&& and ||; empty blocks away"""
+        d = self.d
+
+        def thread(b, seen=()):
+            while b in d.code and not d.code[b] and d.next[b][0] == 'go' and d.next[b][1] in d.code and d.next[b][1] != b and b not in seen:
+                seen = seen + (b,)
+                b = d.next[b][1]
+            return b
+        change = True
+        while change:
+            change = False
+            for b in d.order:
+                n = d.next[b]
+                if n[0] == 'go' and thread(n[1]) != n[1]:
+                    d.next[b] = ('go', thread(n[1]))
+                    change = True
+                elif n[0] == 'if':
+                    t, f = thread(n[2]), thread(n[3])
+                    if (t, f) != n[2:4]:
+                        d.next[b] = ('if', n[1], t, f, n[4])
+                        change = True
+                    if n[1] is not None:
+                        # the condition as it is for n[2]
+                        d.next[b] = ('if', None, t, f, n[4] if n[1] else neg_cond(n[4]))
+                elif n[0] == 'switch':
+                    x = [thread(x) for x in n[1]]
+                    if x != n[1] or len(n) > 4 and thread(n[4]) != n[4]:
+                        d.next[b] = ('switch', x, n[2]) + n[3:4] + tuple(thread(x) for x in n[4:])
+                        change = True
+            self.reach()
+            preds = self.preds()
+            for b in list(d.order):
+                if b not in d.code:
+                    continue
+                n = d.next[b]
+                if n[0] == 'go' and n[1] != d.start and n[1] != b and len(preds[n[1]]) == 1:
+                    c = n[1]
+                    d.code[b] = d.code[b] + d.code[c]
+                    d.last[b] = d.last[c]
+                    d.next[b] = d.next[c]
+                    del d.code[c]
+                    d.order.remove(c)
+                    change = True
+                    break
+                if n[0] == 'if' and n[4][0] in ('>u', '<=u') and n[4][2][0] == 'c':
+                    c, other = (n[3], n[2]) if n[4][0] == '>u' else (n[2], n[3])
+                    m = d.next.get(c)
+                    if c in d.code and not d.code[c] and m[0] == 'switch' and len(m) == 4 and len(preds[c]) == 1 and len(m[1]) == n[4][2][1] + 1 \
+                            and self.d.same([m[3], n[4][1]]):
+                        d.next[b] = m + (other,)
+                        d.order.remove(c)
+                        del d.code[c]
+                        change = True
+                        break
+                if n[0] != 'if' or n[2] == n[3]:
+                    if n[0] == 'if':
+                        d.next[b] = ('go', n[2])
+                        change = True
+                    continue
+                for way in (2, 3):
+                    c, other = n[way], n[5 - way]
+                    if c == b or c not in d.code or d.code[c] or len(preds[c]) != 1 or d.next[c][0] != 'if':
+                        continue
+                    m = d.next[c]
+                    if other not in m[2:4]:
+                        continue
+                    first = n[4] if way == 2 else neg_cond(n[4])      # true: go on to c
+                    if m[2] == other:
+                        e = ('||', self.negate(first), m[4])
+                        d.next[b] = ('if', None, m[2], m[3], e)
+                    else:
+                        e = ('&&', first, m[4])
+                        d.next[b] = ('if', None, m[2], m[3], e)
+                    d.order.remove(c)
+                    del d.code[c]
+                    change = True
+                    break
+                if change:
+                    break
+
+    def negate(self, e):
+        if e[0] == '&&':
+            return ('||', self.negate(e[1]), self.negate(e[2]))
+        if e[0] == '||':
+            return ('&&', self.negate(e[1]), self.negate(e[2]))
+        return neg_cond(e)
+
+    def reach(self):
+        d = self.d
+        seen, todo = {d.start}, [d.start]
+        while todo:
+            for y in self.succ(todo.pop()):
+                if y not in seen:
+                    seen.add(y)
+                    todo.append(y)
+        for b in d.order:
+            if b not in seen:
+                d.code.pop(b, None)
+        d.order = [b for b in d.order if b in seen]
+
+    def succ(self, b):
+        n = self.d.next[b]
+        out = [n[1]] if n[0] == 'go' else list(n[2:4]) if n[0] == 'if' else list(dict.fromkeys(list(n[1]) + list(n[4:]))) if n[0] == 'switch' else []
+        return [x for x in out if x in self.d.code]
+
+    def preds(self):
+        p = {b: [] for b in self.d.order}
+        for b in self.d.order:
+            for x in self.succ(b):
+                p[x].append(b)
+        return p
+
+    def dominators(self, order, succ, start):
+        preds = {b: [] for b in order}
+        for b in order:
+            for x in succ(b):
+                if x in preds:
+                    preds[x].append(b)
+        full = set(order)
+        dom = {b: set(full) for b in order}
+        dom[start] = {start}
+        change = True
+        while change:
+            change = False
+            for b in order:
+                if b == start:
+                    continue
+                s = None
+                for p in preds[b]:
+                    s = set(dom[p]) if s is None else s & dom[p]
+                s = (s or set()) | {b}
+                if s != dom[b]:
+                    dom[b] = s
+                    change = True
+        return dom
+
+    def text(self):
+        d = self.d
+        self.used = set()
+        for b in d.order:
+            for op, _, _ in d.code[b]:
+                for e in d.inputs(op):
+                    for v in parts(e, 'v'):
+                        self.used |= v[1]
+            for e in d.next[b][1:]:
+                if isinstance(e, tuple) and e and isinstance(e[0], str):
+                    for v in parts(e, 'v'):
+                        self.used |= v[1]
+        self.assigned = set()
+        self.dom = self.dominators(d.order, self.succ, d.start)
+        end = 'end'
+        back = {b: [] for b in d.order + [end]}
+        for b in d.order:
+            for x in self.succ(b) or [end]:
+                back[x].append(b)
+        # every block must get to the end
+        reach, todo = {end}, [end]
+        while todo:
+            for y in back[todo.pop()]:
+                if y not in reach:
+                    reach.add(y)
+                    todo.append(y)
+        order = [end] + [b for b in reversed(d.order)]
+        self.pdom = self.dominators(order, lambda b: back[b], end)
+        self.loops = {}
+        for b in d.order:
+            for h in self.succ(b):
+                if h in self.dom[b]:
+                    body = self.loops.setdefault(h, {h})
+                    todo = [b]
+                    while todo:
+                        x = todo.pop()
+                        if x not in body:
+                            body.add(x)
+                            todo += [y for y in back[x]]
+        self.done, self.labels = set(), set()
+        out = self.region(d.start, None, None, None, 1)
+        while out and out[-1].strip() == 'return;' and out[-1].startswith('    return'):
+            out.pop()
+        out = [x for x in out if not (x.startswith('L_') and x[:-1] not in self.labels)]
+        ret = 's32' if d.value else 'void'
+        head = f'{ret} {self.name}({"Given_" + self.name + " " + self.given + (", " if self.params else "") if self.given else ""}{", ".join(self.decl(self.types[k], self.vars[k]) for k in self.params) or ("" if self.given else "void")})\n{{\n'
+        kinds = {}
+        for k in sorted(self.assigned):
+            if k not in self.params:
+                kinds.setdefault(self.types[k], []).append(self.vars[k])
+        for t, v in kinds.items():
+            head += '    ' + (t[:-2] + ' ' + ', '.join('*' + x for x in v) if t.endswith(' *') else t + ' ' + ', '.join(v)) + ';\n'
+        if d.taken:
+            head += ''.join(f'    {x[1]};\n' for x in self.places.values() if x[0] != self.given)
+        self.returns_value = d.value
+        return head + ('\n' if kinds or d.taken else '') + '\n'.join(out) + '\n}\n'
+
+    @staticmethod
+    def decl(t, n):
+        return t + n if t.endswith('*') else f'{t} {n}'
+
+    def ipdom(self, b):
+        s = self.pdom[b] - {b}
+        best = None
+        for x in s:
+            if best is None or len(self.pdom[x]) > len(self.pdom[best]):
+                best = x
+        return best
+
+    def region(self, b, stop, brk, cont, depth):
+        """The statements from b until stop; brk and cont: where break and continue go"""
+        d, out, ind = self.d, [], '    ' * depth
+        while b is not None and b != 'end':
+            first, self.inside = b == self.inside, None
+            if first:
+                pass
+            elif b == stop:
+                break
+            elif b == brk:
+                return out + [ind + 'break;']
+            elif b == cont:
+                return out + [ind + 'continue;']
+            elif b in self.done:
+                n = d.next[b]
+                if n[0] == 'ret' and len(d.code[b]) <= 2:
+                    for op, _, _ in d.code[b]:
+                        out.append(ind + self.statement(op))
+                    return out + [ind + (f'return {self.expr(n[1])};' if n[1] else 'return;')]
+                if n[0] == 'go' and len(d.code[b]) <= 4 and 'tails' not in d.options and b not in self.loops and n[1] not in self.loops:
+                    out += [ind + x for x in self.statements(b)]
+                    b = n[1]
+                    continue
+                l = 'L_%X' % int(b)
+                self.labels.add(l)
+                return out + [f'{ind}goto {l};']
+            if b in self.loops and not first:
+                text, b = self.loop(b, stop, depth)
+                out += text
+                continue
+            self.done.add(b)
+            out.append('L_%X:' % int(b))
+            out += [ind + x for x in self.statements(b)]
+            n = d.next[b]
+            if n[0] == 'ret':
+                return out + [ind + (f'return {self.expr(n[1])};' if n[1] else 'return;')]
+            if n[0] == 'go':
+                b = n[1]
+                continue
+            if n[0] == 'if':
+                text, b = self.choice(b, n, stop, brk, cont, depth)
+                out += text
+                continue
+            # switch
+            join = self.ipdom(b)
+            last = d.last[b]
+            out.append(f'{ind}switch ({self.expr(n[3]) if len(n) > 3 else "?"}) {{')
+            cases = {}
+            for k, t in enumerate(n[1]):
+                cases.setdefault(t, []).append(k)
+            if len(n) > 4:
+                if n[4] in cases:
+                    for k in cases[n[4]]:
+                        cases[n[4]] = []
+                if n[4] != join:
+                    cases.setdefault(n[4], []).append('default')
+                elif n[4] in cases:
+                    del cases[n[4]]
+            for t in sorted(cases):
+                for k in cases[t]:
+                    out.append(f'{ind}case {k}:' if k != 'default' else f'{ind}default:')
+                if t == join:
+                    out.append(f'{ind}    break;')
+                    continue
+                text = self.region(t, join, None, cont, depth + 1)
+                out += text
+                if not text or not re.match(r'\s*(return|goto|continue)\b', text[-1]):
+                    out.append(f'{ind}    break;')
+            out.append(ind + '}')
+            b = join
+        return out
+
+    inside = None
+
+    def switch_value(self, b):
+        """What the jump table is read with"""
+        for op, _, st in reversed(self.d.code[b]):
+            pass
+        v = getattr(self.d, 'switched', {}).get(b)
+        return self.expr(v) if v else '?'
+
+    def choice(self, b, n, stop, brk, cont, depth):
+        ind = '    ' * depth
+        t, f, c = n[2], n[3], n[4]
+        if brk is not None and brk in (t, f) and brk != stop:
+            if f == brk:
+                t, f, c = f, t, self.negate(c)
+            return [f'{ind}if ({self.cond(c)})', ind + '    break;'], f
+        join = self.ipdom(b)
+        if join is None:
+            join = 'end'
+        # the arm that comes first in memory is the one after the condition
+        if join == f or t < f and join != t:
+            t, f, c = f, t, self.negate(c)
+        # now f is the way the code falls into: `if (not c) {f} else {t}`
+        yes, no, c = f, t, self.negate(c)
+        if join == 'end' and stop is not None:
+            join2 = stop
+        else:
+            join2 = join
+        a = self.region(yes, join2, brk, cont, depth + 1) if yes != join2 else []
+        ends = a and re.match(r'\s*(return|goto|break|continue)\b', a[-1])
+        if no == join2:
+            return self.braced(f'{ind}if ({self.cond(c)})', a), (join2 if join2 != 'end' else None)
+        if ends and 'flip' in self.d.options and no not in (brk, cont, stop):
+            z = self.region(no, join2, brk, cont, depth + 1)
+            if len(z) and re.match(r'\s*(return|goto|break|continue)\b', z[-1]):
+                return self.braced(f'{ind}if ({self.cond(self.negate(c))})', z) + [x[4:] if x.startswith('    ') else x for x in a], None
+            return self.braced(f'{ind}if ({self.cond(c)})', a) + [x[4:] if x.startswith('    ') else x for x in z], (join2 if join2 != 'end' else None)
+        if ends:
+            return self.braced(f'{ind}if ({self.cond(c)})', a), no
+        z = self.region(no, join2, brk, cont, depth + 1)
+        out = self.braced(f'{ind}if ({self.cond(c)})', a)
+        if len(z) and z[0].startswith('L_') and len(z) > 1 and re.match(r'\s*if ', z[1]) and self.whole_if(z[1:], depth + 1):
+            rest = [x[4:] if x.startswith('    ') else x for x in z[1:]]
+            tail = [f'{ind}else {rest[0].strip()}'] + rest[1:]
+        else:
+            tail = self.braced(f'{ind}else', z)
+        if out[-1] == ind + '}':
+            out[-1] = ind + '} ' + tail[0].strip()
+            tail = tail[1:]
+        return out + tail, (join2 if join2 != 'end' else None)
+
+    def whole_if(self, z, depth):
+        ind = '    ' * depth
+        for x in z[1:]:
+            if x.startswith(ind) and x[len(ind)] not in ' }' and not x[len(ind):].startswith('else'):
+                return False
+        return sum(1 for x in z if x.startswith(ind + 'if ')) == 1
+
+    def braced(self, head, body):
+        if len([x for x in body if not x.startswith('L_')]) == 1:
+            return [head] + body
+        return [head + ' {'] + body + [head[:len(head) - len(head.lstrip())] + '}']
+
+    def loop(self, h, stop, depth):
+        d, ind = self.d, '    ' * depth
+        body = self.loops[h]
+        exits = [x for b in sorted(body) for x in self.succ(b) if x not in body]
+        latches = [b for b in body if h in self.succ(b)]
+        follow = None
+        n = d.next[latches[0]] if len(latches) == 1 else None
+        if n and n[0] == 'if':
+            follow = n[3] if n[2] == h else n[2]
+        elif exits:
+            follow = max(set(exits), key=lambda x: (exits.count(x), x))
+        latch = latches[0] if len(latches) == 1 else None
+        if latch is not None and n[0] == 'if' and follow not in body:
+            c = n[4] if n[2] == h else self.negate(n[4])
+            if latch == h:
+                self.done.add(h)
+                text = [ind + '    ' + x for x in self.statements(h)]
+            else:
+                self.inside = h
+                text = self.region(h, latch, follow, latch, depth + 1)
+                text += ['L_%X:' % int(latch)] if 'L_%X' % int(latch) in self.labels else []
+                text += [ind + '    ' + x for x in self.statements(latch)]
+                self.done.add(latch)
+            return [ind + 'do {'] + text + [f'{ind}}} while ({self.cond(c)});'], follow
+        self.inside = h
+        text = self.region(h, None, follow, h, depth + 1)
+        if text and text[-1].strip() == 'continue;':
+            text.pop()
+        return [ind + 'for (;;) {'] + text + [ind + '}'], follow
+
+
+def tidy(text):
+    """do-while with a count to for"""
+    lines = text.split('\n')
+    k = 0
+    while k < len(lines):
+        r = re.match(r'( *)do \{$', lines[k])
+        if r:
+            ind = r[1]
+            end = next(j for j in range(k + 1, len(lines)) if lines[j].startswith(ind + '} while ('))
+            c = lines[end][len(ind) + 9:-2]
+            step = lines[end - 1].strip()
+            g = re.match(r'(\w+)(\+\+|--| \+= \S+| -= \S+);$', step)
+            if g and end > k + 2 and re.search(r'\b%s\b' % g[1], c):
+                v = g[1]
+                start = None
+                for j in range(k - 1, max(-1, k - 8), -1):
+                    s = re.fullmatch(r'%s(%s = [^;]*);' % (ind, v), lines[j])
+                    if s:
+                        between = '\n'.join(lines[j + 1:k])
+                        if v not in re.findall(r'\w+', between) and not re.search(r'[{}]|\b(if|else)\b', between):
+                            start = j
+                        break
+                    if re.search(r'[{}]|^L_', lines[j]):
+                        break
+                guard = None
+                if start is None:
+                    # if (0 < n) do ... : a for whose first test isn't known
+                    pass
+                body = lines[k + 1:end - 1]
+                if any(re.match(r'\s*continue;', x) for x in body):
+                    pass
+                head = f'{ind}for ({lines[start].strip()[:-1] if start is not None else ""}; {c}; {step[:-1]}) {{'
+                lines[k:end + 1] = [head] + body + [ind + '}']
+                if start is not None:
+                    del lines[start]
+                    k -= 1
+        k += 1
+    k = 0
+    while k + 1 < len(lines):
+        r = re.match(r'( *)if \((.*)\) \{$', lines[k])
+        if r and lines[k + 1] == r[1] + '    do {':
+            end = next(j for j in range(k + 2, len(lines)) if lines[j].startswith(r[1] + '    } while ('))
+            if lines[end] == f'{r[1]}    }} while ({r[2]});' and lines[end + 1] == r[1] + '}':
+                lines[k:end + 2] = [f'{r[1]}while ({r[2]}) {{'] + [x[4:] for x in lines[k + 2:end]] + [r[1] + '}']
+        k += 1
+    # the test before a loop is its own first one
+    k = 0
+    while k + 2 < len(lines):
+        r = re.match(r'( *)if \((.*)\) \{$', lines[k])
+        g = re.match(r' *for \(; (.*); (\w+)(\S*.*)\) \{$', lines[k + 1])
+        if r and g:
+            end = next((j for j in range(k + 2, len(lines)) if lines[j] == r[1] + '    }'), None)
+            if end and lines[end + 1] == r[1] + '}':
+                v = g[2]
+                if r[2] == g[1]:
+                    lines[k:end + 2] = [x[4:] for x in lines[k + 1:end + 1]]
+                    continue
+                for j in range(k - 1, max(-1, k - 12), -1):
+                    s = re.fullmatch(r' *%s = ([^;]*);' % v, lines[j])
+                    if s:
+                        first = re.sub(r'\b%s\b' % v, s[1], g[1])
+                        flip = lambda x: re.sub(r'^(.*) (<=?|>=?) (.*)$', lambda q: f'{q[3]} {dict(zip(("<", ">", "<=", ">="), (">", "<", ">=", "<=")))[q[2]]} {q[1]}', x)
+                        if r[2] in (first, flip(first)):
+                            lines[k:end + 2] = [f'{r[1]}for ({v} = {s[1]}; {g[1]}; {v}{g[3]}) {{'] + [x[4:] for x in lines[k + 2:end]] + [r[1] + '}']
+                            del lines[j]
+                            k -= 1
+                        break
+        k += 1
+    return '\n'.join(lines)
+
+
+def externs(w, x):
+    """The declarations a drafted routine needs"""
+    out = [f'typedef struct {{ s32 x[{b // 4}]; }} Block{b};' for b in sorted(x.blocks)] + ([x.own_struct] if x.own_struct else [])
+    for n, t in sorted(x.externs.items()):
+        if t:
+            out.append(t + ';')
+    for n in sorted(x.w.votes_of(x)):
+        t, many = w.voted(n)
+        out.append(f'extern {t} {n}{"[]" if many else ""};')
+    for n, a in sorted(x.calls.items()):
+        if n in w.known_functions or n == x.name:
+            continue
+        r = x.my_register.get(n) or w.by_register.get(n, [])
+        out.append(f'extern {"s32" if r and r.count(0) * 2 >= len(r) else "void"} {n}();')
+    return '\n'.join(out)
+
+
+def _voted(self, name):
+    v = self.votes.get(name, set())
+    kinds = {x for x in v if x != 'array'}
+    sizes = {x[0] for x in kinds}
+    if len(sizes) != 1:
+        return ('u8', True)
+    size = next(iter(sizes))
+    s = False if (size, False) in kinds else True
+    return TYPE[size, s if size < 4 else True], 'array' in v
+
+
+def _votes_of(self, x):
+    return [n for n in x.names_seen]
+
+
+World.voted = _voted
+World.votes_of = _votes_of
+
+
+def draft(w, program, start, options=(), times=2):
+    """(declarations, text)"""
+    name = w.label(program, start)
+    for _ in range(times):      # the second time with the types the first has found
+        d = Drafter(w, program, start, options)
+        x = Writer(d, name)
+        text = x.text()
+    x.names_seen = {n for n in w.votes if re.search(r'\b%s\b' % n, text) and n not in w.known}
+    return externs(w, x), tidy(re.sub(r'(?m)^(L_\w+:)$', r'\1', text))
+
+
+def prepare(w):
+    w.args, w.seen_args, w.by_register, w.votes, w.known, w.known_functions = {}, {}, {}, {}, {}, {}
+    for path in glob.glob(os.path.join(disc.ROOT, 'match', '*.h')):
+        with open(path) as f:
+            for r in re.finditer(r'(?m)^extern (?:volatile )?(\w+) (\**)(\w+)((?:\[\w*\])*);', f.read()):
+                w.known[r[3]] = (r[1] + (' ' + r[2] if r[2] else ''), bool(r[4]))
+    w.returns = {}
+    w.program_pointers = True
+    w.param_types = {}
+
+
+def main():
+    w = World()
+    prepare(w)
+    program = sys.argv[1]
+    by = {n: a for a, n in w.names[program].items()}
+    for n in sys.argv[2:]:
+        a = by.get(n) or int(n.split('_')[-1], 16)
+        e, t = draft(w, program, a)
+        print(e + '\n\n' + t)
+
+
+if __name__ == '__main__':
+    main()

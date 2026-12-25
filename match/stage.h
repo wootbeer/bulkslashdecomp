@@ -2,9 +2,9 @@
 #include "game.h"
 
 typedef struct {
-    u16 flags;                      /* 1 in use, 2 root, 4 child, 0x8000 drawn, 0x80 sprite, 0x10 parts share damage */
+    s16 flags;                      /* 1 in use, 2 root, 4 child, 0x8000 drawn, 0x80 sprite, 0x10 parts share damage */
     u16 hit;                        /* 0x80 by the player, 0x8000 by a shot of the player's, 0x4000 by an enemy's, 0x100 off screen */
-    u16 matrix_flags;
+    s16 matrix_flags;
     u16 hit_by;                     /* what can hit it */
     u16 kind;
     s16 number;                     /* in the stage's map; 0x8000 keeps it */
@@ -43,7 +43,7 @@ typedef struct {
 } Object; /* objects[112] */
 
 typedef struct {
-    u16 flags;
+    s16 flags;
     u16 hit;
     u16 hits;                       /* 0x80 the player, 0x8000 can be shot down */
     u16 kind;
@@ -70,9 +70,9 @@ typedef struct {
 } Shot; /* shots[64] */
 
 typedef struct {
-    u16 flags;
+    s16 flags;
     u16 hit;
-    u16 matrix_flags;
+    s16 matrix_flags;
     u16 hits;                       /* what it can hit */
     u16 kind;
     s16 radius;
@@ -105,7 +105,7 @@ typedef struct {
 } PlayerShot; /* player_shots[48] */
 
 typedef struct {
-    u16 flags;
+    s16 flags;
     s16 age;
     Vector position;
     Vector scale;
@@ -118,7 +118,7 @@ typedef struct {
 } Spark; /* sparks[124] */
 
 typedef struct {
-    u16 flags;
+    s16 flags;
     s16 age;
     Vector position;
     FIXED speed;
@@ -129,7 +129,7 @@ typedef struct {
 } WeatherPart; /* weather[146] */
 
 typedef struct {
-    u16 flags;
+    s16 flags;
     u16 hit;
     s16 unknown_04, unknown_06;
     Vector position;
@@ -194,3 +194,7 @@ typedef struct {
     FIXED z;
     s16 map_x, map_y;
 } Target; /* targets[16] */
+
+extern volatile s16 slave_steps;
+extern s16 *height_map;
+extern u16 text_screen[];

@@ -41,7 +41,11 @@ def compile_all(sources, work, quiet=False):
     bat = ['@echo off']
     for i, (path, flags) in enumerate(sources):
         shutil.copy(path, os.path.join(work, f'F{i}.C'))
-        bat.append(f'CPP.EXE -undef -I. F{i}.C F{i}.I > F{i}.LOG')
+        if quiet:       # drafts: this machine's own preprocessor, for speed
+            subprocess.run([build.PREFIX + 'cpp' if shutil.which(build.PREFIX + 'cpp') else 'cpp', '-undef', '-nostdinc', '-P', '-I', MATCH, path,
+                            os.path.join(work, f'F{i}.I')], stderr=subprocess.DEVNULL)
+        else:
+            bat.append(f'CPP.EXE -undef -I. F{i}.C F{i}.I > F{i}.LOG')
         bat.append(f'CC1.EXE -quiet {flags} F{i}.I -o F{i}.S >> F{i}.LOG')
         if os.path.getsize(path) == 0:
             sys.exit(f'{path} is empty')
@@ -50,7 +54,7 @@ def compile_all(sources, work, quiet=False):
     env = dict(os.environ, SDL_VIDEODRIVER='dummy', SDL_AUDIODRIVER='dummy')
     conf = os.path.join(work, 'dosbox.cfg')
     with open(conf, 'w') as f:
-        f.write('[cpu]\ncore=dynamic\ncycles=max\n[dosbox]\nmemsize=32\n')
+        f.write('[cpu]\ncore=dynamic\ncycles=fixed 500000\n[dosbox]\nmemsize=32\n')
     try:
         subprocess.run([os.environ.get('DOSBOX', 'dosbox'), '-conf', conf, '-c', f'mount c "{work}"', '-c', 'c:',
                         '-c', 'RUN.BAT', '-c', 'exit'], env=env, timeout=60 + 10 * len(sources),
