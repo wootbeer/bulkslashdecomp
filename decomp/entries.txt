@@ -1,3 +1,20 @@
 # Code that tools/codemap.py can't find by following the program, by module. An address each.
 [main]
 06004000        # the disc's first file is loaded here and started
+# SGL's, that only the overlays call; most run into the routine after them
+0601D4C8        # slCharRbg0
+0601D4D4        # slCharNbg0
+0601D4E0        # slCharNbg1
+0601D4EC        # slCharNbg2
+0601D530        # slPageNbg1
+0601D538        # slPageNbg2
+0601D842        # slCashPurge, in the middle of slDMACopy
+0601EDAC        # sl1MapRA
+0601EF32        # slUnitMatrix, in slPushUnitMatrix
+# GCC's shifts to the right: each runs into the ones for fewer places
+06014A10
+06014A1C
+06014A20
+06014A38
+06014A3A
+06014A40

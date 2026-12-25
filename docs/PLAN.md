@@ -15,7 +15,7 @@
 ## 3. C that compiles to the same bytes
 - [x] The compiler: Cygnus 2.7-96Q3, with `-m2` and `-O` (see [NOTES.md](NOTES.md))
 - [x] A tool that compiles C and compares it with the original, routine by routine (`tools/cmatch.py`)
-- [x] Files, overlays, the soft reset: 30 routines
+- [x] `1ST.BIN` from its start to the voices (`06004000`-`06007064`): the game's flow, files, sounds, colors. 75 routines, 12 KB
 - [ ] The rest of the game's own routines. SGL is written in assembly and stays so
 - [ ] A copy for history, before any modern feature: branch `original-named`
 

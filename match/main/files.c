@@ -11,10 +11,10 @@ typedef struct {
     int unused;
 } Section;
 
-extern GfsHn data_06023530;     /* the overlay's file, open */
-extern Section data_06023640[]; /* its sections */
+extern GfsHn overlay_file;     /* the overlay's file, open */
+extern Section sections[]; /* its sections */
 extern int ram_060B8000[];      /* where its first sector is read */
-extern s16 data_0602343C, data_06023616;
+extern s16 section_loading, section_wanted;
 extern void slSynch(void);
 
 typedef struct {
@@ -25,12 +25,12 @@ typedef struct {
 
 extern DirTable data_060235F0;
 extern char data_06022090[], data_06022520[];
-extern int data_060235EC, data_060235D4, data_0602353C;
+extern int voice_file, data_060235D4, cd_music_file;
 extern void (*BIOS_EXIT_TO_CDPLAYER)(void);
 extern int GFS_Init(int max, void *work, DirTable *dir);
 extern void GFS_SetErrFunc(void (*f)(void *, int), void *object);
-extern int sub_0601D796(int x, int y);  /* where a place on the text screen is */
-extern void sub_0601D7CC(char *text, int at);
+extern int slLocate(int x, int y);  /* where a place on the text screen is */
+extern void slPrint(char *text, int at);
 
 void file_error(void *object, int error)
 {
@@ -44,25 +44,25 @@ void init_files(void)
     data_060235F0.names = data_06022090;
     data_060235F0.max = 48;
     if (GFS_Init(4, data_06022520, &data_060235F0) < 0) {
-        sub_0601D7CC("Error File Open", sub_0601D796(9, 3));
+        slPrint("Error File Open", slLocate(9, 3));
         return;
     }
     GFS_SetErrFunc(file_error, 0);
-    data_06023530 = 0;
-    data_060235EC = 0;
+    overlay_file = 0;
+    voice_file = 0;
     data_060235D4 = 0;
-    data_0602353C = 0;
-    data_0602343C = data_06023616 = 0;
+    cd_music_file = 0;
+    section_loading = section_wanted = 0;
 }
 
-void sub_060043B8(GfsHn gfs, int read, int trans)
+void set_cd_buffer(GfsHn gfs, int read, int trans)
 {
     GFS_SetTmode(gfs, 1);
     GFS_SetReadPara(gfs, read / SECTOR);
     GFS_SetTransPara(gfs, trans / SECTOR);
 }
 
-void sub_06004420(GfsHn gfs, int read, int trans)
+void set_cd_buffer_dma(GfsHn gfs, int read, int trans)
 {
     GFS_SetTmode(gfs, 3);
     GFS_SetReadPara(gfs, read / SECTOR);
@@ -102,7 +102,7 @@ void load_file(char *name, void *to)
         ;
 }
 
-int sub_06004570(GfsHn gfs, Section *s)
+int read_section(GfsHn gfs, Section *s)
 {
     while (GFS_Seek(gfs, s->first, 0) < 0)
         ;
@@ -111,7 +111,7 @@ int sub_06004570(GfsHn gfs, Section *s)
     return 0;
 }
 
-int sub_060045C0(GfsHn gfs, Section *s)
+int read_next_section(GfsHn gfs, Section *s)
 {
     while (GFS_Fread(gfs, s->sectors, s->to, s->sectors * SECTOR) < 0)
         ;
@@ -124,129 +124,129 @@ void load_overlay(char *name, s8 count)
     int i, n, sectors;
     int *p;
 
-    while ((data_06023530 = open_file(name)) == 0)
+    while ((overlay_file = open_file(name)) == 0)
         slSynch();
-    sub_060043B8(data_06023530, 0x100000, 0x100000);
-    while (GFS_Fread(data_06023530, 1, ram_060B8000, 2 * SECTOR) < 0)
+    set_cd_buffer(overlay_file, 0x100000, 0x100000);
+    while (GFS_Fread(overlay_file, 1, ram_060B8000, 2 * SECTOR) < 0)
         ;
     sectors = 0;
     n = 0;
     p = ram_060B8000;
     while (*p > 0) {
-        data_06023640[n].first = *p++;
-        data_06023640[n].sectors = *p++;
-        data_06023640[n].to = (void *)*p++;
-        sectors += data_06023640[n].sectors;
+        sections[n].first = *p++;
+        sections[n].sectors = *p++;
+        sections[n].to = (void *)*p++;
+        sectors += sections[n].sectors;
         p++;
         n++;
     }
     if (count >= 0) {
-        while (GFS_Seek(data_06023530, 1, 0) < 0)
+        while (GFS_Seek(overlay_file, 1, 0) < 0)
             ;
-        while (GFS_NwCdRead(data_06023530, sectors + 1) < 0)
+        while (GFS_NwCdRead(overlay_file, sectors + 1) < 0)
             ;
         if (count != 0 && n > count)
             n = count;
         for (i = 0; i < n; i++) {
-            sub_060045C0(data_06023530, &data_06023640[i]);
+            read_next_section(overlay_file, &sections[i]);
             slSynch();
         }
-        data_06023530 = close_file(data_06023530);
+        overlay_file = close_file(overlay_file);
         slSynch();
     }
 }
 
-void sub_06004724(u8 i)
+void read_section_again(u8 i)
 {
-    if (data_06023530)
-        sub_06004570(data_06023530, &data_06023640[i]);
+    if (overlay_file)
+        read_section(overlay_file, &sections[i]);
 }
 
 /* The background loader: a section comes 8 sectors at a time while the game goes on */
 #define PART (8 * SECTOR)
 #define BUFFER ((void *)0x260BA000)
 
-extern s16 data_06023F3A, data_06023F12;    /* the music needs the CD */
-extern char *data_06022514;                 /* where the next part goes */
-extern int data_06023568;                   /* bytes left */
-extern Section data_06023630[];             /* sections - 1 */
-extern void sub_0601D7E8(void *from, void *to, int size);
-extern void sub_0601D76C(void);
+extern s16 voice_starting, voice_playing;    /* the music needs the CD */
+extern char *section_to;                 /* where the next part goes */
+extern int section_left;                   /* bytes left */
+extern Section button_down_2[];             /* sections - 1 */
+extern void slDMACopy(void *from, void *to, int size);
+extern void slDMAWait(void);
 
-int sub_06004754(Section *s)
+int section_load_start(Section *s)
 {
-    if (data_06023F3A || data_06023F12 || data_0602343C)
+    if (voice_starting || voice_playing || section_loading)
         return -1;
-    if (data_06023530) {
-        data_06022514 = s->to;
-        data_06023568 = s->sectors * SECTOR;
-        while (GFS_Seek(data_06023530, s->first, 0) < 0)
+    if (overlay_file) {
+        section_to = s->to;
+        section_left = s->sectors * SECTOR;
+        while (GFS_Seek(overlay_file, s->first, 0) < 0)
             ;
-        while (GFS_NwCdRead(data_06023530, s->sectors + 4) < 0)
+        while (GFS_NwCdRead(overlay_file, s->sectors + 4) < 0)
             ;
-        while (GFS_NwFread(data_06023530, 8, BUFFER, PART))
+        while (GFS_NwFread(overlay_file, 8, BUFFER, PART))
             ;
-        data_0602343C = 1;
+        section_loading = 1;
     }
     return 0;
 }
 
-int sub_06004814(int i)
+int section_load(int i)
 {
-    return sub_06004754(&data_06023640[i]);
+    return section_load_start(&sections[i]);
 }
 
-int sub_06004838(int i)
+int section_load_later(int i)
 {
-    if (data_06023616 || data_06023F3A || data_06023F12)
+    if (section_wanted || voice_starting || voice_playing)
         return -1;
-    data_06023616 = i + 1;
+    section_wanted = i + 1;
     return 0;
 }
 
-int sub_06004874(void)
+int section_load_task(void)
 {
     int mode, size;
 
-    if (data_06023530 && data_0602343C) {
-        GFS_NwExecOne(data_06023530);
-        GFS_NwGetStat(data_06023530, &mode, &size);
+    if (overlay_file && section_loading) {
+        GFS_NwExecOne(overlay_file);
+        GFS_NwGetStat(overlay_file, &mode, &size);
         if (mode == 0) {
             mode = 1;
-            size = data_06023568;
+            size = section_left;
         }
         if (mode == 1) {
             mode = PART;
-            if (mode > data_06023568)
-                mode = data_06023568;
+            if (mode > section_left)
+                mode = section_left;
             if (size >= mode) {
-                sub_0601D7E8(BUFFER, data_06022514, mode);
-                data_06023568 -= mode;
-                data_06022514 += mode;
-                if (data_06023568 > 0) {
-                    while (GFS_NwFread(data_06023530, 8, BUFFER, PART))
+                slDMACopy(BUFFER, section_to, mode);
+                section_left -= mode;
+                section_to += mode;
+                if (section_left > 0) {
+                    while (GFS_NwFread(overlay_file, 8, BUFFER, PART))
                         ;
                 } else {
-                    GFS_NwStop(data_06023530);
-                    data_0602343C = 0;
+                    GFS_NwStop(overlay_file);
+                    section_loading = 0;
                 }
-                sub_0601D76C();
+                slDMAWait();
             }
         }
     }
-    if (data_0602343C == 0 && data_06023616) {
-        if (sub_06004754(&data_06023630[data_06023616]) == 0)
-            data_06023616 = 0;
+    if (section_loading == 0 && section_wanted) {
+        if (section_load_start(&button_down_2[section_wanted]) == 0)
+            section_wanted = 0;
     }
-    return data_0602343C;
+    return section_loading;
 }
 
-extern s16 data_06022512;                   /* stage */
-extern char data_060219A0[][16];            /* ALL.ST1 to ALL.ST7 */
-extern void sub_06004148(int page);
+extern s16 stage;                   /* stage */
+extern char stage_files[][16];            /* ALL.ST1 to ALL.ST7 */
+extern void show_loading_screen(int page);
 
 /* The stage's first seven sections; its file stays open for the others */
-void sub_06004988(void)
+void load_stage(void)
 {
     int order[7];
     int i, sectors;
@@ -259,43 +259,43 @@ void sub_06004988(void)
     order[4] = 4;
     order[5] = 5;
     order[6] = 6;
-    sub_06004148(31);
-    while ((data_06023530 = open_file(data_060219A0[data_06022512])) == 0)
+    show_loading_screen(31);
+    while ((overlay_file = open_file(stage_files[stage])) == 0)
         slSynch();
-    sub_060043B8(data_06023530, 0x100000, 0x100000);
-    while (GFS_Fread(data_06023530, 1, ram_060B8000, 2 * SECTOR) < 0)
+    set_cd_buffer(overlay_file, 0x100000, 0x100000);
+    while (GFS_Fread(overlay_file, 1, ram_060B8000, 2 * SECTOR) < 0)
         ;
     sectors = 0;
     i = 0;
     p = ram_060B8000;
     while (*p > 0) {
-        data_06023640[i].first = *p++;
-        data_06023640[i].sectors = *p++;
-        data_06023640[i].to = (void *)*p++;
-        sectors += data_06023640[i].sectors;
+        sections[i].first = *p++;
+        sections[i].sectors = *p++;
+        sections[i].to = (void *)*p++;
+        sectors += sections[i].sectors;
         p++;
         i++;
     }
-    while (GFS_Seek(data_06023530, 1, 0) < 0)
+    while (GFS_Seek(overlay_file, 1, 0) < 0)
         ;
-    while (GFS_NwCdRead(data_06023530, sectors + 1) < 0)
+    while (GFS_NwCdRead(overlay_file, sectors + 1) < 0)
         ;
     for (i = 0; i < 7; i++) {
-        sub_060045C0(data_06023530, &data_06023640[order[i]]);
+        read_next_section(overlay_file, &sections[order[i]]);
         slSynch();
     }
-    GFS_NwStop(data_06023530);
+    GFS_NwStop(overlay_file);
     slSynch();
-    data_0602343C = data_06023616 = 0;
+    section_loading = section_wanted = 0;
 }
 
-void sub_06004AE0(void)
+void close_stage(void)
 {
-    data_06023530 = close_file(data_06023530);
-    data_0602343C = data_06023616 = 0;
+    overlay_file = close_file(overlay_file);
+    section_loading = section_wanted = 0;
 }
 
-void sub_06004B30(void)
+void load_fonts(void)
 {
     struct {
         char name[24];

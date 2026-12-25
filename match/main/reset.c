@@ -1,17 +1,25 @@
 #include "game.h"
 
+/* What the startup code of the C library would call */
+extern void main(void);
+
+void sub_06004040(void)
+{
+    main();
+}
+
 extern s16 soft_reset_exits, soft_reset_flag;
-extern u8 data_0601C642;                /* pads connected */
-extern u8 *data_0601C63C;               /* pads */
+extern u8 pads_connected;                /* pads connected */
+extern u8 *pads;               /* pads */
 extern void (*BIOS_EXIT_TO_CDPLAYER)(void);
-extern int sub_0600DEE0(void);
+extern int CDC_GetHirqReq(void);
 
 void check_soft_reset(void)
 {
-    if (sub_0600DEE0() & 0x20)
+    if (CDC_GetHirqReq() & 0x20)
         BIOS_EXIT_TO_CDPLAYER();
-    if (data_0601C642) {
-        if (data_0601C63C[0] == 2 && !(*(u16 *)(data_0601C63C + 2) & 0x0F00)) {
+    if (pads_connected) {
+        if (pads[0] == 2 && !(*(u16 *)(pads + 2) & 0x0F00)) {
             soft_reset_flag = 1;
             if (soft_reset_exits)
                 BIOS_EXIT_TO_CDPLAYER();
@@ -30,10 +38,19 @@ int soft_reset_asked(void)
     return soft_reset_flag;
 }
 
-extern void sub_0601CB48(void (*f)(void));
+extern void slSynchFunction(void (*f)(void));
 
 void install_soft_reset(void)
 {
-    sub_0601CB48(0);
-    sub_0601CB48(check_soft_reset);
+    slSynchFunction(0);
+    slSynchFunction(check_soft_reset);
+}
+
+/* Has the PCM library called at each vertical blank */
+extern void slIntFunction(void (*f)(void)), PCM_VblIn(void);
+
+void install_vblank(void)
+{
+    slIntFunction(0);
+    slIntFunction(PCM_VblIn);
 }

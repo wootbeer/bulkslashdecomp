@@ -4,6 +4,15 @@
 # routine does and, for GFS, from the order they are linked in; the rest are ours. A ? in the note: to be checked.
 
 [main]
+06025FE0 loading_colors
+06025000 loading_tiles
+06024C00 loading_map
+06023550 movie_asked            ; the title goes back to the opening movie
+06005788 play_demo              ; the movie, or a stage that plays itself: by demo_number
+06022510 effects_wait           ; frames before the next sound effects are taken
+0601C642 pads_connected
+0601C63C pads                   ; (address) of what SGL read
+06004D10 set_buttons            ; (type 0-3 of the pad options): which button does what
 # --- start-up and the soft reset
 06004000 start                  ; the first instruction: sets the stack and goes to main
 06005050 main
@@ -87,15 +96,603 @@
 06014E40 strncpy
 06014EE4 atexit
 06015290 sbrk                   ; "Heap and stack collision"
+# --- set-up around the programs
+06004120 install_vblank         ; has the PCM library called at each vertical blank
+06004148 show_loading_screen    ; (page 0-31): puts the picture that 1ST.BIN keeps on NBG0, page * 64 KB into VDP2's memory
+06006594 sound_start            ; (where BOOTSND's program and data are): starts the driver, loads map 0 and the common sounds
+# --- files
+0600430C error_file_open_text  ; "Error File Open"
+060219A0 stage_files            ; ALL.ST1 to ALL.ST7, 16 bytes each
+06023530 overlay_file           ; GFS handle of the overlay, while it is open
+06023640 sections               ; the open overlay's: first sector, sectors, where, 0
+060043B8 set_cd_buffer          ; (file, bytes to read ahead, bytes to copy): transfer by the CPU
+06004420 set_cd_buffer_dma      ; (file, bytes to read ahead, bytes to copy): the same with transfer mode 3
+06004570 read_section           ; (file, section): goes to it and reads it whole
+060045C0 read_next_section      ; (file, section): the same from where the file is
+06004724 read_section_again     ; (number): of the overlay still open; nothing calls it
+06004988 load_stage             ; its first seven sections; the file stays open for the others
+06004AE0 close_stage
+06004B30 load_fonts             ; JPAT.BIN and KANJI.FON to low work RAM
+# --- sections that load while the game goes on
+06004754 section_load_start     ; (section): -1 if the CD is busy
+06004814 section_load           ; (number): -1 if the CD is busy
+06004838 section_load_later     ; (number): asks for it, for when the CD is free
+06004874 section_load_task      ; each frame: copies up to 8 sectors, starts the one asked for; returns whether one is loading
+0602343C section_loading
+06023616 section_wanted         ; number + 1, 0 for none
+06022514 section_to             ; where the next part goes
+06023568 section_left           ; bytes
+# --- fades of the palettes: 16 slots of 20 bytes
+06021E80 color_fades            ; 0 id, 2 kind to go back to, 3 kind now, 4 step, 6 position (256 is all), 8 from, 10 to, 12 how many, 14 color, 16 direction, 18 mask
+06022050 color_offset_fades     ; two of 20 bytes, for VDP2's color offsets A and B: 0 on, 2 screens, 4 step, 6 position, 8 r g b from, 14 r g b to
+0602344A last_fade_id
+06023620 palette_changed        ; 16 bytes, one for each 256 bytes of color RAM
+0600597C send_palettes          ; each frame: the parts that changed go to color RAM in the vertical blank
+06005A04 clear_color_fade       ; (slot)
+06005A60 clear_color_fades
+06005A98 clear_color_offset_fades
+06005AFC new_color_fade         ; (kind): the slot, or -1 if all are used
+06005B74 mark_palette_changed   ; (address in color RAM, bytes)
+06005BCC stop_color_fade        ; (id)
+06005C04 find_color_fade        ; (id): the slot, or -1
+06005C40 start_color_fade       ; (kind, from, to, how many, step, color): returns its id. Kinds: 0 fill, 1 copy, 2 to 4 fade, 5 turn the colors round
+06005E0C start_masked_color_fade ; (from, to, how many, step, color, mask of the colors to change)
+06005E64 start_color_offset_fade ; (A or B, screens, step, rgb from, rgb to)
+06005F88 mix_colors             ; (color, color, 0 to 256): the color between them
+06005FEC color_fade_task        ; each frame
+# --- sound effects and music, on the sound driver
+060063C0 sound_reset_requests
+06006494 sound_try_all_off      ; 1 if the driver is busy, like the next two
+060064AC sound_try_dsp_stop
+060064C4 sound_try_change_map   ; (map)
+060064E8 sound_set_map          ; (map): silences all and changes the map: 0, or the stage + 1
+06022080 sound_map
+06006550 sound_mark_maps_loaded ; sets the "loaded" bit of the eight entries of the driver's map
+06006640 music_pause
+06006664 music_continue
+06006688 music_play             ; (song): from the next frame
+0600669C music_play_after       ; (song): like music_play, which goes first if both ask
+060066B0 music_fade_out         ; (step)
+060066D4 music_fade_to          ; (song, step)
+06006700 music_fade_to_after    ; (song, step): by music_play_after
+0600672C sound_change_map_start ; (map, step): fades the music, then silences all and changes the map; 1 if it could start
+0600676C sound_change_map_end   ; after the new map's data is in sound RAM
+060235DE sound_map_change       ; 0 none, -3 to -1 how far, 1 the map is in
+06023612 sound_map_wanted
+0602363C music_wanted           ; -1 for none
+06022082 music_wanted_after
+06023592 music_now
+06023AC0 music_before
+06023638 music_fading           ; counts down to 0; below 0: fading is asked for
+060067A0 sound_request          ; (first slot 0 or 4, priority, sound, volume): the slot, or -1
+06006824 sound_play             ; (sound)
+06006870 sound_play_2           ; (sound): in the other four slots
+06006980 sound_play_at          ; (sound, position): softer from afar
+06006A04 sound_play_at_2        ; (sound, position): in the other four slots
+060068BC sound_volume_at        ; (position): 0 (far) to 120
+06006A88 sound_pan_at           ; (position): from where it is on the screen; 128 in mono
+06006AD4 sound_send             ; (sequence slot, priority and sound, volume and pan)
+06006B5C sound_task             ; each frame: music, then the sounds asked for
+06021A10 sound_table            ; two bytes a sound: priority, group of slots
+06023450 sound_requests         ; 8 of 20 bytes: priority, sound, volume, slot, pan, has a place, x y z
+06023500 sounds_to_send         ; 4 of 8 bytes
+06023580 sounds_playing         ; the priority in each of the driver's eight sequence slots
+06023440 ear                    ; where sounds are heard from: x, y, z
+06023610 stereo                 ; 1 for stereo; from the Saturn's own settings when there is no save
+# --- voices: PCM streams off the CD
+06006F04 voice_init
+06006FC4 voice_pcm_task
+06006FEC voice_pcm_error        ; does nothing
+06006FF8 voice_pcm_stop         ; (PCM handle): stops it and waits
+06007068 voice_open             ; (file name): and reads the list in its first sector
+0600716C voice_close
+060071FC voice_task             ; the voice being started or played: nine steps by voice_step
+06007764 voice_task_2           ; only calls voice_task
+0600777C voice_play             ; (number, frames to wait)
+060077D8 voice_stop
+06007804 voice_status           ; -1 about to start, 1 playing, 0 none
+06007838 voice_frames_left
+06007848 voice_frames_played    ; 600 if there is none
+060235EC voice_file             ; GFS handle
+06023F40 voice_list             ; 16 bytes each: first sector, sectors, bytes, samples
+06023F10 voice_count
+06023F34 voice_pcm              ; PCM handle, 0 for none
+06023F38 voice_number
+06023F3A voice_starting         ; 1 start voice_number, -1 only stop
+06023F12 voice_playing
+06023F14 voice_step
+06023F16 voice_reading
+06023F18 voice_wait
+06023F00 voice_bytes_read
+06023F08 voice_samples
+06023B30 voice_left             ; frames
+06023F3C voice_samples_played
+06023B60 voice_pcm_work
+# --- music from CD tracks
+060078B8 cd_music_play          ; (0 TITLE.SD2, 1 STAFF.SD2)
+0600795C cd_music_task          ; each frame: the fade
+06007A0C cd_music_fade_out      ; (frames)
+06007A28 cd_music_stop
+0602353C cd_music_file
+06023F0C cd_music_fade
+06023F0E cd_music_fade_frames   ; -1 when it isn't fading
+# --- the save: 176 bytes, in one of four files
+06007A68 backup_init            ; BUP_Init, with the reset button off
+06007AE4 reset_save             ; what a new save has
+06007B74 save_pack              ; (where): 176, its size
+06007C38 save_unpack            ; (from where)
+06007AB0 set_current_save       ; (number 0-3)
+06007D00 find_saves             ; fills save_files; returns the one used last, or below 0: -1 no room, -2 only broken ones, -3 no backup memory, -4 its memory isn't formatted
+06008158 save_write_file        ; (device, directory entry, data, overwrite): sets the date
+06008238 save_game              ; writes the current one, and checks it
+06008374 load_game              ; reads the current one
+06021AA0 save_names             ; BUL_SLA__01 to _04, 12 bytes each
+06024740 backup_config          ; BUP_Init's: three of 4 bytes, unit id and partitions
+06024750 save_files             ; 4 of 8 bytes: 0 there, 1 new, -1 no room, -2 broken; device; partition; whether it is the one used last
+060234FE current_save           ; -1 or below: none
+# --- the player's choices and records
+060235E4 pad_type               ; 0-3: the buttons
+06023538 difficulty             ; 1 to begin with
+060235A0 saved_words            ; 22, a byte each in the save
+06023420 navigator_levels       ; one for each of the seven navigators; kept in the save
+06023434 navigator_level        ; of the one along now
+0602343E navigator              ; 0-6, -1 for none
+06023608 navigators_cleared     ; a byte each: whether the game was finished with that one
+06023632 navigators_cleared_count
+06023438 new_ranking            ; place of the new score in the rankings, -1 for none ?
+# --- the state of the game
+06022512 stage                  ; 0-6
+06023522 last_stage             ; -1 for none ?
+060234F0 stages_cleared
+06023528 stage_cleared          ; a byte for each stage
+06023544 score
+060235E0 best_score             ; the highest score of this game
+06021FC2 stage_result           ; above 0 cleared, below 0 lost; 0 while it is played
+06023520 stage_end_wait         ; frames until the stage program ends
+06023524 demo                   ; the game plays by itself
+06023AC2 demo_number            ; which of the title's demos is next
+06021FC0 strength               ; of the enemies: difficulty * 0x4000, and 0x1800 more for each of up to two stages ?
+06022518 next_program           ; what the program that ends leaves for main: title: -1 play, 0 the demo; elsewhere -1 leaves; 3 when the save fails
+# --- pads: a button's bit, by what it does
+06023570 button_a
+0602343A button_b
+060235FE button_c
+06023446 button_x
+06023636 button_y
+06023448 button_z
+06023534 button_up
+060235FC button_up_2
+06023560 button_down
+06023630 button_down_2
+060235CE pad_now_copy
+06023536 pad_new_copy
+# --- Sega's PCM library (PCM 1.16)
+06008494 PCM_Init
+060084C4 PCM_Finish
+060084E4 PCM_CreateMemHandle    ; (what to make it with)
+06008664 PCM_DestroyMemHandle
+060086C4 pcm_mem_task           ; what PCM_Task does for a handle that plays from memory
+06008758 PCM_Task               ; (handle, 0 for all)
+060087D8 PCM_VblIn
+060087F8 PCM_Start
+06008840 PCM_Stop
+06008884 PCM_Pause              ; (handle, 0 pause or 1 go on)
+060088CC PCM_GetTime            ; samples played
+0600898C PCM_Set1TaskSample
+060089D4 PCM_SetStartTrgSize ; ?
+06008A1C PCM_SetStartTrgSample ; ?
+06008A64 PCM_SetStopTrgSample ; ?
+06008AAC PCM_SetPcmStreamNo     ; (handle, 0-7)
+06008B18 PCM_SetPcmCmdBlockNo   ; ? (handle, 0-7)
+06008B84 PCM_SetPan
+06008BCC PCM_SetVolume          ; (handle, 0-7)
+06008C14 PCM_ChangePcmPara      ; sends pan and volume while it plays
+06008C58 PCM_SetInfo            ; (handle, info): for sound without an AIFF header
+06008CF8 PCM_EntryNext          ; (handle)
+06008D20 PCM_ExecNext
+06008DEC PCM_GetNextStatus
+06008E14 PCM_SetLoadNum ; ?
+06008E7C PCM_GetPlayStatus
+06008ECC PCM_GetErrStatus ; ?
+06008EF4 PCM_SetErrFunc
+06008F20 PCM_GetWriteBufMem     ; ? (handle, address, bytes free without a turn, bytes free)
+06008F7C PCM_NotifyWriteSize
+0600918C pcm_error              ; (number): keeps it, and calls PCM_SetErrFunc's routine
+060093A4 pcm_init_work
+06009538 pcm_vblank
+0600966C pcm_mark_work          ; writes the names of its parts into the work of a handle
+0600970C pcm_create             ; (work, what to make it with)
+06009A70 pcm_destroy
+06009B34 pcm_no_adpcm           ; stands for the ADPCM code, which isn't linked
+0600AF44 pcm_get_time
+0600B13C pcm_read_comm          ; AIFF's COMM
+0600B1F8 pcm_read_comm_aifc
+0600B284 pcm_read_ssnd
+0600B338 pcm_read_header        ; AIFF and AIFC
+0600BE04 pcm_change_sound       ; (handle, volume, pan): -1 for those of the handle
+0600BFE4 pcm_start_sound
+0600C218 pcm_stop_sound
+06024814 pcm_used               ; a bit for each of the 32 handles
+06024790 pcm_handles
+06024784 pcm_ready              ; 0x12345678
+06024788 pcm_last_error
+06024780 pcm_next               ; PCM_EntryNext's handle
+06024844 pcm_frames
+# --- Sega's library for the sound driver. sound_change_map is its SND_ChgMap
+0600CE1C SND_Init
+0600CF94 SND_MoveData
+0600D0B8 SND_SetTlVl            ; (0-15): all of it
+0600D118 SND_ChgEfct
+0600D178 SND_ChgMix
+0600D1E4 SND_ChgMixPara
+0600D26C SND_ChkHard
+0600D308 SND_StopDsp
+0600D35C SND_StopSnd
+0600D3B0 SND_StartSeq           ; (slot, bank, song, priority)
+0600D434 SND_StopSeq
+0600D494 SND_PauseSeq
+0600D4F4 SND_ContSeq
+0600D554 SND_SetSeqVl           ; (slot, volume, rate)
+0600D5CC SND_ChgTempo
+0600D648 SND_CtrlDirMidi
+0600D700 SND_SetSeqPan          ; ? (slot, by MIDI or not, pan)
+0600D774 SND_StartPcm
+0600D884 SND_StopPcm
+0600D8E4 SND_ChgPcm
+0600D9B4 SND_StartVlAnl ; ?
+0600DA08 SND_StopVlAnl
+0600DA5C SND_SetCdDaLev         ; (left 0-7, right 0-7)
+0600DAD8 SND_SetCdDaPan
+0600DB54 SND_GetSeqStat
+0600DB7C SND_GetSeqPlayPos
+0600DB98 SND_GetPcmPlayAdr
+0600DBC0 SND_GetAnlTlVl ; ?
+0600DBDC SND_GetAnlHzVl
+0600DC44 sound_find_area        ; in the map: where data goes, and its entry
+0600DCCC sound_pan              ; (-15 to 15): in the driver's form
+0600DC28 sound_clear_memory
+0600DCE8 sound_copy
+# --- Sega's CD library: a function for each command of the CD block
+0600DEE0 CDC_GetHirqReq
+0600DEF4 CDC_ClrHirqReq
+0600DF70 CDC_GetHirqMsk
+0600DF84 CDC_SetHirqMsk
+0600DFA4 cdc_read_data          ; (words, where)
+0600E000 cdc_command            ; (HIRQ bits to wait for, command, answer)
+0600E100 cdc_wait_hirq
+0600E134 cdc_write_command
+0600E170 cdc_read_answer
+0600FC88 CDC_GetCurStat
+0600FCF0 CDC_GetPeriStat
+0600FDC4 CDC_GetHwInfo
+0600FE2C CDC_TgetToc
+0600FE7C CDC_GetSesInfo
+0600FEB8 CDC_CdInit
+0600FF3C CDC_CdOpen
+0600FF64 CDC_DataReady
+0600FFD0 CDC_DataEnd
+06013E60 CDC_ChgDir
+06013E94 CDC_ReadDir
+06013EC8 CDC_GetFileScope
+06013F28 CDC_TgetFileInfo
+06013F84 CDC_ReadFile
+06013FB8 CDC_AbortFile
+06013FF4 CDC_SetSctLen
+06014028 CDC_GetSctData
+06014064 CDC_DelSctData
+060140A0 CDC_GetdelSctData
+060140DC CDC_PutSctData
+06014114 CDC_CopySctData
+06014158 CDC_MoveSctData
+0601419C CDC_GetCopyErr
+060141D8 CDC_SetFilRange
+0601420C CDC_GetFilRange
+06014264 CDC_SetFilSubh
+060142D4 CDC_GetFilSubh
+06014350 CDC_SetFilMode
+06014384 CDC_GetFilMode
+060143C8 CDC_SetFilCon
+06014408 CDC_GetFilCon
+0601445C CDC_ResetSelector
+06014490 CDC_CdPlay
+0601455C CDC_CdSeek
+06014590 CDC_CdScan
+060145C0 CDC_GetBufSiz
+0601461C CDC_GetSctNum
+06014660 CDC_CalActSiz
+0601469C CDC_GetActSiz
+0601471C CDC_GetSctInfo
+0601479C CDC_ExeFadSearch
+060147D4 CDC_GetFadSearch
+06014830 CDC_CdSetCon
+06014860 CDC_CdGetCon
+0601489C CDC_CdGetLastBuf
+# --- SGL
+060148D8 slInitSystem
+0601C5C4 slRequestCommand       ; (command to the SMPC, wait or not)
+0601CB48 slSynchFunction        ; (routine): called while slSynch waits
+0601CB58 slIntFunction          ; (routine): called in the vertical blank
+0601CB68 slScrAutoDisp          ; (screens)
+0601D0F0 slBack1ColSet          ; (where the color is kept, color)
+0601D0FC slColOffsetOn          ; (screens)
+0601D104 slTVOn
+0601D10E slTVOff
+0601D124 slInitSynch
+0601D4C8 slCharRbg0
+0601D4D4 slCharNbg0
+0601D4E0 slCharNbg1
+0601D4EC slCharNbg2 ; ?
+0601D51A slPageRbg0
+0601D530 slPageNbg1
+0601D538 slPageNbg2 ; ?
+0601D54C slPageNbg0
+0601D5DC slPlaneNbg0
+0601D5E8 slMapNbg0
+0601D698 slScrPosNbg0
+0601D6A2 slScrPosNbg1
+0601D6AC slScrPosNbg2
+0601D6BC slScrPosNbg3
+0601D6CC slDMAXCopy             ; (from, to, how much, mode)
+0601D76C slDMAWait
+0601D78C slCurColor
+0601D796 slLocate               ; (column, row): the address there
+0601D7CC slPrint                ; (text, address)
+0601D7E8 slDMACopy              ; (from, to, bytes)
+0601D842 slCashPurge
+0601D878 slColRAMMode
+0601E468 expand_characters      ; (from, to, characters, color, gap): one bit a dot to four
+0601E4B8 slTransferEntry        ; (from, to, bytes): copied in the vertical blank
+0601E514 slColOffsetAUse
+0601E524 slColOffsetA           ; (r, g, b)
+0601E534 slColOffsetBUse
+0601E544 slColOffsetB           ; (r, g, b)
+0601E554 slColOffsetOff
+0601E590 slSquartFX
+0601E59C slConvert3Dto2DFX      ; (point, where to on the screen): how far it is
+0601E694 slGetLanguage          ; ? these are the Saturn's settings, in the SMPC's memory
+0601E69E slSetLanguage          ; ?
+0601E6C0 slGetHelpWindowStat    ; ?
+0601E6E8 slGetSoundOutput       ; ? 1 for stereo
+0601E6F4 slSetSoundOutput       ; ?
+0601E73C slDec2Hex              ; ? decimal digits, four bits each, to a number
+0601EDAC sl1MapRA
+0601EF14 slInitMatrix
+0601EF1E slPushUnitMatrix
+0601EF32 slUnitMatrix
+# --- GCC's and the C library's
+06014A10 __ashiftrt_r4_25
+06014A1C __ashiftrt_r4_22
+06014A20 __ashiftrt_r4_20
+06014A38 __ashiftrt_r4_10
+06014A3A __ashiftrt_r4_9
+06014A40 __ashiftrt_r4_6
+06014BA0 __sdivsi3
+06014C40 __ashrsi3
+06014CC4 __udivsi3
+06014E7C memcmp
+06014EAC strncmp
+06014F5C malloc
+06014F7C free
+06014F9C realloc
+06014FC0 morecore
+06015088 _malloc_r
+06015100 _free_r
+06015138 _realloc_r
+060151C0 _sbrk_r
+0601559C __ashlsi3
+06021E6C _impure_ptr
+0601D038 set_tv_mode            ; (0 320x224, 24 640x448 ?)
+0601D09C slDynamicFrame         ; ? (1 on, 0 off)
+0601D86C slVRAMMode             ; (1 splits bank A, 2 bank B)
+060235D0 player_energy          ; 0x1000 is full
+060234F4 time_left              ; of the stage, in frames: 18000 at 30 a second is ten minutes
+06023436 stage_end_asked        ; 1 the demo is over, -2 destroyed, -3 no more time; 0 go on
+06023614 second_battle          ; set by the bosses of stages 4 and 7 when their second part is loaded ?
 
 [title]
 06026000 title_main
+# --- the title screen
+06026030 title_run              ; the title, then what is to run next
+060268CC init_title
+06026A98 title_step             ; START, then the two choices
+06026B9C end_title              ; fades the CD music out
+06026C00 title_loop             ; without a button for a while: the demo
+06038FF4 title_result           ; 2 play, 1 the demo, -1 the options, -2 START was taken back
+060367A0 title_time_left        ; frames until the demo
+06026090 part_title_menu        ; kind 0: PRESS START, then the two choices ?
+060263B4 part_title_cursor      ; kind 1
+06026440 part_title_cursor_2    ; kind 2
+0602FCB0 part_routines          ; for each kind of part
+0602FCF0 part_counts            ; for each kind, how many of the parts it takes
+# --- the options
+06027630 options_menu
+06026DB8 init_options
+06026F54 text_at                ; (screen, column, row): the address
+06026F78 draw_menu_digit        ; (digit, where, color)
+06026FDC draw_menu_letter       ; (letter, where, color)
+06027044 draw_menu_text         ; (text, where, color)
+060270BC draw_options
+060271C4 draw_difficulty
+06027244 draw_music_number
+060272BC draw_sound_number
+06027334 draw_voice_number
+0602746C draw_stereo
+060274DC draw_unused_option     ; one of four texts; nothing uses it ?
+0602757C step_number            ; (number, step, highest): round from end to end
+060275A4 read_options           ; from the save to the menu
+060275E0 write_options          ; back
+060366F4 voice_number
+060366F8 voice_choice           ; the navigators one after another, 76 each
+060366FC music_choice
+06036704 voice_choice_count
+06036708 sound_choice
+0603670C voice_navigator
+06036710 voice_navigators       ; those one may hear: the cleared ones
+06036720 stereo_choice
+# --- looking at the pictures one has won
+06027F98 gallery
+06027CBC init_gallery
+06027DB0 load_gallery_picture   ; (number): from BVD.BIN
+06027E6C gallery_step           ; left, right; 0 to leave
+06027F3C end_gallery
+06036730 gallery_pictures       ; numbers of those won, from saved_words
+060265A8 part_gallery_arrows    ; kind 12
+06026754 part_gallery_number    ; kind 13
+# --- choosing the pad's buttons
+06028698 pad_menu
+060280EC init_pad_menu
+06028564 pad_menu_step          ; 1 to leave
+06028634 end_pad_menu
+060284B4 draw_pad_menu
+06028398 draw_text_cells        ; (first, where, how many): characters made by draw_kanji_text
+060264CC part_pad_cursor        ; kind 8 ?
+# --- the saved games
+06029588 save_menu
+0602873C init_save_menu
+0602935C save_menu_step         ; 1 to leave
+06029550 end_save_menu
+06028964 read_all_saves         ; the best score and the navigators of the four
+06029250 draw_save_menu
+06028D28 draw_save_frame        ; (number, chosen or not)
+06028E54 draw_save              ; (number)
+06028B30 draw_save_score        ; (number)
+06028C2C draw_save_navigators   ; (number): and the level of each
+06028F18 draw_empty_save        ; (number, why: 0 to 2)
+06028AD0 put_kanji_row          ; (where, first character, how many)
+06029038 show_save_message      ; (0 to 2)
+060291E4 hide_save_message
+06039040 save_levels            ; four of 8 bytes: each navigator's level 0 to 2, or -1
+06039060 save_scores            ; four
+06039070 save_message_shown
+# --- the menus' own library: also in the other menus
+0602967C clear_screens
+0602975C put_picture_row        ; (where, rows, columns, first character): one after the other
+060297B4 clear_menu_pad
+06029820 read_menu_pad          ; what was pressed, and what is held for eight frames; 0 = pressed
+06029C24 menu_frame             ; one frame: parts, fades, sound, voice, then waits
+06038FF0 menu_frames
+06038FF2 menu_pad_new
+0603901A menu_pad_now
+06039000 menu_pad_history       ; the last eight
+06039014 menu_pad_history_at
+06029FD8 draw_kanji_256         ; (character, where): for 256 colors
+0602A164 set_window_1           ; (left, top, right, bottom, middle x, y): what the first group of parts is drawn in
+0602A194 set_window_2           ; the same for the second group
+0602A1C8 init_parts
+0602A2F0 run_part               ; (routine, number)
+0602A304 make_part_matrices
+0602A554 part_task              ; runs them all
+0602A5F4 free_part              ; (number): and those after it
+0602A624 fill_parts             ; (kind, position, argument, the free list, where in it, how many)
+0602A7DC new_part_from
+0602A89C new_part               ; (kind, position, argument, from the end or not): its number, or -1
+0602A8B8 new_part_of            ; the same and how many
+0602A960 draw_part              ; (number): and those after it
+0602AB80 draw_parts
+060367B0 free_parts
+06039038 free_part_count
+060367F0 parts                  ; 64 of 160 bytes: what moves on a menu
+# --- Sega's
+0602B340 slScrTransparent
+0602B348 slPriority             ; (screen, priority)
+0602B374 slScrPosNbg1
+0602B380 slScrWindow0           ; (left, top, right, bottom)
+0602B39C slScrWindowMode        ; (screen, how)
+0602B53C matrix_set_position    ; (x, y, z)
+0602B70C slDispSprite
+0602BA88 slWindow               ; (left, top, right, bottom, how far, middle x, y)
 
 [select]
 06026000 select_main
+06026018 select_loop            ; the navigator first if one is cleared, then the stage
+# --- choosing the navigator
+0602B6A4 navigator_menu
+0602AF70 init_navigator_menu
+0602B2E4 navigator_menu_step
+0602B66C end_navigator_menu
+0602AF24 next_cleared_navigator ; (number, 1 or -1): 7 is none
+06028E24 part_navigator_head    ; kind 13 ?
+06028FD8 part_navigator_names   ; kind 14
+060296CC part_navigator_data    ; kind 15: writes name, age, job and so on, letter by letter
+06029220 type_text              ; (text, column, row): the next letter; $ color, / new line
+060291FC put_letter             ; (letter, where)
+# --- choosing the stage
+0602A12C stage_menu
+06029B00 init_stage_menu
+06029E78 stage_menu_step
+0602A0E8 end_stage_menu
+06027700 part_stage_head        ; kind 0 ?
+060278E8 part_stage_list        ; kind 1
+06027870 color_stage_name       ; (number): cleared, chosen or neither
+06027A24 part_stage_globe       ; kind 2 ?
+# --- the words before a stage
+0602ACA4 briefing
+0602A300 init_briefing
+0602AAB0 briefing_step
+0602A988 briefing_type          ; the next letter
+0602AC78 end_briefing
+0602827C part_briefing_title    ; kind 8 ?
+06028434 part_briefing_arrow    ; kind 9: blinks while there is more to read
+06028560 part_briefing_map      ; kind 10: the stage's model turns
+06028654 part_briefing_target   ; kind 11 ?
+06028BF0 part_briefing_mark     ; kind 12: a place on the map
+0603C564 select_result          ; 1 go on, -1 back
+06039C98 part_routines          ; for each kind of part
+06039CD8 part_counts
+06039CE8 stage_groups           ; first and last stage of each group of three
+06039D12 briefing_letter_count
+06039D14 briefing_letter
+0603C566 briefing_wait          ; 1 waits for a button, -1 all is read
+# --- the navigator's moving picture
+0602AD68 start_animation        ; (which)
+0602ADAC load_animation         ; (which, frame): unpacks it and sends it to the VDP2
+06039D00 animation_size
+06039D04 animation_frames_left
+06039D08 animation_data
+06039D0C animation_to
+# --- Sega's
+06030734 slScrTransparent
+0603077C slPriority             ; (screen, priority)
+06030788 slColRate              ; (screen, rate)
+0602C490 slWindow               ; (left, top, right, bottom, how far, middle x, y)
 
 [movie]
 06026000 movie_main
+06026024 play_movie             ; BS_OP.CPK
+06026368 init_movie_files
+0602630C movie_file_error       ; what STM calls on an error
+06026440 movie_vblank
+06026468 movie_error            ; what CPK calls on an error
+06026494 init_cinepak
+060263D0 open_movie             ; (file name): its stream
+06026428 close_movie            ; (stream)
+060264BC create_movie           ; (stream): the CPK handle
+06026580 set_movie_sprite       ; (width, height): in the middle of the screen
+# --- Sega's movie library, by the order of its calls in play_movie
+0602664C CPK_Init
+06026828 CPK_VblIn
+06026840 CPK_Start
+06026AFC CPK_SetDecodeAddr      ; (movie, where, bytes a line)
+06026BE4 CPK_GetPlayStatus      ; (movie): 5 at the end
+06026C14 CPK_GetHeader
+06026C44 CPK_IsDispTime
+06026CD8 CPK_CompleteDisp
+06026D3C CPK_SetErrFunc
+06026E38 CPK_PreloadHeader
+06026ED4 CPK_SetVolume          ; (movie, 0 to 15) ?
+060267D0 CPK_Task ; (movie)
+0602702C CPK_SetStartTrgSize    ; (movie, bytes) ?
+06027138 CPK_CreateStmMovie     ; (settings, stream)
+060272DC CPK_DestroyStmMovie
+0602D6DC STM_Init               ; (streams, directory entries, work memory) ?
+0602D700 STM_OpenGrp
+0602D9F4 STM_Finish             ; ?
+0602DC44 STM_OpenFid            ; (group, file, key, loop or not)
+0602DEF0 STM_Close
+0602EAB8 STM_SetErrFunc
+0602EE10 STM_SetExecGrp
+0602F03C STM_SetLoop            ; (group, from, how often)
+060A14EC stream_group
 
 # The seven stages are the same program with other enemies and maps: names go in stage1 if it has the routine.
 [stage1]
@@ -108,6 +705,514 @@
 06042C64 draw_mission_failure   ; MISSION FAILURE
 06042DB8 draw_game_over         ; GAME OVER
 06042F04 draw_continue          ; CONTINUE
+# --- the main loop
+06026018 stage_loop             ; sets the screens up, then plays the stage to its end: a frame each time round
+060273FC init_stage_colors      ; color fades of the stage, and the ground's height
+060276E8 init_stage_effects     ; the colors that move: water, lamps
+06027698 stop_stage_fades
+06027380 slave_done             ; for the second SH-2: counts that it got here
+06027398 show_time_bar          ; (color): while debugging, colors the border to show how long each part takes
+06027960 place_ear              ; ear_x, ear_y and ear_z from the camera
+06027A28 demo_pad               ; (frame): the demo's pad from its recording; or records it, when demo is below 0; 1 if START is pressed
+06027A9C load_demo_pad          ; copies the recording to demo_pads
+06027ACC draw_pause_or_demo     ; (0 pause, 1 demo): demo flashes
+0605C9E6 slave_steps
+0605C9E2 frame_count
+0605C970 paused
+0605EF38 stage_ending
+0605F0F0 talk_scene             ; the game waits while a talk scene goes on ?
+0606F000 demo_pads              ; 0x800 frames of the pad
+# --- continue after a failure
+06027B78 reset_continue         ; (frames to wait, 0 for none)
+06027BC8 continue_task          ; (pad): counts down from ten; 1 once START is pressed
+0605A4D0 continue_step          ; 0 counting, 1 START was pressed, -1 no more time
+0605A4D2 continue_count
+0605A4D8 continue_wait
+# --- the bonus after a stage
+06027D38 init_bonus             ; (0 none, 1 or 2): from the energy and the time left
+06027F1C bonus_task
+06027E50 clear_bonus
+06027E80 split_digits           ; (number, where): eight digits
+06027EB8 draw_big_number        ; (where, digits, character)
+0605A4A0 bonus_step
+0605A4B8 bonus_time_left
+0605A4BC bonus_time
+0605A4C0 bonus_energy
+0605A4C4 bonus_total
+# --- the player's machine
+0605C9F0 player                 ; its state; the next are parts of it
+0605C9F2 player_hit             ; 0x80 by an object, 0x8000 by a shot
+0605C9F8 player_x
+0605C9FC player_y               ; up is below 0
+0605CA00 player_z
+0605CA04 player_old_x
+0605CA08 player_old_y
+0605CA0C player_old_z
+0605CA10 player_speed_x
+0605CA14 player_speed_y
+0605CA18 player_speed_z
+0605CA34 player_push            ; x y z: out of what it ran into
+0605CA58 player_throttle        ; in flight: button C changes it, by 0x40000 up to 0x100000
+0605CA60 points_to_add
+0605CA64 player_pitch
+0605CA66 player_yaw
+0605CA78 player_radius
+0605CA84 player_energy_change   ; added to its energy at the next frame
+06028424 init_player
+060282B4 read_stick             ; (where to: left/right, up/down): -1, 0 or 1
+06028390 direction_to_angles    ; (x y z, where to: two angles)
+06028A34 player_fly             ; its speed: throttle, brake; returns how fast it goes
+06029550 player_transform       ; between its two forms
+06029768 player_die_task        ; explosions, and the camera moves away
+# --- objects: enemies, items, targets, explosions
+060613F0 objects                ; 112 of 240 bytes
+0605A21C object_routines        ; for each kind of object
+0605A35C object_parts           ; for each kind, how many of the objects it takes
+06068180 free_objects           ; numbers of the free ones
+0605F772 free_object_count
+0605F796 free_effect_count
+060693F0 free_effects           ; free ones for kinds 0 to 13
+0605F7E1 free_flyby_count
+0605F780 free_flybys
+06067D7F object_placed          ; a byte for each object of the stage's map: whether it is there now
+06039430 rotate_matrix          ; (order 1-15, three angles)
+060395E4 normalize_vector       ; (x y z)
+0603964C distance               ; (position, position)
+060396A4 distance_to_player     ; (position)
+060396C4 direction_to_player    ; (position, where to: x y z of length 1)
+06039850 aim_at_player          ; (position, speed, where to: x y z)
+06039898 check_far              ; (position): -1 if it is too far from the player to go on
+06039908 check_far_shot         ; (position): the same, nearer
+06039978 free_object            ; (number): only this one
+060399B4 free_object_parts      ; (number): it and the parts after it
+060399F8 free_later_parts       ; (number, how many to keep)
+06039DD0 free_objects_from_kind ; (kind): all of this kind and higher
+06039E44 kill_objects_from_kind ; (kind): sets their life to 0
+06039EA0 clear_shots            ; of the enemies
+06039EF8 explode_object         ; (number): each part becomes an explosion
+06039FA4 scatter_object         ; (number): each part flies off by itself
+0603A148 put_on_ground          ; (number)
+0603A1A0 print_hex_2            ; (number, where)
+0603A1F4 print_hex_4            ; (number, where)
+0603A298 print_hex_8            ; (number, where)
+0603A3E8 print_decimal          ; (number, where)
+0603A498 print_decimal_fixed    ; (fixed-point number, where)
+0603A5C8 angles_to_player       ; (position, where to: two angles)
+0603A6C0 get_angles_to_player   ; only calls angles_to_player
+0603A6D8 angles_between         ; (from, to, where to: two angles)
+0603A750 angles_of_vector       ; (x y z, where to: two angles)
+0603A7B8 angles_to_direction    ; (yaw, pitch, where to: x y z of length 1)
+0603A828 angles_to_vector       ; (yaw, pitch, length, where to: x y z)
+0603AAC0 collide_with_map       ; (position, speed, radius, height): stops what would go into the ground or a building; returns the sides hit, -0x8000 for the ground
+0603B3AC init_object            ; (kind, position, argument, numbers of the parts, how many)
+0603B634 new_enemy              ; (kind, position, argument, from the end of the list or not)
+0603B6F0 new_flyby              ; the same, from its own list
+0603B7AC new_effect             ; the same, for kinds 0 to 13
+0603B868 new_object             ; (kind, position, argument, from the end or not): its number, or -1
+0603B898 new_object_parts       ; (kind, position, argument, from the end or not, how many)
+0603B93C flyby_task             ; now and then sends a group of enemies past
+0603BB00 place_objects          ; (column, row): the map's objects in this square of 512
+0603BC70 place_objects_task     ; the squares that come near as the player moves
+0603BDC8 place_objects_around   ; all 25 squares around the player
+0603BE68 draw_objects
+0603FA18 turn_angle             ; (angle, to, step): the short way
+0603FA68 turn_angle_limited     ; (angle, to, step, lowest) ?
+0603FAA8 turn_angle_smooth      ; (angle, to): by an eighth of the rest, at least 512
+0603FB20 slow_down_axis         ; (number, 0-2 for x y z, by how much)
+0603FB78 slow_down_x
+0603FB94 slow_down_y
+0603FBB0 slow_down_z
+0603FBCC slow_down
+06038F88 run_object             ; (routine, number)
+# --- what the kinds of objects do: each is called with the object's number
+06044130 obj_debug              ; X Y Z and so on: looks at the memory and makes objects, for the developers
+0603F550 obj_bomb_flash         ; a big ball of light that grows ?
+0603F384 obj_item_box           ; when it breaks, an item is left
+0603EBAC obj_navigator          ; the stage's navigator to pick up ?
+0603EDE4 obj_item               ; argument 0, 1 points; 2-4 energy; 5-7 a weapon
+0603E9DC obj_boss_start         ; removes the others, starts the boss's music, then makes the boss
+0603E964 obj_falling
+0603E344 obj_explosion          ; the argument has its size and parts
+0603F790 obj_debris
+0603FD5C obj_gun_turret         ; turns to the player and shoots ?
+06040310 obj_tank               ; goes along the roads and shoots ?
+0603FC14 check_road             ; (position): from the map ?
+0603FC84 check_road_ahead       ; (position, direction 0-3) ?
+0604014C choose_road            ; (number, turn back or not): direction, or -1 ?
+06044B40 obj_debug_walk         ; moved by the pad, to test collide_with_map
+# --- the enemies' shots
+0605F7F0 shots                  ; 64 of 112 bytes
+0605A3AC shot_routines
+060682A0 free_shots
+0605F771 free_shot_count
+0603C3D0 init_shots
+0603C4E8 new_shot               ; (kind, position, argument, yaw, pitch): its number, or -1
+0603C630 new_shots_fan          ; (kind, position, argument, yaw, pitch, how many): side by side
+0603FD0C shoot_if_seen          ; (number, kind, position, argument, yaw, pitch): new_shot, if the object is on the screen
+0603C6B8 run_shot               ; (routine, number)
+0603C6CC shot_task              ; runs them all; lists those that can hit
+0603C1C8 draw_shots
+0603C7E4 shot_bullet            ; kind 0
+0603CA30 shot_missile           ; kind 1: follows the player
+0603CDF4 shot_bomb              ; kind 2: falls
+0603CF18 shot_spinning          ; kind 3
+0603D168 shot_blast             ; kind 4: the explosion of kinds 1 and 2
+0603D33C shot_fast              ; kind 5
+# --- hits
+0603D4A8 check_balls            ; (position, radius, position, radius, where to: direction): how deep, or -1
+0603D5B4 check_ball_cylinder    ; (position, radius, which way it lies, matrix, its size, where to: direction): how deep, or -1
+0603D930 flash_object           ; (number): the parts light up when hit
+0603D9C4 hit_player_objects
+0603DBB0 hit_player_shots_objects ; the player's shots and the enemies
+0603DF00 hit_player_shots       ; the enemies' shots and the player
+0603E008 hit_shots_shots        ; the player's shots and those of the enemies that can be shot down
+0603E104 hit_objects_shots      ; the enemies' own shots and objects
+0603E2DC hit_task
+# --- text over the game
+06042000 draw_letters
+06042040 fly_in_text            ; (characters, x y, columns rows, from where 0-5, to where, color)
+060424D4 fly_in_text_task
+06043828 clear_gauge            ; (x y, length)
+06043884 draw_gauge             ; (x y, length, color, how much)
+06043D94 debug_clear            ; (x, y)
+06043E04 debug_draw_box         ; (x, y)
+06043FF0 debug_draw_numbers     ; (number)
+0604399C draw_kills             ; (count, x): hits in a row ?
+06043AB0 draw_points            ; (number)
+06043D10 chain_task             ; shows the hits in a row and their points ?
+06043BDC chain_step
+0605EF42 chain_count
+# --- camera
+06044A1C camera_task            ; behind the player, unless another one is chosen
+06069E4C camera                 ; which of cameras
+06069E50 cameras                ; 28 bytes each: 0 x y z, 12 three angles, 20 how far away, 24 how high
+0605EFC0 view_matrix
+# --- more of the player
+0602A010 player_task            ; once a frame, on the second SH-2: controls, moving, hits
+06029A44 player_walk            ; the robot form's controls
+06028748 player_jump            ; the robot form: jumping and being in the air
+06028DB0 player_tap_timer       ; frames since a direction was held, for the double tap ?
+06028E74 player_turn            ; (left/right, up/down)
+06028F94 player_speed_burst     ; (position, old position): how fast it goes; a ring and a sound when that jumps up
+060290D8 player_bounce          ; pushed back after a hit
+060291AC player_shoot           ; button B: the gun, the weapon, the charged shot
+0602AD80 player_accelerate      ; brings its speed to the wanted one
+0602AF04 rotate_by_yaw
+0602AF84 set_player_animation   ; (number, frame or -1)
+0602B004 player_animation_step
+0602B128 load_player_picture    ; unpacks it for the VDP1
+0602B230 draw_player
+0605CA1C player_wanted_speed    ; x y z
+0605CA48 player_kick_back
+0605CA54 speed_shown            ; the number on the screen, to 999
+0605CA70 player_on_ground
+0605CA72 player_in_air
+0605CA74 player_jumping
+0605CA76 player_state           ; 0 normal, 1 and 2 the sword, 4 destroyed
+0605CA7A player_form            ; 0 the robot, 1 the plane
+0605CA7C player_charge          ; how long B was held
+0605CA80 player_transforming
+0605CA8A player_weapon          ; 0 the gun, 1 to 3
+0605CA90 weapon_energy          ; to 0x780
+0605CA98 player_animation
+0605CAA0 player_frame
+0605CAA6 player_picture
+0605CAB0 player_hidden
+0605CAB4 player_blink           ; frames left after a hit
+06059640 player_animations      ; 8 bytes each
+0605EF64 item_energy            ; from an item, for the player to take
+0605EF66 item_weapon            ; the same, a weapon
+0605CAE8 chain_points
+0605EF4C items_made
+0605C9C0 items_taken
+0605C9EE no_new_objects         ; set when the boss comes
+0605C9EA room                   ; in the stages with rooms
+0605C9EC room_shown
+# --- the player's shots, and effects around it
+0605A760 player_shots           ; 48 of 176 bytes; the last 8 are for effects
+060590CC player_shot_routines   ; for each kind
+0605910C player_shot_parts      ; for each kind, how many it takes
+0605EF70 free_player_shots
+0605F0FA free_player_shot_count
+0605C9B0 free_player_effect_count
+0602BD64 init_player_shots
+0602BB34 player_shot_task       ; once a frame, on the second SH-2: runs them all, and counts the points of the hits in a row
+0602B758 run_player_shot        ; (routine, number)
+0602B70C get_chain_points       ; (count): 0, 0, 10, 50, 100, 150, 200, 300, then 500 more each
+0602B94C choose_homing_targets
+0602BF50 move_player_shot       ; (number)
+0602BF84 move_player_shot_back  ; (number)
+0602BFB8 add_vectors            ; (x y z, x y z, where to)
+0602BFD8 rotate_by_player       ; (x y z, where to)
+0602C17C pshot_gun              ; kind 0
+0602C5DC pshot_weapon_1         ; kind 1 ?
+0602C838 pshot_beam             ; kind 2 ?
+0602FECC pshot_spread           ; kind 3: one of three directions, by its argument ?
+0602ED1C pshot_homing           ; kind 6: follows an object ?
+0602E144 pshot_ring             ; kind 12 ?
+0602E780 pshot_shadow           ; kind 10: stays on the ground under the player ?
+0602CDA4 pshot_sword            ; kind 15 ?
+06030240 new_player_shot_from   ; (kind, position, argument, from the end or not, how many or 0, first free, how many free)
+0603036C new_player_shot        ; (kind, position, argument, from the end or not): its number, or -1
+0603039C new_player_effect      ; the same, from the last 8
+06030798 new_player_shot_parts  ; (kind, position, argument, how many)
+0603011C clear_player_shot      ; (number): it and the parts after it
+0603003C ask_player_shot_blast  ; (position, argument): one of kind 5 at the next frame
+06030098 make_player_shot_blasts
+0605EFA0 shot_blast_count
+0605EFF0 shot_blasts            ; 32 of 8 bytes: x y z, argument
+06030658 free_player_shot       ; (number): it and the parts after it
+06030684 free_all_player_shots
+06030708 cut_player_shot_parts  ; (number, how many to keep)
+060307C8 add_player_shot_parts  ; (number, how many)
+060308B4 draw_player_shots
+0605EF40 debug_show_balls       ; draws the size of what can be hit
+# --- small effects: trails and sparks
+0605CB00 sparks                 ; 124 of 40 bytes
+0605DE70 free_sparks
+0605C9CE free_spark_count
+0605911C spark_routines
+06030CFC run_spark              ; (routine, number)
+06030D10 spark_task             ; once a frame, on the second SH-2
+06030DBC init_sparks
+06030E5C new_spark_from
+06030F7C new_spark              ; (kind, position, argument, from the end or not): its number, or -1
+06030FAC free_spark             ; (number): it and the parts after it
+06030FD4 free_sparks_all
+06030FFC cut_spark_parts        ; (number, how many to keep)
+06031140 draw_sparks
+060310F4 draw_model_tree        ; (model): and those under and after it
+0603107C draw_model             ; (model): placed, turned and scaled
+# --- snow, bubbles and the like in the air
+0605DF40 weather                ; 146 of 28 bytes
+06036234 init_weather           ; only stages 2, 4 and 6 have it
+060361A0 weather_task           ; once a frame, on the second SH-2
+06035FBC weather_stage_2
+06036058 weather_stage_4
+060360D0 weather_stage_6
+06035ED4 keep_weather_near      ; (number, position): comes back on the other side
+06035F2C new_weather            ; (number, picture)
+060362C4 draw_weather
+# --- the map and the ground
+0605A214 height_map             ; points to 256 by 256 words: low 7 bits the height, by 16; high byte the space under it, by 16
+06032F70 get_ground_type        ; (position)
+06032FD0 check_off_map          ; (position): 1 if it is outside
+06033038 check_map              ; (position): 1 if it is in the ground or a building, or too high
+060330DC get_map_height         ; (position): the height map's word
+0605C9E0 highest_y
+0603348C fill_map_heights       ; (x, z, columns, rows, word)
+060331D4 put_building           ; (where in the height map, its entry): writes its heights
+06033358 load_map_square        ; (column, row, column to, row to)
+060334FC follow_map             ; finds the squares that came near
+060336DC follow_map_task        ; loads them
+060337E8 load_map_around        ; all squares around the player
+06033A74 init_map
+0605F100 building_sizes         ; 256 of 6 bytes: half width, half height, half depth
+0605C870 building_hidden
+06033DA0 draw_map
+0605DEEC view_distance ; ?
+060342DC get_horizon            ; (matrix): 1 if the ground turns over ?
+0603438C draw_ground            ; (matrix, 1 for the ground or 0 for none): places the turning screens
+06034668 room_task              ; when the room changes: hides the others and loads the map
+# --- the panels of the screen
+060B7000 text_screen            ; 32 rows of 64, copied to the VDP2 every frame
+0603480C text_locate            ; (column, row): address in text_screen
+06034830 send_text_screen
+06034858 draw_panel_frame
+06034974 put_picture            ; (where, rows, columns, first character): 16 to a row
+06034A20 put_picture_256        ; the same, each character counts as two, one after the other
+06034A4C fill_text              ; (where, rows, columns, character)
+06034A78 draw_score
+06034B3C init_panels
+06034C64 clear_radar
+06034CAC draw_time
+06034E3C draw_speed
+06034F4C draw_energy
+0605C972 energy_shown
+# --- the radar and the big map
+0605A4F0 targets                ; 16 of 20 bytes: 0 on, 2 number on the map, 4 x, 12 z, 16 place on the big map
+06035080 init_radar             ; finds the stage's targets
+06035218 check_target           ; (number): 1 if it is still there
+06035290 nearest_target         ; (where the distance goes): its number, or -1
+06035328 radar_task
+06035BC4 map_task               ; the radar, and the big map
+06035D2C draw_map_targets
+060596D4 big_map_shown
+0605A638 target                 ; the one shown, or -1
+0605A630 target_direction
+060682F0 object_destroyed       ; a byte for each object of the stage's map ?
+0605C9CA targets_left
+# --- the navigator: face, voice, lines
+0605A6B0 navigator_on           ; and her state
+0605A6BA navigator_who
+0605A6BC navigator_mood         ; by her level ?
+0605A6D8 line                   ; what she is saying: 1 to 17, or 0
+0605A6DC line_argument
+0605A6DE line_wanted
+0605A6E2 line_wanted_argument
+0605A6E4 player_line_wanted     ; the same, asked by the player's task
+0605A700 no_lines
+06059798 line_priorities
+060597CC face_files             ; PW00.DAT and so on
+0605982C voice_files            ; VCP0.DAT and so on
+06036444 load_faces             ; (navigator)
+06036478 open_voice             ; (navigator)
+060364A8 start_line             ; (line, argument)
+06036508 end_line
+06036558 stop_lines
+060365A4 line_talking           ; 1 while the voice goes on; closes the mouth at its end
+06036638 line_task
+060371CC say_line               ; (line, argument): if it matters more than the one that waits
+06037240 player_say_line        ; the same, for the player's task
+06036EB8 get_face_frames        ; (face): how many pictures
+06036EE0 load_face              ; (face, frame): unpacks it
+0603709C start_face             ; (face)
+060370E8 start_face_at          ; (face, frame)
+0603713C face_task
+06036FF0 open_face_window
+0603703C close_face_window
+060372B4 dim_face               ; (1 dim, 0 not)
+06037314 navigator_task
+0603762C start_navigator
+0603772C stop_navigator
+0603778C next_navigator         ; for the developers
+060377DC init_navigator_level
+06037824 raise_navigator_level  ; at the end of a stage, by what each likes; 1 if it reached the next step
+0605A694 frames_played
+0605A698 frames_as_robot
+0605A69C frames_as_plane
+# --- talk scenes in the stage: a new navigator
+0605A71A talk_request           ; 1 starts one
+060389E8 talk_task
+06037CCC load_talk              ; (0 a new navigator, 1 the other)
+06037D04 reload_navigator
+06037D9C draw_kanji             ; (character, where): from the font at 00200000 to four VDP2 characters
+06037D2C kanji_place            ; (row, column): Shift-JIS to the font's place
+06037ED0 put_kanji              ; (number, where): its four characters
+06037F04 draw_kanji_text        ; (text, where): how many
+06037F54 get_talk_frames        ; (picture)
+06037F94 load_talk_picture      ; (picture, frame)
+060380D8 clear_talk_picture
+06038104 talk_step
+# --- running the objects
+06038C88 init_objects
+06038FB8 make_object_matrices
+06039224 object_task            ; runs them all; lists those that can hit
+# --- more kinds of objects
+06049330 obj_boss_stage_1       ; kind 64: 30 parts
+06046FF0 obj_signboard          ; kind 48: its text for the developers says KANBAN
+060475EC obj_building           ; kind 50: changes the height map when it is destroyed ?
+06046174 obj_bomber             ; kind 36: flies over and drops bombs ?
+06040E78 obj_diver              ; kind 19: dives at the player and crashes ?
+0604185C obj_antiair_gun        ; kind 21: two barrels, aims ahead of the player ?
+060482C8 boss_part_shoot        ; (number): one of the first boss's guns ?
+06048B50 boss_launch_missile    ; (number, which of the places) ?
+06043760 message_task           ; the big words: 5 warning, 6 no more time, and so on
+0605F776 message_wanted
+# --- SGL
+0604DA00 slSlaveFunc            ; (routine, its argument): on the second SH-2
+0604DA18 slPerspective          ; (angle)
+0604DA84 slZdspLevel
+0604DB48 slPlaneNbg1
+0604DB54 slMapNbg1
+0604DC08 slScrPosNbg1
+0604DC14 slRparaInitSet
+0604DC84 slMakeKtable
+0604DD04 slScrTransparent
+0604DD0C slPlaneRA
+0604DD1C sl16MapRB
+0604DD30 sl16MapRA
+0604DD88 slOverRA
+0604DD9C slKtableRA
+0604DDF4 slPlaneRB
+0604DE04 sl1MapRB
+0604DEA4 slOverRB
+0604DEB4 slSpriteType
+0604DEC0 slSpriteColMode
+0604DED4 slLine1ColSet
+0604DEE0 slLineColDisp
+0604DF18 slColRate              ; (screen, rate)
+0604DF24 slSpriteCColCond
+0604DF38 slSpriteCColNum
+0604DF48 slColorCalc
+0604DF58 slColorCalcOn
+0604DF64 slPriority             ; (screen, priority)
+0604DF70 slRparaMode
+0604DF78 slRotY
+0604DFF0 slTranslate            ; (x, y, z)
+0604E040 slRotZ
+0604E0B8 slGetMatrix
+0604E0D8 slLoadMatrix
+0604E0F4 matrix_set_position    ; (x, y, z): in the current matrix
+0604E100 slCalcPoint            ; (x, y, z, answer)
+0604E12C slDispSprite           ; (x y z and scale, picture, angle)
+0604E228 slAtan                 ; (x, y)
+060502E0 slSin
+06050304 slCos
+06050328 sin_and_cos            ; for slRotX, slRotY and slRotZ
+06054406 slPutSprite            ; (x y z and scale, picture, angle)
+06054564 slCheckOnScreen        ; (point, size): below 0 if it isn't on the screen
+0605462C slScale                ; (x, y, z)
+0605469C matrix_unit_rotation   ; (matrix, 0 for the current): its position stays
+060546D4 slBezier ; ?
+06054768 slMultiMatrix
+06055A8C slRotX
+06055B04 slPutPolygon
+06055DD8 slCurRpara
+06055DE8 slScrMatSet ; ?
+06056348 matrix_get_position    ; (where): of the current matrix
+060564B4 matrix_zero_position   ; (matrix, 0 for the current)
+060564CC slTan ; ?
+# --- numbers with a point, by software (GCC's)
+0604BCA8 __pack_f
+0604BD78 __unpack_f
+0604BE10 _fpadd_parts_f
+0604BF50 __addsf3
+0604BFA4 __subsf3
+0604BFFC _fpmul_parts_f
+0604C144 __mulsf3
+0604C198 _fpdiv_parts_f
+0604C258 __divsf3
+0604C2AC __fpcmp_parts_f
+0604C380 __cmpsf2
+0604C3C4 __eqsf2
+0604C420 __nesf2
+0604C47C __gtsf2
+0604C4DC __gesf2
+0604C53C __ltsf2
+0604C598 __lesf2
+0604C5F8 __floatsisf
+0604C668 __fixsfsi
+0604C6F0 __negsf2
+0604C724 __make_fp
+0604C748 __extendsfdf2
+0604C7A0 __fixunssfsi
+0604C7F8 __lshrsi3
+0604C888 __muldi3
+0604C960 __pack_d
+0604CAD8 __unpack_d
+0604CBC0 _fpadd_parts_d
+0604CD94 __adddf3
+0604CDF4 __subdf3
+0604CE78 _fpmul_parts_d
+0604D1D4 __muldf3
+0604D23C _fpdiv_parts_d
+0604D390 __divdf3
+0604D3F0 __fpcmp_parts_d
+0604D4DC __cmpdf2
+0604D524 __eqdf2
+0604D584 __nedf2
+0604D5E4 __gtdf2
+0604D648 __gedf2
+0604D6AC __ltdf2
+0604D70C __ledf2
+0604D774 __floatsidf
+0604D800 __fixdfsi
+0604D890 __negdf2
+0604D8C8 __make_dp
+0604D8F8 __truncdfsf2
+0604D948 __mulsi3
+0604D96C __lshrdi3
 
 [stage2]
 06026000 stage_main
@@ -129,9 +1234,86 @@
 
 [ending]
 06026000 ending_main
+06026488 ending_loop            ; the movie, the staff roll, and the navigator's movie if her level is high enough
+06026064 init_staff_roll
+060261AC draw_staff_kanji       ; (text, where): every character once; how many lines
+06026270 staff_roll_line        ; writes the next line
+0602636C staff_roll_step
+06026430 end_staff_roll
+06028840 init_movies
+06028890 end_movies
+060288B0 play_ending_movie      ; (number, may be skipped or not)
+06028E24 play_all_movies        ; nothing uses it ?
+06028EA0 draw_movie             ; sends its sprite
+060AEA94 ending_result          ; 1 at the end, -1 reset
+060AC240 staff_roll_wait
+06040FB0 staff_roll_columns     ; for each character
+060413B0 staff_roll_lengths     ; for each line
+060AC230 stream_group
+0602AEBC set_window_1
+0602AEEC set_window_2
+0602B048 run_part
 
 [ranking]
 06026000 ranking_main
+06026018 ranking_loop           ; result and picture after the last stage, the name, then the ranking
+06039E04 ranking_result         ; 1 go on, -1 leave
+# --- the ranking
+060269D4 show_ranking           ; saves the game first
+060260C0 init_ranking           ; the picture behind it is one of the best player's navigator
+0602684C draw_ranking
+060265A4 draw_ranking_line      ; (place, where, color)
+06026498 draw_ranking_digit     ; (digit, where, color)
+060264F8 draw_ranking_letter    ; (letter, where, color)
+06026558 draw_ranking_text      ; (text, where, color)
+060268E8 ranking_step
+06026994 end_ranking
+# --- the name
+06027190 name_entry
+06026B04 init_name_entry
+06026FC4 name_entry_step
+06027114 end_name_entry
+06026CF8 find_place             ; (score): place in the ranking, or -1
+06026D2C add_to_ranking         ; (place, score, name)
+06026E54 check_name             ; (name): some become others: SEX becomes SOX; and the navigator speaks
+06027634 part_name_entry_head   ; kind 8: NAME ENTRY
+060276E4 part_letter_wheel      ; kind 9: 40 letters in a ring
+06027AB4 part_name              ; kind 10: the three letters
+# --- the result after the last stage
+06028594 show_result
+06027C0C init_result
+06028438 result_step
+06028568 end_result
+06027F10 draw_result_frame
+06028074 draw_result_score      ; (score, where)
+06027FF0 draw_result_digit      ; (digit, where)
+060281B8 draw_result_rank       ; (0 to 2)
+0602812C draw_result_letter     ; (letter, where, color)
+06028344 draw_result_gauge      ; (score): full at 300000
+# --- the picture one wins with it
+06027550 show_prize             ; from 100000 points on
+06027294 init_prize             ; one of three by the score; marks it in saved_words
+060274A4 prize_step
+06027524 end_prize
+# --- if the game could not be saved
+060289C0 save_failed
+06028720 init_save_failed
+0602895C save_failed_step
+06028994 end_save_failed
+06028678 put_kanji              ; (number, where): its four characters
+060375B0 ranking_time_left
+06030D50 part_routines
+06030D90 part_counts
+# --- Sega's
+0602A120 slScrWindow0           ; (left, top, right, bottom)
+0602A13C slScrWindowMode        ; (screen, how)
+0602A148 slPlaneNbg2
+0602A158 slMapNbg2
+0602A208 slScrTransparent
+0602A22C slColRate              ; (screen, rate)
+0602A238 slPriority             ; (screen, priority)
+0602A2D0 slScrMosaicOn          ; (screens)
+0602A2DC slScrMosSize           ; (across, down)
 
 [error]
 06026000 error_main

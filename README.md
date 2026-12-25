@@ -11,8 +11,8 @@ There is nothing to play yet. What is left is in [docs/PLAN.md](docs/PLAN.md).
 
 - [x] All 14 of the game's programs build from assembly back to the original, byte for byte (SHA-1 match): the resident
       program and the 13 overlays. Their pictures, maps and sound are taken from your disc as they are
-- [ ] Names for its routines and variables: begun, 118 of 5,562 (a routine that seven stages share counts seven times)
-- [ ] C that compiles to the same bytes with the game's own compiler: begun, 30 routines ([match/](match))
+- [ ] Names for its routines and variables: begun, 3,298 of 5,572 (a routine that seven stages share counts seven times)
+- [ ] C that compiles to the same bytes with the game's own compiler: begun, 75 routines ([match/](match))
 - [ ] The port
 
 ## Game Files
@@ -29,7 +29,7 @@ See [BUILDING.md](BUILDING.md).
 
 ## Docs
 - [docs/PLAN.md](docs/PLAN.md): the road map
-- [docs/NOTES.md](docs/NOTES.md): how the game is put together
+- [docs/NOTES.md](docs/NOTES.md) and [docs/STRUCTURES.md](docs/STRUCTURES.md): how the game is put together
 
 ## License
 The project's own code is GPL-3.0; see [COPYING](COPYING). The game itself remains the property of its rights holders.

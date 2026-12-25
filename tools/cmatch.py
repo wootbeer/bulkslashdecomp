@@ -81,19 +81,12 @@ def routines(text):
     for i, (name, at) in enumerate(cuts):
         end = len(text)
         if i + 1 < len(cuts):
-            # what comes before the next label, back to the end of this routine's constants
+            # the next routine's texts (LC labels) and .align and .global are before its label
             end = cuts[i + 1][1]
-            tail = text[at:end]
-            r = re.search(r'(?:^LC\d+:\n|^\t\.(?:align \d+|global\t\w+|text|data)\n|^\t\.(?:ascii|byte|short|long).*\n)+\Z', tail, re.M)
-            keep = r.start() if r else len(tail)
+            r = re.search(r'(?m)^LC\d+:', text[at:end])
             if r:
-                # constants right after code belong to it: only LC texts, .align and .global go to the next
-                lines = tail[r.start():].splitlines(True)
-                k = 0
-                while k < len(lines) and re.match(r'\t\.(short|long|byte)', lines[k]):
-                    k += 1
-                keep += sum(map(len, lines[:k]))
-            end = at + keep
+                end = at + r.start()
+            end = at + len(re.sub(r'(?:\t\.(?:align \d+|global\t\w+|text|data)\n)+\Z', '', text[at:end]))
         out.append((name, text[last:end]))
         last = end
     return out
@@ -123,7 +116,15 @@ def run(*args):
     return r.stdout
 
 
-def compare(addresses, program, name, piece, base):
+def texts_of(text):
+    """The strings of a compiled file, by label"""
+    out = {}
+    for label, line in re.findall(r'(?m)^(LC\d+):\n\t\.ascii "(.*)"$', text):
+        out[label] = re.sub(rb'\\([0-7]{1,3})|\\(.)', lambda r: bytes([int(r[1], 8)]) if r[1] else r[2], line.encode('latin1'))
+    return out
+
+
+def compare(addresses, program, name, piece, texts, base):
     """(bytes that are the same or None, message, ours, the original's)"""
     a = addresses.find(program, name)
     m = addresses.modules[program]
@@ -141,8 +142,12 @@ def compare(addresses, program, name, piece, base):
             p = line.split()
             if p[0] == 'U':
                 x = addresses.find(program, p[1][1:])
+                if p[1] in texts:
+                    # a string that an earlier routine of the file has too is there, once
+                    x = m.data.rfind(texts[p[1]], 0, a - m.base)
+                    x = x + m.base if x >= 0 else None
                 if x is None:
-                    unknown.append(p[1][1:])
+                    unknown.append(p[1])
                 else:
                     args.append(f'--defsym={p[1]}={x:#x}')
             elif p[2] == '_' + name:
@@ -202,10 +207,10 @@ def main():
                 total += 1
                 continue
             for k, (name, piece) in enumerate(routines(text)):
-                jobs.append((path, program, name, piece, os.path.join(work, f'r{i}_{k}')))
+                jobs.append((path, program, name, piece, texts_of(text), os.path.join(work, f'r{i}_{k}')))
         with ThreadPoolExecutor(os.cpu_count()) as pool:
             results = list(pool.map(lambda j: compare(addresses, *j[1:]), jobs))
-    for (path, program, name, _, _), (same, message, ours, theirs, at) in zip(jobs, results):
+    for (path, program, name, _, _, _), (same, message, ours, theirs, at) in zip(jobs, results):
         total += 1
         good += same
         size += len(ours) if same else 0

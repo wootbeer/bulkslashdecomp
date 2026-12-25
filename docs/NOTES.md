@@ -35,12 +35,18 @@ It is Cygnus's for the Saturn, `cygnus-2.7-96q3 SOA-960904`, with `-O -m2`. With
 
 What the C has to be like:
 - A variable that is used for two loops stays one variable (`i` in `sub_06004988`): two of them get other registers
+- An address added up as a number, `(from & 0xFFF) + (u32)palettes`, isn't the same as `palettes + (from & 0xFFF)`: it
+  changes which registers are used (`color_fade_task`)
 - The order of statements shows, also in what a loop starts with (`load_overlay`)
 - A result kept in a local before it is stored in a global isn't the same as storing it and reading it back (`random`)
 
 ## The English patch
 Version 1.001 keeps every program's size and addresses. It changes texts, the font, the voices and films, and some code:
-its own routine is at `06004CD0`-`06004E5B` in `1ST.BIN`, in place of the original's there.
+in `1ST.BIN`, `set_buttons` (with its own table at `06004CD0`), `play_game` and `play_demo`. These three are the ones
+that `tools/cmatch.py --en` reports as different, since `match/` has the original's.
+
+## A mistake in the original
+`main` means to clear 1 KB at `060FFC00`, but its loop never moves the pointer: it clears the first byte 1024 times.
 
 ## Rankings
 `first_rankings` (`06004F24`): ten scores of 12 bytes: the score, a number, three letters. The game copies them to
