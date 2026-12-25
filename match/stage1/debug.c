@@ -1,14 +1,16 @@
 /* Debug */
 #include "stage.h"
 
-extern u8 data_06043D7C[], debug_text_n[], debug_text_p[], debug_text_u[], debug_text_y[], debug_text_z[];
+extern u8 data_06043D7C[], debug_text_n[], debug_text_p[], debug_text_u[], debug_text_y[], debug_text_z[], WORK_RAM_LOW[];
 extern Camera cameras[4];
 extern Player player;
 extern u16 camera, data_06069E4E;
 extern s16 camera_wanted;
-extern s32 data_06069E40[];
-extern void slPrint(), debug_text_x(), slLoadTranslate(), slRotY(), slRotZ();
-extern s32 text_locate(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix();
+extern s32 data_06069E40[], pads;
+extern Object objects[112];
+extern void slPrint(), debug_text_x(), slLoadTranslate(), slRotY(), slRotZ(), slPrintFX();
+extern s32 text_locate(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), angles_to_vector(), collide_with_map(), print_hex_4(), slLocate();
+extern s32 slRandom();
 
 void debug_clear(u16 x, u16 y)
 {
@@ -96,4 +98,73 @@ void camera_task(void)
     slRotZ((s16)(-0x8000 - cameras[camera].roll));
     slCalcPoint(cameras[camera].distance - 0xC80000, cameras[camera].height, 0, data_06069E40);
     slPopMatrix();
+}
+
+void obj_debug_walk(s8 object)
+{
+    s32 *p;
+    s32 values[6];
+    s32 collide_with_map2;
+    u16 value2;
+
+    if (objects[object].flags > 0) {
+        objects[object].flags |= -0x7EA0;
+        objects[object].hit_by |= -32640;
+        objects[object].model = 54;
+        objects[object].shape = 0;
+        objects[object].radius = 20;
+        objects[object].shape = 1;
+        objects[object].radius = 48;
+        objects[object].height = 16;
+        objects[object].turn_order = 7;
+        objects[object].points = 20;
+        objects[object].life = 64;
+        objects[object].work[16] = (slRandom() & 31) + 16;
+        objects[object].unknown_7A = 900;
+        angles_to_vector(objects[object].angle.y, 0, 0x20000, &objects[object].speed);
+        objects[object].position.x &= -0x80000;
+        objects[object].position.z &= -0x80000;
+        objects[object].work[31] = 12;
+        objects[object].angle.y = 0x4000;
+        *((u16 *)(&camera_wanted)) = 2;
+        cameras[2].yaw = objects[object].angle.y;
+        cameras[2].roll = -2048;
+        cameras[2].distance = 0xC00000;
+        cameras[2].height = 0x200000;
+    } else {
+        values[2] = 0;
+        values[1] = 0;
+        values[0] = 0;
+        value2 = *((u16 *)(pads + 2));
+        if (!((value2 >> 12) & 1))
+            angles_to_vector(objects[object].angle.y, 0, objects[object].work[31] * 0x10000, values);
+        if (!((value2 >> 13) & 1))
+            angles_to_vector(objects[object].angle.y + 0x8000, 0, objects[object].work[31] * 0x10000, values);
+        if (!((u16)(value2 & 0x4000)))
+            angles_to_vector(objects[object].angle.y + 0x4000, 0, objects[object].work[31] * 0x10000, values);
+        if (!(value2 >> 15))
+            angles_to_vector(objects[object].angle.y - 0x4000, 0, objects[object].work[31] * 0x10000, values);
+        if (!(value2 & 8))
+            objects[object].angle.y += 512;
+        if (!(value2 & 128))
+            objects[object].angle.y -= 512;
+        if (!((value2 >> 9) & 1))
+            objects[object].speed.y = -0x100000;
+        cameras[2].yaw = objects[object].angle.y;
+        objects[object].speed.x = values[0];
+        objects[object].speed.z = values[2];
+        collide_with_map2 = collide_with_map(&objects[object].position, &objects[object].speed, 48, 16);
+        print_hex_4(collide_with_map2, slLocate(10, 42));
+        slPrintFX(objects[object].speed.x, slLocate(20, 48));
+        slPrintFX(objects[object].speed.y, slLocate(20, 49));
+        slPrintFX(objects[object].speed.z, slLocate(20, 50));
+        objects[object].position.x += objects[object].speed.x;
+        objects[object].position.y += objects[object].speed.y;
+        objects[object].position.z += objects[object].speed.z;
+        if (collide_with_map2 < 0)
+            objects[object].speed.y += 0x10000;
+        cameras[2].position.x = objects[object].position.x;
+        cameras[2].position.y = objects[object].position.y;
+        cameras[2].position.z = objects[object].position.z;
+    }
 }

@@ -3,14 +3,15 @@
 
 typedef struct { s16 f0; s16 f2; s16 f4; s16 f6; } Of_shot_blasts;
 extern PlayerShot player_shots[48];
+extern s16 blast_hits, chain_count, data_0605C9D0, data_0605EFA4, items_made, items_taken, shot_blast_count;
+extern s32 chain_points, data_0605C9DC, sword_trail_model[];
+extern s8 data_0605C9B8[], data_0605EF44[], free_player_effect_count[];
+extern u8 free_player_shot_count[], free_player_shots[], WORK_RAM_LOW[], sword_trail_attributes[];
+extern u16 target;
 extern Player player;
-extern u8 WORK_RAM_LOW[], sword_trail_attributes[], free_player_shot_count[];
-extern s32 sword_trail_model[];
 extern Of_shot_blasts shot_blasts[];
-extern s16 shot_blast_count;
-extern s8 data_0605EF44[], data_0605C9B8[], free_player_effect_count[];
 extern s32 rotate_matrix(), slGetMatrix(), slPopMatrix(), slPushMatrix(), slCos(), slMulFX(), slSin(), slAtan(), slSquart(), check_map();
-extern s32 sound_play_at(), free_player_shot(), get_map_height(), angles_to_vector(), ask_player_shot_blast(), new_player_shot();
+extern s32 sound_play_at(), angles_to_vector(), free_player_shot(), get_map_height(), ask_player_shot_blast(), new_player_shot();
 extern s32 new_player_shot_from();
 extern void slLoadMatrix(), slLoadTranslate(), slTranslate(), slUnitAngle(), slUnitMatrix();
 
@@ -56,6 +57,85 @@ void make_player_shot_matrices(void)
         }
     }
     slPopMatrix();
+}
+
+void init_player_shots(void)
+{
+    s32 i;
+
+    for (i = 0; i <= 47; i++) {
+        player_shots[i].flags = 0;
+        player_shots[i].hit = 0;
+        player_shots[i].matrix_flags = 0;
+        player_shots[i].hits = 0;
+        player_shots[i].kind = 0;
+        player_shots[i].radius = 0;
+        player_shots[i].position.x = 0;
+        player_shots[i].position.y = 0;
+        player_shots[i].position.z = 0;
+        player_shots[i].speed.x = 0;
+        player_shots[i].speed.y = 0;
+        player_shots[i].speed.z = 0;
+        player_shots[i].offset.x = 0;
+        player_shots[i].offset.y = 0;
+        player_shots[i].offset.z = 0;
+        player_shots[i].angle.x = 0;
+        player_shots[i].angle.y = 0;
+        player_shots[i].angle.z = 0;
+        player_shots[i].scale.x = 0;
+        player_shots[i].scale.y = 0;
+        player_shots[i].scale.z = 0;
+        player_shots[i].sprite_scale = 0;
+        player_shots[i].turn_order = 0;
+        player_shots[i].parts = 0;
+        player_shots[i].root = 0;
+        player_shots[i].before = 0;
+        player_shots[i].after = 0;
+        player_shots[i].index = 0;
+        player_shots[i].parent = 0;
+        player_shots[i].model = 0;
+        player_shots[i].frame = 0;
+        player_shots[i].sprite_flags = 0;
+        player_shots[i].color = 0;
+        player_shots[i].scale.x = 0x10000;
+        player_shots[i].scale.y = 0x10000;
+        player_shots[i].scale.z = 0x10000;
+        player_shots[i].sprite_angle = 0;
+        player_shots[i].step = 0;
+        player_shots[i].damage = 0;
+        player_shots[i].argument = 0;
+        player_shots[i].age = 0;
+        player_shots[i].swing_frames = 0;
+        player_shots[i].work[0] = 0;
+        player_shots[i].work[1] = 0;
+        player_shots[i].work[2] = 0;
+        player_shots[i].work[3] = 0;
+        player_shots[i].work[4] = 0;
+        player_shots[i].work[5] = 0;
+        player_shots[i].target = 0;
+        player_shots[i].more_work[0] = 0;
+        player_shots[i].more_work[1] = 0;
+        player_shots[i].more_work[2] = 0;
+        player_shots[i].more_work[3] = 0;
+        player_shots[i].more_work[4] = 0;
+        player_shots[i].more_work[5] = 0;
+        player_shots[i].more_work[6] = 0;
+    }
+    i = 0;
+    data_0605EF44[0] = i;
+    free_player_shot_count[0] = 40;
+    for (; i < 40; i++)
+        free_player_shots[i] = i;
+    data_0605C9B8[0] = i;
+    free_player_effect_count[0] = 40;
+    for (; i < 48; i++)
+        free_player_shots[i] = i;
+    next_striking_shot[48] = -1;
+    shot_blast_count = 0;
+    chain_count = (data_0605C9D0 = (blast_hits = 0));
+    chain_points = (data_0605C9DC = 0);
+    data_0605EFA4 = 0;
+    items_made = (items_taken = 0);
 }
 
 void move_player_shot(u8 number)
@@ -192,6 +272,41 @@ s32 interpolate(s16 from, s16 to, s32 amount)
     return (s16)(from + ((u32)((to - from) * amount) >> 16));
 }
 
+void pshot_ring(u8 shot)
+{
+    s16 target2;
+
+    if (player_shots[shot].flags > 0) {
+        player_shots[shot].flags |= -0x8000;
+        player_shots[shot].model = 16;
+        player_shots[shot].turn_order = 12;
+        if (!player_shots[shot].argument) {
+            player_shots[shot].work[0] = 24;
+            player_shots[shot].work[1] = 4;
+            player_shots[shot].work[2] = 24;
+            player_shots[shot].work[3] = 4;
+            player_shots[shot].work[4] = 16;
+            player_shots[shot].work[5] = -1;
+            player_shots[shot].age = 65520;
+        }
+        target2 = player_shots[shot].target;
+        if (target2)
+            angles_to_vector(player_shots[shot].angle.y, player_shots[shot].angle.x, &player_shots[shot].speed, target2 * 256);
+        player_shots[shot].angle.y += 0x4000;
+    }
+    player_shots[shot].scale.x = player_shots[shot].work[0] * 256;
+    player_shots[shot].scale.y = player_shots[shot].work[2] * 256;
+    player_shots[shot].scale.z = player_shots[shot].work[4] * 256;
+    player_shots[shot].work[0] += player_shots[shot].work[1];
+    player_shots[shot].work[2] += player_shots[shot].work[3];
+    player_shots[shot].work[4] += player_shots[shot].work[5];
+    if (player_shots[shot].target)
+        move_player_shot(shot);
+    player_shots[shot].angle.z += 2048;
+    if (!player_shots[shot].age)
+        player_shots[shot].flags = 0;
+}
+
 void pshot_hit_flash(u8 shot)
 {
     if (player_shots[shot].flags > 0) {
@@ -274,6 +389,23 @@ void pshot_thruster(u8 shot)
         player_shots[shot].offset.x += player_shots[shot].work[0] * 0x10000;
         player_shots[shot].offset.y += player_shots[shot].work[1] * 0x10000;
     }
+}
+
+void pshot_explosion(u8 shot)
+{
+    s16 looks[4][3] = {{513, 256, 28}, {521, 256, 27}, {529, 256, 26}, {537, 256, 25}};
+    s16 size;
+
+    if (player_shots[shot].flags > 0) {
+        player_shots[shot].flags |= 0x8080;
+        size = (player_shots[shot].argument & 0x3000) >> 12;
+        if (!(player_shots[shot].argument & 15))
+            sound_play_at(looks[size][2], &player_shots[shot].position);
+        player_shots[shot].model = looks[size][0];
+        player_shots[shot].color = looks[size][1];
+        player_shots[shot].sprite_scale = 0x18000;
+    } else if (!(player_shots[shot].age & 1) && !(++player_shots[shot].frame & 7))
+        player_shots[shot].flags = 0;
 }
 
 void pshot_shadow(u8 shot)
@@ -418,6 +550,43 @@ void make_player_shot_blasts(void)
     }
 }
 
+void clear_player_shot(s8 number)
+{
+    s8 n;
+
+    for (n = number; n >= 0; n = player_shots[n].after) {
+        player_shots[n].hit = 0;
+        player_shots[n].matrix_flags = 0;
+        player_shots[n].hits = 0;
+        player_shots[n].radius = 0;
+        player_shots[n].speed.x = 0;
+        player_shots[n].speed.y = 0;
+        player_shots[n].speed.z = 0;
+        player_shots[n].offset.x = 0;
+        player_shots[n].offset.y = 0;
+        player_shots[n].offset.z = 0;
+        player_shots[n].angle.x = (player_shots[n].angle.y = (player_shots[n].angle.z = 0));
+        player_shots[n].scale.x = (player_shots[n].scale.y = (player_shots[n].scale.z = 0x10000));
+        player_shots[n].sprite_scale = 0x8280;
+        player_shots[n].turn_order = 0;
+        player_shots[n].parent = 0;
+        player_shots[n].model = 0;
+        player_shots[n].frame = 0;
+        player_shots[n].sprite_flags = 0;
+        player_shots[n].color = 0;
+        player_shots[n].sprite_angle = 0;
+        player_shots[n].step = 0;
+        player_shots[n].damage = 0;
+        player_shots[n].age = 0;
+        player_shots[n].swing_frames = 0;
+        player_shots[n].hidden = 0;
+        player_shots[n].work[0] = (player_shots[n].work[1] = (player_shots[n].work[2] = (player_shots[n].work[3] = 0)));
+        player_shots[n].work[4] = (player_shots[n].work[5] = (player_shots[n].target = (player_shots[n].more_work[0] = 0)));
+        player_shots[n].more_work[1] = (player_shots[n].more_work[2] = (player_shots[n].more_work[3] = (player_shots[n].more_work[4] = 0)));
+        player_shots[n].more_work[5] = (player_shots[n].more_work[6] = 0);
+    }
+}
+
 s32 new_player_shot(kind, position, argument, the_end)
     u8 kind;
     Vector *position;
@@ -441,7 +610,55 @@ s32 free_player_shot(number)
     } while (number >= 0);
 }
 
-void new_player_shot_parts(u8 kind, Vector *position, u16 argument, u8 how_many)
+void free_all_player_shots(void)
+{
+    u8 i;
+
+    for (i = 0; i < 48; i++)
+        player_shots[i].flags = 0;
+    i = 0;
+    data_0605EF44[0] = i;
+    free_player_shot_count[0] = 40;
+    for (; i < 40; i++)
+        free_player_shots[i] = i;
+    data_0605C9B8[0] = i;
+    free_player_effect_count[0] = 40;
+    for (; i < 48; i++)
+        free_player_shots[i] = i;
+}
+
+s32 new_player_shot_parts(u8 kind, Vector *position, u16 argument, u8 how_many)
 {
     new_player_shot_from(kind, position, argument, 0, how_many, data_0605EF44, free_player_shot_count);
+}
+
+s32 add_player_shot_parts(u8 number, s8 how_many)
+{
+    s32 new, i, last;
+    u8 parts, index;
+
+    if (how_many <= 0)
+        return -1;
+    new = new_player_shot_parts((u8)player_shots[number].kind, &player_shots[number].position, (u16)player_shots[number].argument, (u8)how_many);
+    if (new < 0)
+        return -1;
+    parts = player_shots[number].parts + how_many;
+    i = number;
+    do {
+        last = i;
+        player_shots[i].parts = parts;
+        i = player_shots[i].after;
+    } while (i >= 0);
+    player_shots[last].after = new;
+    player_shots[new].before = last;
+    player_shots[new].flags &= ~2;
+    index = player_shots[last].index + 1;
+    i = new;
+    do {
+        player_shots[i].parts = parts;
+        player_shots[i].root = number;
+        player_shots[i].index = index++;
+        i = player_shots[i].after;
+    } while (i >= 0);
+    return (s8)new;
 }

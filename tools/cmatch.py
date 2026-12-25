@@ -135,6 +135,16 @@ def texts_of(text):
 
 
 def compare(addresses, program, name, piece, texts, base, alone=False):
+    r = compare_at(0, addresses, program, name, piece, texts, base, alone)
+    if not r[0] and r[2] and not piece.lstrip().startswith('.global') and '.align 1' in piece:
+        # the routine's data may start between two longs
+        r2 = compare_at(2, addresses, program, name, piece, texts, base, alone)
+        if r2[0]:
+            return r2
+    return r
+
+
+def compare_at(between, addresses, program, name, piece, texts, base, alone):
     """(bytes that are the same or None, message, ours, the original's). alone: a text that an earlier routine
     of the original's file has is taken from there"""
     a = addresses.find(program, name)
@@ -150,12 +160,13 @@ def compare(addresses, program, name, piece, texts, base, alone=False):
             if at >= 0 and m.data.rfind(b'\x00\x0b', 0, o - 4) > at:       # an rts after it
                 piece = re.sub(r'(?m)(^\t\.align \d+\n)?^%s:\n\t\.ascii ".*"\n' % label, '', piece)
                 texts = dict(texts, **{label: s})
-    with open(base + '.s', 'w') as f:
-        f.write('\t.text\n' + re.sub(r'(?m)^\t\.(text|data)\n', '', piece))
+    body = re.sub(r'(?m)^\t\.(text|data)\n', '', piece).rstrip('\n')
     try:
+        with open(base + '.s', 'w') as f:
+            f.write('\t.text\n' + '\t.short 9\n' * (between // 2) + body + '\n__end:\n')
         run(build.PREFIX + 'as', '-big', '--isa=sh2', '-o', base + '.o', base + '.s')
         args, unknown = [], []
-        at = None
+        at = end = None
         for line in run(build.PREFIX + 'nm', base + '.o').splitlines():
             p = line.split()
             if p[0] == 'U':
@@ -170,6 +181,8 @@ def compare(addresses, program, name, piece, texts, base, alone=False):
                     args.append(f'--defsym={p[1]}={x:#x}')
             elif p[2] == '_' + name:
                 at = int(p[0], 16)
+            elif p[2] == '__end':
+                end = int(p[0], 16)
         if unknown:
             return False, 'not known: ' + ' '.join(unknown), b'', b'', a
         run(build.PREFIX + 'ld', '-EB', '-e', '0', f'-Ttext={a - at:#x}', *args, '-o', base + '.elf', base + '.o')
@@ -177,7 +190,8 @@ def compare(addresses, program, name, piece, texts, base, alone=False):
     except RuntimeError as e:
         return False, str(e), b'', b'', a
     with open(base + '.out', 'rb') as f:
-        ours = f.read()
+        ours = f.read()[between:end]
+    at -= between
     o = a - at - m.base
     theirs = m.data[o:o + len(ours)]
     bad = sum(1 for i in range(0, len(ours), 2) if ours[i:i + 2] != theirs[i:i + 2])

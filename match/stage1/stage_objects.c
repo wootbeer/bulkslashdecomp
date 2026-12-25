@@ -2,11 +2,12 @@
 #include "stage.h"
 
 extern Object objects[112];
-extern u8 object_placed[];
+extern u8 object_placed[], data_06046FE4[];
 extern s16 message_wanted, targets_left;
 extern s8 object_destroyed[];
 extern s32 check_far(), explode_object(), free_later_parts(), free_object_parts(), music_fade_to(), new_object(), put_on_ground(), say_line();
-extern s32 slMulFX(), slRandom(), slSin();
+extern s32 slMulFX(), slRandom(), slSin(), slLocate();
+extern void slPrint();
 
 void forget_object_place(s8 number2)
 {
@@ -102,6 +103,70 @@ void obj_target(s8 object3)
                 say_line(2, 0);
             }
             break;
+        }
+    }
+}
+
+void obj_signboard(s8 object)
+{
+    s16 value[4][4] = {{12, 71, 16, -2}, {12, 73, 16, -2}, {12, 75, 16, -2}, {12, 76, 16, -2}};
+
+    if ((objects[object].argument & 15) > 5)
+        slPrint(data_06046FE4, slLocate(10, 10));
+    if (objects[object].flags > 0) {
+        objects[object].flags |= -0x7FC0;
+        objects[object].hit_by |= -0x8000;
+        put_on_ground(object);
+        objects[object].position.y -= value[objects[object].argument & 15][0] * 0x10000;
+        objects[object].shape = 0;
+        objects[object].radius = value[objects[object].argument & 15][2];
+        objects[object].turn_order = 7;
+        objects[object].model = value[objects[object].argument & 15][1];
+        objects[object].points = 0;
+        objects[object].life = 16;
+        objects[object].work[1] = value[objects[object].argument & 15][3];
+    } else {
+        if (check_far(&objects[object].position) < 0)
+            free_object_parts(object);
+        switch (objects[object].step) {
+        case 1:
+            objects[object].position.x += objects[object].speed.x;
+            objects[object].position.y += objects[object].speed.y;
+            objects[object].position.z += objects[object].speed.z;
+            objects[object].speed.y += 0x10000;
+            if (!(objects[object].work[0] & 1))
+                objects[object].angle.y += 0x2000;
+            else
+                objects[object].angle.y -= 0x2000;
+            if (!(objects[object].work[0] & 2))
+                objects[object].angle.z += 0x2000;
+            else
+                objects[object].angle.z -= 0x2000;
+            if (objects[object].speed.y > 0 && objects[object].position.y >= objects[object].work[1] * 0x10000) {
+                objects[object].step++;
+                objects[object].position.y = objects[object].work[1] * 0x10000;
+            }
+            break;
+        case 2:
+            if (objects[object].angle.z != 0x4000)
+                if (!(objects[object].work[0] & 2))
+                    objects[object].angle.z += 0x2000;
+                else
+                    objects[object].angle.z -= 0x2000;
+            else {
+                objects[object].argument = 0x2000;
+                explode_object(object);
+            }
+            break;
+        }
+        if (!objects[object].life && !objects[object].step) {
+            objects[object].number = 0;
+            objects[object].hit_by &= 0x7F7F;
+            objects[object].step = 1;
+            objects[object].speed.x = slMulFX(slRandom(), 0x80000) - 0x40000;
+            objects[object].speed.y = -slMulFX(slRandom(), 0x80000) - 0x80000;
+            objects[object].speed.z = slMulFX(slRandom(), 0x80000) - 0x40000;
+            objects[object].work[0] = slRandom() & 3;
         }
     }
 }

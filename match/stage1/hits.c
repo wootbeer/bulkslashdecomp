@@ -5,7 +5,38 @@ extern Object objects[112];
 extern Player player;
 extern PlayerShot player_shots[48];
 extern Shot shots[64];
-extern s32 check_ball_cylinder(), check_balls(), slMulFX(), slPopMatrix(), slPushMatrix(), ask_player_shot_blast();
+extern s32 slDivFX(), check_ball_cylinder(), slMulFX(), slPopMatrix(), slPushMatrix(), ask_player_shot_blast();
+extern u32 slSquart();
+
+s32 check_balls(Vector *position, u16 radius, Vector *position2, u16 radius2, Vector *direction)
+{
+    s32 d, sum, distance;
+
+    d = position2->x - position->x;
+    if (d < 0)
+        d = -d;
+    if (d >> 16 > radius + radius2)
+        return -1;
+    d = position2->y - position->y;
+    if (d < 0)
+        d = -d;
+    if (d >> 16 > radius + radius2)
+        return -1;
+    d = position2->z - position->z;
+    if (d < 0)
+        d = -d;
+    if (d >> 16 > radius + radius2)
+        return -1;
+    sum = (position2->x - position->x >> 16) * (position2->x - position->x >> 16) + (position2->y - position->y >> 16) * (position2->y - position->y >> 16) + (position2->z - position->z >> 16) * (position2->z - position->z >> 16);
+    if ((u32)sum < (radius + radius2) * (radius + radius2)) {
+        distance = slSquart(sum) << 16;
+        direction->x = slDivFX(distance, position2->x - position->x);
+        direction->y = slDivFX(distance, position2->y - position->y);
+        direction->z = slDivFX(distance, position2->z - position->z);
+        return (s16)(radius + radius2 - (distance >> 16));
+    }
+    return -1;
+}
 
 void flash_object(u8 number)
 {

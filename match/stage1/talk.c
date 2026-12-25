@@ -2,14 +2,18 @@
 #include "stage.h"
 
 typedef struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; s16 f10; s16 f12; u8 pad1[2]; s32 f16; s16 f20; s16 f22; s16 f24; s16 f26; s16 f28; s16 f30; s16 f32; s16 f34; s16 f36; s16 f38; s16 f40; s16 f42; s16 f44; s16 f46; s16 f48; s16 f50; s16 f52; s16 f54; s16 f56; s16 f58; u8 pad2[2]; s16 f62; s16 f64; } Of_navigator_on;
+typedef struct { s32 f0; s32 f4; s32 f8; s32 f12; s32 f16; u8 pad0[4]; s16 f24; s16 f26; } Of_data_0605A690;
 extern s8 line_priorities[]; extern struct { s16 f0,f2,f4; s16 pad[7]; s16 f20; s16 pad2[8]; s16 f38,f40,f42,f44; } navigator_on; extern s16 data_0605A6C4;
+extern s8 data_060596F0[][24], data_060596FC[][4];
 extern u8 face_files[], voice_files[], data_060B6A00[];
 extern Of_navigator_on navigator_on;
-extern s16 data_0605A6C6, data_0605A6CA, data_0605A6E0, no_lines, data_0605A6E6, data_0605A6A8, stage;
+extern s16 data_0605A6C6, data_0605A6CA, data_0605A6E0, no_lines, data_0605A6E6, data_0605A6A8, navigator, navigator_level, stage;
 extern s8 line_priorities[], palette_changed[];
-extern u16 navigator;
-extern s32 load_file(), voice_open(), voice_stop(), put_picture_256(), slLocate(), fill_text(), voice_close(), read_section_again();
-extern void end_line(), load_face();
+extern Of_data_0605A690 data_0605A690;
+extern s32 score;
+extern s32 load_file(), voice_open(), voice_stop(), voice_frames_left(), put_picture_256(), slLocate(), fill_text(), voice_close();
+extern s32 read_section_again();
+extern void end_line(), start_face_at(), load_face();
 
 s32 load_faces(navigator)
     s16 navigator;
@@ -18,7 +22,8 @@ s32 load_faces(navigator)
         load_file((u8 *)face_files + navigator * 3 * 4, 0x20270000);
 }
 
-s32 open_voice(s16 navigator)
+s32 open_voice(navigator)
+    s16 navigator;
 {
     if ((u16)navigator <= 6)
         voice_open((u8 *)voice_files + navigator * 3 * 4);
@@ -43,6 +48,23 @@ void stop_lines(void)
     navigator_on.f52 = (navigator_on.f56 = (navigator_on.f54 = 0));
     voice_stop();
     end_line();
+}
+
+s32 line_talking(void)
+{
+    s32 on = 1;
+    s32 left;
+
+    if (!navigator_on.f26) {
+        left = voice_frames_left();
+        if (left > 48)
+            start_face_at(navigator_on.f28, data_060596F0[navigator_on.f10][navigator_on.f28]);
+        else if (left > 18)
+            start_face_at(navigator_on.f28, data_060596FC[navigator_on.f10 * 4 + navigator_on.f10 * 2][navigator_on.f28]);
+        else if (left <= 0)
+            on = 0;
+    }
+    return on;
 }
 
 s32 get_face_frames(s16 face)
@@ -77,7 +99,9 @@ void start_face(s16 face)
     navigator_on.f36 = 2;
 }
 
-void start_face_at(s16 face, s8 frame)
+void start_face_at(face, frame)
+    s16 face;
+    s8 frame;
 {
     navigator_on.f26 = 1;
     navigator_on.f28 = face;
@@ -111,7 +135,9 @@ s32 face_task(void)
     return result;
 }
 
-void say_line(s16 line, s16 argument)
+void say_line(line, argument)
+    s16 line;
+    s16 argument;
 {
     s32 value, line_priority, value2;
     s16 value3;
@@ -196,6 +222,19 @@ void stop_navigator(void)
     close_face_window();
 }
 
+void init_navigator_level(void)
+{
+    s8 *p = (s8 *) (&data_0605A690);
+    s32 n = 28;
+    s32 i;
+
+    for (i = 0; i < n; i++)
+        *(p++) = 0;
+    data_0605A690.f0 = score;
+    data_0605A690.f26 = navigator;
+    data_0605A690.f24 = navigator_level;
+}
+
 void load_talk(s16 which)
 {
     if (!which) {
@@ -208,7 +247,7 @@ void load_talk(s16 which)
 void reload_navigator(void)
 {
     voice_close();
-    load_faces((s16)navigator);
+    load_faces((s16)(*((u16 *)(&navigator))));
 }
 
 void put_kanji(u16 number, s16 *where)

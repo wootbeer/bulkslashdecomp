@@ -3,7 +3,7 @@
 
 extern Spark sparks[124];
 extern s8 data_0605EFA2[], free_spark_count[];
-extern u8 free_sparks[];
+extern u8 free_sparks[], data_0605913C[];
 extern s32 spark_routines[];
 extern Object objects[112];
 extern u16 camera, pad_new;
@@ -11,7 +11,7 @@ extern Player player;
 extern Target targets[16];
 extern s16 data_0605A64C, target_direction;
 extern void run_spark(), slRotX(), slRotY(), slRotZ(), slScale(), slTranslate();
-extern s32 new_spark_from(), slPutPolygonS(), slPopMatrix(), slPushMatrix(), angles_between(), angles_to_vector();
+extern s32 slPutPolygonS(), slPopMatrix(), slPushMatrix(), angles_between(), angles_to_vector();
 
 void spark_task(void)
 {
@@ -66,6 +66,43 @@ void init_sparks(void)
     }
 }
 
+s32 new_spark_from(u8 index, Vector *place, s32 amount, u8 mode, u8 extra, u8 *to, u8 *to2)
+{
+    u8 at, first, i, n;
+    u16 flags;
+
+    if (!extra)
+        extra = data_0605913C[index];
+    if (extra > *to2)
+        return -1;
+    *to2 -= extra;
+    at = *to;
+    if (!mode)
+        *to += extra;
+    else
+        at += *to2;
+    first = free_sparks[at];
+    flags = 3;
+    for (i = 0; i < extra; i++) {
+        n = free_sparks[at++];
+        sparks[n].flags = flags;
+        sparks[n].kind = (s8)index;
+        sparks[n].position.x = place->x;
+        sparks[n].position.y = place->y;
+        sparks[n].position.z = place->z;
+        sparks[n].next = free_sparks[at];
+        sparks[n].age = 0;
+        sparks[n].scale.x = (sparks[n].scale.y = (sparks[n].scale.z = 0x10000));
+        sparks[n].angle.x = (sparks[n].angle.y = (sparks[n].angle.z = 0));
+        sparks[n].unknown_23 = 0;
+        sparks[n].unknown_24 = 0;
+        sparks[n].argument = 0;
+        flags &= 0xFFFD;
+    }
+    sparks[n].next = -1;
+    return first;
+}
+
 void new_spark(u8 kind, Vector *position, u16 argument, u8 the_end)
 {
     new_spark_from(kind, position, argument, the_end, 0, data_0605EFA2, free_spark_count);
@@ -108,6 +145,46 @@ void draw_model_tree(s32 *model)
     slPopMatrix();
     if (model[10])
         draw_model_tree(model[10]);
+}
+
+void spark_missile_trail(u8 spark)
+{
+    s32 i, next, before;
+    s16 argument;
+
+    if (sparks[spark].flags > 0) {
+        sparks[spark].flags |= 0x8000;
+        i = spark;
+        do {
+            sparks[i].flags |= 16;
+            sparks[i].unknown_23 = 7;
+            sparks[i].scale.y = (sparks[i].scale.z = 0x18000);
+            sparks[i].argument = -1;
+            i = sparks[i].next;
+        } while (i >= 0);
+    }
+    if (sparks[spark].flags & 4 || sparks[spark].age & 1)
+        sparks[spark].flags &= ~4;
+    else if (sparks[spark].argument >= 0) {
+        argument = sparks[spark].argument;
+        before = -1;
+        i = spark;
+        do {
+            next = sparks[i].next;
+            sparks[i].argument = argument;
+            if (++sparks[i].unknown_24 > 23) {
+                if (before >= 0)
+                    sparks[before].next = next;
+                else if (next >= 0)
+                    sparks[next].flags |= 0x8006;
+                sparks[i].flags = 0;
+                i = -1;
+            }
+            if (i >= 0)
+                before = i;
+            i = next;
+        } while (i >= 0);
+    }
 }
 
 void spark_lock_on(u8 spark)

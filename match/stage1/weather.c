@@ -85,6 +85,28 @@ void weather_stage_6(s32 drop)
     keep_weather_near(drop, &place);
 }
 
+void weather_task(void)
+{
+    s16 i;
+
+    for (i = 0; i < 146; i++) {
+        if (weather[i].flags) {
+            switch (stage + 1) {
+            case 2:
+                weather_stage_2(i);
+                break;
+            case 4:
+                weather_stage_4(i);
+                break;
+            case 6:
+                weather_stage_6(i);
+                break;
+            }
+            weather[i].age++;
+        }
+    }
+}
+
 void init_weather(void)
 {
     s32 values[7];

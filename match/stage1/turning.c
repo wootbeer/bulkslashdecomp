@@ -35,6 +35,29 @@ s32 turn_angle_limited(s16 angle, s16 to, s16 step, s16 lowest)
     return angle;
 }
 
+s32 turn_angle_smooth(s16 angle, s16 to)
+{
+    s32 d;
+
+    if (angle != to)
+        if ((u16)(angle - to) <= 0x7FFF) {
+            d = (u16)(angle - to) >> 3;
+            if (d < 512)
+                d = 512;
+            angle -= d;
+            if ((u16)(angle - to) > 0x8000)
+                angle = to;
+        } else {
+            d = (u32)(-((u16)(angle - to)) & 0x7FFF) >> 3;
+            if (d < 512)
+                d = 512;
+            angle += d;
+            if ((u16)(angle - to) <= 0x7FFF)
+                angle = to;
+        }
+    return angle;
+}
+
 s32 slow_down_axis(s8 number, s32 index, s32 how_much)
 {
     s32 moving;

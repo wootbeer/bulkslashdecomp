@@ -1,13 +1,18 @@
 /* Player */
 #include "stage.h"
 
+typedef struct { s16 f0; u8 pad0[14]; } Of_button_down_2;
 typedef struct { s8 * f0; u8 pad0[4]; } Of_data_0605963C;
+extern Of_button_down_2 button_down_2[];
 extern Player player;
+extern s16 button_up_2, data_06023430, data_060235E8[], button_b, navigator;
+extern u16 pad_now[], pad_new, data_06069E4E;
 extern PlayerShot player_shots[48];
-extern s32 data_0605EF48;
-extern u16 data_06069E4E;
+extern s32 data_0605C978, data_0605EF48;
+extern u8 free_player_shot_count[];
 extern Of_data_0605963C data_0605963C[];
-extern s32 slAtan(), slSquart(), angles_between(), angles_to_vector(), new_player_effect(), sound_play_at(), slCos(), slMulFX(), slSin();
+extern s32 slAtan(), slSquart(), angles_between(), angles_to_vector(), new_player_effect(), sound_play_at(), new_player_shot(), slCos();
+extern s32 slMulFX(), slSin();
 extern void set_player_animation();
 
 void direction_to_angles(Vector *x_y_z, s16 *two_angles)
@@ -17,6 +22,37 @@ void direction_to_angles(Vector *x_y_z, s16 *two_angles)
     *two_angles = slAtan(x_y_z->x, x_y_z->z);
     y2 = x_y_z->y;
     two_angles[1] = -slAtan(slSquart((s16)((u32)x_y_z->x >> 16) * (s16)((u32)x_y_z->x >> 16) + (s16)((u32)x_y_z->z >> 16) * (s16)((u32)x_y_z->z >> 16)) * 0x10000, y2);
+}
+
+void player_tap_timer(void)
+{
+    s16 value;
+    s8 tap_frames2;
+
+    value = 0;
+    if (!((u16)(pad_now[0] & data_060235E8[0]))) {
+        player.taps = 0;
+        value = 1;
+    }
+    if (!((u16)(pad_now[0] & data_06023430))) {
+        player.taps = 0;
+        value++;
+    }
+    if (!((u16)(pad_now[0] & button_down_2[0].f0))) {
+        player.taps = 0;
+        value++;
+    }
+    if (!((u16)(pad_now[0] & button_up_2))) {
+        player.taps = 0;
+        value++;
+    }
+    if (value) {
+        tap_frames2 = player.tap_frames;
+        player.tap_frames = tap_frames2 + 1;
+        if ((u8)tap_frames2 > 31)
+            player.tap_frames = 16;
+    } else
+        player.tap_frames = 0;
 }
 
 s32 player_speed_burst(Vector *place, s32 value2, Vector *place2)
@@ -79,6 +115,112 @@ void player_bounce(s32 which, Vector *place)
         place->x = -place->x;
         place->y = -place->y;
         place->z = -place->z;
+    }
+}
+
+void player_shoot(void)
+{
+    s16 value3[4] = {0, 5, 5, 10};
+    s16 player_shot, weapon2, weapon_energy2, shot;
+    s32 value2, model2, kick_back2;
+
+    if (player.charge > 47) {
+        if (player.form && player.charge > 79 && !(player.charge & 7)) {
+            if (player.homing_shots <= 7 && new_player_shot(6, &player.position, player.homing_shots, 0) >= 0)
+                player.homing_shots++;
+            if (player.homing_shots <= 7 && new_player_shot(6, &player.position, player.homing_shots, 0) >= 0)
+                player.homing_shots++;
+        }
+        if (!((u16)(pad_new & button_b))) {
+            if (player.charge) {
+                player.charge_ended = 1;
+                if (!player.form) {
+                    new_player_shot(4, &player.position, (s16)((player.charge & 112) - 16 << 8), 0);
+                    player.shot_wait = 16;
+                }
+            }
+            if (player.homing_shots)
+                player.shot_wait = 16;
+            player.charge = 0;
+        }
+    } else {
+        player.shooting_frames++;
+        if (player.shooting_frames > 511)
+            player.shooting_frames = 256;
+        if (!((u16)(pad_now[0] & button_b))) {
+            if (!player.shot_wait) {
+                player_shot = -1;
+                if (!player.form)
+                    weapon2 = player.weapon;
+                else
+                    weapon2 = 0;
+                value2 = weapon2;
+                if (value2) {
+                    weapon_energy2 = value3[player.weapon];
+                    if (navigator == 6)
+                        weapon_energy2 = 0;
+                    player.weapon_energy -= weapon_energy2;
+                    if (player.weapon_energy <= 0) {
+                        player.weapon_energy = 0;
+                        player.weapon_wanted = 1;
+                    }
+                }
+                switch (value2) {
+                case 0:
+                    player.shooting_frames &= 15;
+                    if (player.shooting_frames <= 11 && player.shooting_frames & 1) {
+                        player_shot = new_player_shot(0, &player.position, 0, 0);
+                        if (player.form)
+                            new_player_shot(0, &player.position, 1, 0);
+                    }
+                    break;
+                case 1:
+                    if (player.shooting_frames & 1)
+                        player_shot = new_player_shot(1, &player.position, 0, 0);
+                    break;
+                case 2:
+                    if (player.shooting_frames & 1)
+                        player_shot = 1;
+                    break;
+                case 3:
+                    if (player.shooting_frames > 7 && free_player_shot_count[0] > 2) {
+                        new_player_shot(3, &player.position, 0, 0);
+                        new_player_shot(3, &player.position, 1, 0);
+                        player_shot = new_player_shot(3, &player.position, 2, 0);
+                        player.shooting_frames = 0;
+                    }
+                    break;
+                }
+                shot = player.sword_shot;
+                if (shot >= 0) {
+                    if (player_shot >= 0) {
+                        player_shots[shot].step = 0;
+                        player_shots[shot].swing_frames = 0;
+                        model2 = player.model;
+                        if (model2 < 0)
+                            model2 = -model2;
+                        if (model2 <= 10) {
+                            player.held_picture = 4;
+                            player.held_frames = 1;
+                        }
+                    }
+                    player_shots[shot].more_work[6] = value2;
+                    player_shots[shot].more_work[5] = 1;
+                    if (!data_0605C978 && player_shot) {
+                        kick_back2 = -0x20000;
+                        if (player.on_ground)
+                            kick_back2 >>= 1;
+                        if (player.kick_back > kick_back2)
+                            player.kick_back = kick_back2;
+                    }
+                }
+            }
+            player.charge_ended = 1;
+        }
+        if (player.shot_wait)
+            player.shot_wait--;
+        if (player.unknown_D3)
+            player.unknown_D3--;
     }
 }
 

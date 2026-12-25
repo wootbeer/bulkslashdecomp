@@ -3,19 +3,57 @@
 
 typedef struct { s32 x[3]; } Block12;
 typedef struct { s16 f0; s8 f2; s8 f3; s8 f4; s8 f5; s8 f6; u8 f7; s8 f8; s8 f9; } Of_flying_characters;
-extern s16 message_on, message_shown, message_wanted, message_frames, message_wait, targets_left, flying_character_count, message_fly_step;
-extern s16 message_frame, message_step, stage_ending;
-extern u8 message_characters[];
+extern s16 message_on, message_shown, message_wanted, message_frames, message_wait, targets_left, message_fly_step, message_frame;
+extern s16 flying_character_count, message_step, stage_ending;
+extern u8 data_06041DD8[], message_characters[];
 extern s8 data_0605A4D3;
 extern Of_flying_characters flying_characters[];
-extern void draw_letter(), draw_big_digit(), draw_mission_failure();
-extern s32 fly_in_text(), fill_text(), text_locate(), message_fly_task();
+extern void memcpy(), fly_in_text_task(), draw_mission_failure();
+extern s32 fly_in_text(), fill_text(), text_locate();
 
 void init_message(void)
 {
     message_on = 0;
     message_wanted = 0;
     message_shown = 0;
+}
+
+void draw_big_digit(s32 digit, s16 *where)
+{
+    s8 digits[10][5][5] = {{{2, 1, 1, 1, 3}, {1, 0, 0, 0, 1}, {1, 0, 0, 0, 1}, {1, 0, 0, 0, 1}, {4, 1, 1, 1, 5}}, {{0, 0, 1, 0, 0}, {0, 1, 1, 0, 0}, {0, 0, 1, 0, 0}, {0, 0, 1, 0, 0}, {0, 0, 1, 0, 0}}, {{2, 1, 1, 1, 3}, {0, 0, 0, 0, 1}, {2, 1, 1, 1, 5}, {1, 0, 0, 0, 0}, {1, 1, 1, 1, 1}}, {{2, 1, 1, 1, 3}, {1, 0, 0, 0, 1}, {0, 0, 1, 1, 7}, {1, 0, 0, 0, 1}, {4, 1, 1, 1, 5}}, {{1, 0, 0, 1, 0}, {1, 0, 0, 1, 0}, {1, 0, 0, 1, 0}, {1, 1, 1, 1, 1}, {0, 0, 0, 1, 0}}, {{1, 1, 1, 1, 1}, {1, 0, 0, 0, 0}, {1, 1, 1, 1, 3}, {0, 0, 0, 0, 1}, {4, 1, 1, 1, 5}}, {{2, 1, 1, 1, 1}, {1, 0, 0, 0, 0}, {1, 1, 1, 1, 3}, {1, 0, 0, 0, 1}, {4, 1, 1, 1, 5}}, {{1, 1, 1, 1, 1}, {1, 0, 0, 0, 1}, {0, 0, 0, 0, 1}, {0, 0, 0, 0, 1}, {0, 0, 0, 0, 1}}, {{2, 1, 1, 1, 3}, {1, 0, 0, 0, 1}, {6, 1, 1, 1, 7}, {1, 0, 0, 0, 1}, {4, 1, 1, 1, 5}}, {{2, 1, 1, 1, 3}, {1, 0, 0, 0, 1}, {4, 1, 1, 1, 1}, {0, 0, 0, 0, 1}, {1, 1, 1, 1, 5}}};
+    s32 i, j;
+
+    for (i = 0; i < 5; i++) {
+        for (j = 0; j < 5; j++) {
+            if (digits[digit][i][j])
+                (where + j)[i * 5] = (digits[digit][i][j] - 1) | 0x3F0;
+            else
+                (where + j)[i * 5] = 0;
+        }
+    }
+}
+
+void draw_letter(s8 letter, s16 *where, s32 index)
+{
+    u16 v;
+
+    if (letter != ' ') {
+        if (letter >= '0' && letter <= '9') {
+            v = (letter - '0') * 9 + 512;
+            where[0] = v;
+        } else {
+            v = (letter - 'A') * 9 + 768;
+            where[0] = v;
+        }
+        where[1] = v + 3;
+        where[2] = v + 6;
+        where[index] = v + 1;
+        where[index + 1] = v + 4;
+        where[index + 2] = v + 7;
+        where[index * 2] = v + 2;
+        where[index * 2 + 1] = v + 5;
+        where[index * 2 + 2] = v + 8;
+    }
 }
 
 void draw_letters(s8 *to, s32 value2, s32 amount)
@@ -246,6 +284,34 @@ void draw_time_up(void)
     value.f8 = message_characters;
     draw_letters(value3, message_characters, 6);
     fly_in_text(*((Block12 *)(&value)), 5, 5, 2);
+}
+
+s32 message_fly_task(void)
+{
+    switch (message_fly_step) {
+    case 0:
+        fly_in_text_task();
+        if (message_frame == message_frames) {
+            message_fly_step++;
+            if (message_wait < 0)
+                return 1;
+        }
+        message_frame++;
+        break;
+    case 1:
+        if (!(--message_wait)) {
+            message_fly_step++;
+            message_frame = 0;
+        }
+        break;
+    case 2:
+        fly_in_text_task();
+        if (message_frame == message_frames)
+            return 1;
+        message_frame++;
+        break;
+    }
+    return 0;
 }
 
 s32 message_target_destroyed(void)

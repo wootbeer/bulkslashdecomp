@@ -1,12 +1,36 @@
 /* Stage */
 #include "stage.h"
 
-extern s16 data_06021FC4, data_0605EFB0[], ear[], demo, demo_pads[], pad_now_copy, frame_count;
+typedef struct Sprite { u8 pad[6]; u16 color; u8 pad2[22]; u16 depth; struct Sprite *next; } Sprite;
+extern Sprite **data_060FFC38;
+extern u8 data_06027294[], data_06091000[];
+extern s16 data_0605DEEE, data_06021FC4, data_0605EFB0[], ear[], demo, demo_pads[], pad_now_copy, frame_count;
 extern Camera cameras[4];
 extern u16 camera, pad_before, pad_new, pad_new_copy, pad_now[], continue_step[];
-extern u8 data_06091000[];
-extern void slBack1ColSet(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
+extern void memcpy(), slBack1ColSet(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
 extern s32 stop_color_fade(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slDispSprite(), fill_text(), text_locate();
+
+void fade_far_sprites(void)
+{
+    s16 shades[32] = {2048, 2048, 2048, 2048, 2048, 2048, 4096, 4096, 4096, 4096, 4096, 4096, 6144, 6144, 6144, 6144, 6144, 8192, 8192, 8192, 8192, 8192, 10240, 10240, 10240, 10240, 10240, 12288, 12288, 12288, 12288, 12288};
+    Sprite **list;
+    Sprite *sprite;
+    s16 *row;
+    u16 i, shade;
+
+    list = data_060FFC38;
+    list += data_0605DEEE;
+    for (i = 0; i < 32; i += 16) {
+        row = &shades[i];
+        for (sprite = *(list++); sprite; sprite = sprite->next)
+            sprite->color |= row[(sprite->depth >> 4) & 15];
+    }
+    shade = shades[31];
+    for (i = 0; i < 4; i++) {
+        for (sprite = *(list++); sprite; sprite = sprite->next)
+            sprite->color |= shade;
+    }
+}
 
 void slave_done(void)
 {
