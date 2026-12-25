@@ -20,7 +20,7 @@ import draftdiff
 import modules
 
 WAYS = ['flip', 'keep', 'once', 'int', 'raw', 'apart', 'regs', 'apart2', 'calls', 'chain', 'tails', 'copy', 'plain', 'unsigned', 'before', 'values',
-        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high']
+        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high', 'apart3', 'reload', 'embed', 'sums', 'constants', 'pointers', 'untail', 'inits']
 
 
 def is_c(w, program, a):

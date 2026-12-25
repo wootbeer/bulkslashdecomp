@@ -75,7 +75,7 @@ typedef struct {
     s16 matrix_flags;
     s16 hits;                       /* what it can hit */
     u16 kind;
-    s16 radius;
+    u16 radius;
     Vector position;
     Vector speed;
     Vector offset;
@@ -164,7 +164,7 @@ typedef struct {
     s16 weapon_wanted;               /* and 1 */
     s16 weapon;                     /* 0 to 3 */
     s16 unknown_9C;
-    u16 sword_frames;
+    s16 sword_frames;
     s16 weapon_energy;              /* at most 780 */
     s16 pitch_turn, yaw_turn;
     u16 unknown_A6;
