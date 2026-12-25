@@ -3,13 +3,13 @@
 
 typedef struct {
     s16 flags;                      /* 1 in use, 2 root, 4 child, 0x8000 drawn, 0x80 sprite, 0x10 parts share damage */
-    u16 hit;                        /* 0x80 by the player, 0x8000 by a shot of the player's, 0x4000 by an enemy's, 0x100 off screen */
+    s16 hit;                        /* 0x80 by the player, 0x8000 by a shot of the player's, 0x4000 by an enemy's, 0x100 off screen */
     s16 matrix_flags;
-    u16 hit_by;                     /* what can hit it */
+    s16 hit_by;                     /* what can hit it */
     u16 kind;
     s16 number;                     /* in the stage's map; 0x8000 keeps it */
     s8 damage_type;
-    s8 shape;                       /* 0 ball, 1 and 2 cylinder */
+    u8 shape;                       /* 0 ball, 1 and 2 cylinder */
     s16 radius;
     s16 height;
     s16 step;                       /* its own state */
@@ -23,20 +23,20 @@ typedef struct {
     Angles angle;
     u8 parts;
     s8 root, before, after;         /* -1 none */
-    s8 index;                       /* its own number in the chain */
-    s8 parent;
+    u8 index;                       /* its own number in the chain */
+    u8 parent;
     s16 hidden;
     u16 model;                      /* or picture */
-    s16 frame;
-    u16 sprite_flags;
+    u16 frame;
+    s16 sprite_flags;
     u16 color;
     ANGLE sprite_angle;
     FIXED sprite_scale;
     s16 life;
     u16 points;
-    s16 age;
-    s16 unknown_7A;
-    u16 argument;
+    u16 age;
+    u16 unknown_7A;
+    s16 argument;
     s16 damage;                     /* that it does */
     Matrix matrix;
     s16 work[32];
@@ -44,8 +44,8 @@ typedef struct {
 
 typedef struct {
     s16 flags;
-    u16 hit;
-    u16 hits;                       /* 0x80 the player, 0x8000 can be shot down */
+    s16 hit;
+    s16 hits;                       /* 0x80 the player, 0x8000 can be shot down */
     u16 kind;
     s8 damage_type;
     s16 radius;
@@ -56,24 +56,24 @@ typedef struct {
     u16 turn_order;
     Angles angle;
     u16 model;
-    s16 frame;
-    u16 sprite_flags;
+    u16 frame;
+    s16 sprite_flags;
     u16 color;
     ANGLE sprite_angle;
     FIXED sprite_scale;
     s16 step;
     s16 damage;
-    u16 argument;
-    s16 age;
+    s16 argument;
+    u16 age;
     s16 hidden;
     s16 work[9];
 } Shot; /* shots[64] */
 
 typedef struct {
     s16 flags;
-    u16 hit;
+    s16 hit;
     s16 matrix_flags;
-    u16 hits;                       /* what it can hit */
+    s16 hits;                       /* what it can hit */
     u16 kind;
     s16 radius;
     Vector position;
@@ -84,18 +84,19 @@ typedef struct {
     Vector scale;
     FIXED sprite_scale;
     u8 parts;
-    s8 root, before, after;
-    s8 index;
-    s8 parent;
+    u8 root;
+    s8 before, after;
+    u8 index;
+    u8 parent;
     u16 model;
-    s16 frame;
+    u16 frame;
     u16 sprite_flags;
     u16 color;
     ANGLE sprite_angle;
     s16 step;
     s16 damage;
     u16 argument;
-    s16 age;
+    u16 age;
     s16 unknown_60;
     s16 hidden;
     Matrix matrix;
@@ -106,15 +107,15 @@ typedef struct {
 
 typedef struct {
     s16 flags;
-    s16 age;
+    u16 age;
     Vector position;
     Vector scale;
     Angles angle;
     u8 kind;
-    s8 unknown_23;
-    s8 unknown_24;
+    u8 unknown_23;
+    u8 unknown_24;
     s8 next;
-    u16 argument;
+    s16 argument;
 } Spark; /* sparks[124] */
 
 typedef struct {
@@ -130,7 +131,7 @@ typedef struct {
 
 typedef struct {
     s16 flags;
-    u16 hit;
+    s16 hit;
     s16 unknown_04, unknown_06;
     Vector position;
     Vector old_position;
@@ -152,9 +153,9 @@ typedef struct {
     s16 in_air;
     s16 jump;
     s16 state;                      /* 0 normal, 1 and 2 sword, 4 destroyed */
-    s16 radius;
-    s16 form;                       /* 0 robot, 1 plane */
-    s16 charge;
+    u16 radius;
+    u16 form;                       /* 0 robot, 1 plane */
+    u16 charge;
     s16 unknown_8E;
     s16 transforming;
     s16 unknown_92;
@@ -164,16 +165,17 @@ typedef struct {
     s16 weapon;                     /* 0 to 3 */
     s16 unknown_9C, unknown_9E;
     s16 weapon_energy;              /* at most 780 */
-    s16 unknown_A2, unknown_A4, unknown_A6;
-    s16 animation;
+    s16 unknown_A2, unknown_A4;
+    u16 unknown_A6;
+    u16 animation;
     s16 unknown_AA;
-    s16 frames;
+    u16 frames;
     s16 unknown_AE;
     s16 frame;
     s16 unknown_B2, unknown_B4;
-    u16 model;
+    s16 model;
     s16 unknown_B8[4];
-    s16 hidden;
+    s8 hidden, hit_flash;
     s16 unknown_C2;
     s16 blink;                      /* after a hit */
     s16 unknown_C6[5];
@@ -188,7 +190,7 @@ typedef struct {
 
 typedef struct {
     s16 on;
-    s16 number;
+    u16 number;
     FIXED x;
     s32 unknown_08;
     FIXED z;

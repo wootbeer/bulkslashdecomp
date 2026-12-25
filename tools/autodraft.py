@@ -19,7 +19,8 @@ import draft
 import draftdiff
 import modules
 
-WAYS = ['flip', 'keep', 'once', 'int', 'raw', 'apart', 'regs', 'apart2', 'calls', 'chain', 'tails', 'copy', 'plain', 'unsigned', 'before', 'values']
+WAYS = ['flip', 'keep', 'once', 'int', 'raw', 'apart', 'regs', 'apart2', 'calls', 'chain', 'tails', 'copy', 'plain', 'unsigned', 'before', 'values',
+        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs']
 
 
 def is_c(w, program, a):
@@ -132,12 +133,13 @@ def learn_some(job):
     """Draft some routines, to see what each routine is given, and by which register it is called"""
     p, some = job
     w = W
+    w.noting = True
     for a in some:
         try:
             draft.draft(w, p, a)
         except Exception:
             pass
-    return w.seen_args, w.by_register, w.votes
+    return w.seen_args, w.by_register, w.votes, w.seen_fields, w.signs
 
 
 def learn(w, program, cores):
@@ -150,10 +152,15 @@ def learn(w, program, cores):
     for _ in range(2):
         W = w
         with multiprocessing.get_context('fork').Pool(cores, maxtasksperchild=1) as pool:
-            for seen, reg, votes in pool.imap(learn_some, parts, chunksize=1):
+            for seen, reg, votes, fields, signs in pool.imap(learn_some, parts, chunksize=1):
                 for k, s in seen.items():
                     for n, t in s.items():
                         w.seen_args.setdefault(k, {}).setdefault(n, set()).update(t)
+                for k, s in fields.items():
+                    w.seen_fields.setdefault(k, set()).update(s)
+                for k, s in signs.items():
+                    for x, n in s.items():
+                        w.signs.setdefault(k, {}).setdefault(x, set()).update(n)
                 for k, s in votes.items():
                     w.votes.setdefault(k, set()).update(s)
                 for k, s in reg.items():
@@ -164,7 +171,7 @@ def learn(w, program, cores):
                 if len(t) == 1:
                     w.args.setdefault(k, {})[n] = next(iter(t))
     with open(path, 'wb') as f:
-        pickle.dump((w.args, w.seen_args, w.by_register, w.votes), f)
+        pickle.dump((w.args, w.seen_args, w.by_register, w.votes, w.seen_fields, w.signs), f)
 
 
 def ways(job):
@@ -201,11 +208,17 @@ def main():
     draft.prepare(w)
     known = os.path.join(disc.ROOT, 'build', f'learnt_{program}.pickle')
     if '-l' in args or not os.path.exists(known):
+        w.noting = True
         args = [x for x in args if x != '-l']
         learn(w, program, cores)
+        draft.guess(w)
+        w.noting = False
+        if '-s' in args:
+            return
     else:
         with open(known, 'rb') as f:
-            w.args, w.seen_args, w.by_register, w.votes = pickle.load(f)
+            w.args, w.seen_args, w.by_register, w.votes, w.seen_fields, w.signs = pickle.load(f)
+    draft.guess(w)
     by = {n: a for a, n in w.names[program].items()}
     want = [by.get(n) or int(n.split('_')[-1], 16) for n in args] or todo(w, program)
     global W
@@ -229,7 +242,7 @@ def main():
             if round_ > 2 and best[name][4] < round_ - 1:
                 continue        # no better in the last round
             now = best[name][2] if round_ else ()
-            plan.append((program, a, [()] if not round_ else
+            plan.append((program, a, [(), ('returns',)] if not round_ else
                          [tuple(sorted(set(now) ^ {x})) for x in WAYS], tried.setdefault(name, set())))
         with multiprocessing.get_context('fork').Pool(cores) as pool:
             for r in pool.imap(ways, plan, chunksize=2):
