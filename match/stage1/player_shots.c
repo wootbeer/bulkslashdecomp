@@ -246,6 +246,36 @@ void pshot_ring_around(u8 shot)
         player_shots[shot].flags = 0;
 }
 
+void pshot_thruster(u8 shot)
+{
+    s16 value[6][8] = {678, 384, -0x8000, 0, 20, 0, 2, 0, 678, 384, -0x7FFF, 24, 20, 2, 2, -0x2000, 678, 384, -0x8000, -24, 20, -2, 2, 0x2000, 678, 384, -0x8000, 0, 28, 0, 2, 0, 684, 384, -0x7FFF, 32, -20, 2, 0, 0, 684, 384, -0x8000, -32, -20, -2};
+    s16 index;
+
+    if (player_shots[shot].flags > 0) {
+        player_shots[shot].flags |= -32640;
+        player_shots[shot].argument &= 7;
+        index = player_shots[shot].argument;
+        player_shots[shot].model = value[index][0];
+        player_shots[shot].color = value[index][1];
+        player_shots[shot].sprite_flags = value[index][2];
+        player_shots[shot].offset.x = value[index][3] * 0x10000;
+        player_shots[shot].offset.y = value[index][4] * 0x10000;
+        player_shots[shot].work[0] = value[index][5];
+        player_shots[shot].work[1] = value[index][6];
+        player_shots[shot].sprite_angle = value[index][7];
+        player_shots[shot].sprite_scale = 0x18000;
+        player_shots[shot].offset.z = -0x20000;
+    } else {
+        player_shots[shot].position.x = player.position.x;
+        player_shots[shot].position.y = player.position.y;
+        player_shots[shot].position.z = player.position.z;
+        if (!(player_shots[shot].age & 1) && !(++player_shots[shot].frame & 3))
+            player_shots[shot].flags = 0;
+        player_shots[shot].offset.x += player_shots[shot].work[0] * 0x10000;
+        player_shots[shot].offset.y += player_shots[shot].work[1] * 0x10000;
+    }
+}
+
 void pshot_shadow(u8 shot)
 {
     s16 height;

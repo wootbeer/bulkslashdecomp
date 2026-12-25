@@ -9,7 +9,7 @@ extern u16 paused;
 extern s32 shot_routines[];
 extern Of_strength strength;
 extern void run_shot();
-extern s32 check_map(), sound_play_at_2(), angles_to_vector(), check_far_shot(), get_angles_to_player();
+extern s32 check_map(), sound_play_at_2(), slMulFX(), angles_to_vector(), check_far_shot(), get_angles_to_player();
 
 void init_shots(void)
 {
@@ -177,6 +177,65 @@ void shot_bomb(u8 shot)
         if (shots[shot].angle.z > -0x4000)
             shots[shot].angle.z -= 1024;
     }
+}
+
+void shot_blast(u8 shot)
+{
+    s16 step2;
+    s32 x2;
+
+    if (shots[shot].flags > 0) {
+        shots[shot].flags &= -129;
+        shots[shot].flags |= -0x8000;
+        shots[shot].hits = (shots[shot].hits & 0x3FFF) | 128;
+        shots[shot].model = 19;
+        shots[shot].frame = 0;
+        shots[shot].turn_order = 2;
+        shots[shot].damage = 256;
+        shots[shot].damage_type = 5;
+        shots[shot].step = 0;
+        shots[shot].age = 0;
+        if (!shots[shot].argument)
+            shots[shot].argument = 6;
+        shots[shot].argument += strength.f0 >> 14;
+        if (shots[shot].position.y >= 0) {
+            shots[shot].position.y = 0;
+            shots[shot].frame = 1;
+        }
+        sound_play_at_2(28, &shots[shot].position);
+    }
+    step2 = shots[shot].step;
+    switch (step2) {
+    case 0:
+        shots[shot].scale.x += 0x20000;
+        if (shots[shot].scale.x >= shots[shot].argument * 0x10000) {
+            shots[shot].step++;
+            shots[shot].work[0] = 8;
+        }
+        break;
+    case 1:
+        shots[shot].scale.x ^= 0x8000;
+        if (!(--shots[shot].work[0]))
+            shots[shot].step++;
+        break;
+    case 2:
+        shots[shot].scale.x -= 0x10000;
+        if (shots[shot].scale.x < 0)
+            shots[shot].flags = 0;
+        else {
+            x2 = shots[shot].scale.x;
+            shots[shot].scale.z = x2;
+            shots[shot].scale.y = x2;
+            shots[shot].radius = slMulFX(shots[shot].scale.x, 0x100000) >> 16;
+            shots[shot].angle.y += 3072;
+        }
+        return;
+    }
+    x2 = shots[shot].scale.x;
+    shots[shot].scale.z = x2;
+    shots[shot].scale.y = x2;
+    shots[shot].radius = slMulFX(shots[shot].scale.x, 0x100000) >> 16;
+    shots[shot].angle.y += 3072;
 }
 
 void shot_fast(u8 shot)

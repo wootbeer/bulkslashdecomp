@@ -18,7 +18,8 @@ import draftdiff
 
 
 def main():
-    program, path = sys.argv[1:3]
+    save = '-w' in sys.argv             # keep what matches as the routine's draft, for tools/adopt.py
+    program, path = [x for x in sys.argv[1:] if x != '-w'][:2]
     pieces = re.split(r'(?m)^//// *(\w+).*\n', open(path).read())
     ad = pickle.load(open(os.path.join(disc.ROOT, 'build', 'addresses.pickle'), 'rb'))
     head = pieces[0] or '#include "stage.h"\n'
@@ -48,6 +49,9 @@ def main():
             print(f'== {k // 2 + 1} {name}:', 'MATCH' if same else f'{autodraft.apart(ours, theirs, m, at, ad.size[program].get(at, 0))} apart')
             if not same:
                 draftdiff.show(ours, m, at)
+            elif save:
+                with open(draft, 'w') as f:
+                    f.write('/* MATCH , by hand */\n' + text)
 
 
 if __name__ == '__main__':

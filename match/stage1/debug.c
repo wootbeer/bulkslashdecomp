@@ -2,8 +2,13 @@
 #include "stage.h"
 
 extern u8 data_06043D7C[], debug_text_n[], debug_text_p[], debug_text_u[], debug_text_y[], debug_text_z[];
-extern void slPrint(), debug_text_x();
-extern s32 text_locate();
+extern Camera cameras[4];
+extern Player player;
+extern u16 camera, data_06069E4E;
+extern s16 camera_wanted;
+extern s32 data_06069E40[];
+extern void slPrint(), debug_text_x(), slLoadTranslate(), slRotY(), slRotZ();
+extern s32 text_locate(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix();
 
 void debug_clear(u16 x, u16 y)
 {
@@ -70,4 +75,25 @@ void debug_draw_box(u16 x, u16 y)
     slPrint(debug_text_n, text_locate(value2, (u8)(y + 4)));
     slPrint(debug_text_p, text_locate(value2, (u8)(y + 5)));
     slPrint(debug_text_u, text_locate(value2, (u8)(y + 6)));
+}
+
+void camera_task(void)
+{
+    camera = camera_wanted;
+    if (data_06069E4E)
+        camera = data_06069E4E;
+    cameras[0].position.x = player.position.x;
+    cameras[0].position.y = player.position.y;
+    cameras[0].position.z = player.position.z;
+    cameras[0].pitch = 0;
+    cameras[0].yaw = 0x4000 - player.yaw;
+    cameras[0].roll = player.pitch + player.tilt - 1536;
+    cameras[0].distance = 0x8C0000;
+    cameras[0].height = (player.camera_height * 30 << 2) * 2;
+    slPushUnitMatrix();
+    slLoadTranslate(cameras[camera].position.x, cameras[camera].position.y, cameras[camera].position.z);
+    slRotY((s16)(-cameras[camera].yaw));
+    slRotZ((s16)(-0x8000 - cameras[camera].roll));
+    slCalcPoint(cameras[camera].distance - 0xC80000, cameras[camera].height, 0, data_06069E40);
+    slPopMatrix();
 }

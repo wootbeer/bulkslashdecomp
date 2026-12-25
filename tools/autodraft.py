@@ -23,7 +23,7 @@ import draftdiff
 import modules
 
 WAYS = ['flip', 'keep', 'once', 'int', 'raw', 'apart', 'regs', 'apart2', 'calls', 'chain', 'tails', 'copy', 'plain', 'unsigned', 'before', 'values',
-        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high', 'apart3', 'reload', 'embed', 'sums', 'constants', 'pointers', 'untail', 'inits', 'spills', 'spills2', 'hoist', 'ternary', 'absolute', 'sgl', 'fold', 'pieces', 'frames', 'saved', 'saved2', 'held', 'zero', 'shifts', 'votes', 'stores', 'tail']
+        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high', 'apart3', 'reload', 'embed', 'sums', 'constants', 'pointers', 'untail', 'inits', 'spills', 'spills2', 'hoist', 'ternary', 'absolute', 'sgl', 'fold', 'pieces', 'frames', 'saved', 'saved2', 'held', 'zero', 'shifts', 'votes', 'stores', 'tail', 'meeting', 'ranges', 'chosen', 'stops', 'cuts', 'wide', 'regs2', 'strides', 'results', 'params', 'choose', 'sink', 'sinks', 'dead', 'lines', 'parts', 'initials']
 
 
 def is_c(w, program, a):

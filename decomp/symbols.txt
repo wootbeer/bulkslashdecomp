@@ -1192,6 +1192,13 @@
 0601FBA2 dma_list_end           ; the end of the loop before it, that a branch goes to ?
 
 [title]
+06014F7C menu_choice            ; which line of the menu. In the middle of the C library's free() in 1ST.BIN, that nothing calls there
+06014F7E gallery_count
+06014F80 title_choice           ; the menus' state: each menu uses these places for its own things
+06014F84 menu_moving            ; title: a line is chosen; gallery: which arrow was pressed
+06014F86 menu_moving_2
+06014F8A save_pad_before
+06014F98 menu_wait
 06026000 title_main
 # --- the title screen
 06026030 title_run              ; the title, then what is to run next
@@ -1219,7 +1226,7 @@
 060272BC draw_sound_number
 06027334 draw_voice_number
 0602746C draw_stereo
-060274DC draw_unused_option     ; one of four texts; nothing uses it ?
+060274EC draw_unused_option     ; one of four texts; nothing uses it ?
 0602757C step_number            ; (number, step, highest): round from end to end
 060275A4 read_options           ; from the save to the menu
 060275E0 write_options          ; back

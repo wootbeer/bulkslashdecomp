@@ -4,8 +4,9 @@
 typedef struct { s32 x[4]; } Block16;
 extern Object objects[112];
 extern u8 data_06048A04[];
-extern void boss1_detach_part(), memcpy();
-extern s32 clear_gauge(), draw_gauge(), slDivFX(), explode_object(), new_object(), free_object_parts();
+extern s8 object_destroyed[];
+extern void boss1_detach_part(), memcpy(), slLoadMatrix(), slRotX();
+extern s32 new_object(), new_shot(), slCalcPoint(), clear_gauge(), draw_gauge(), slDivFX(), explode_object(), free_object_parts();
 
 s32 boss1_break_part(s32 number)
 {
@@ -39,6 +40,22 @@ s32 boss1_break_part(s32 number)
         return -1;
     }
     return number;
+}
+
+void boss1_launch_missile(s32 number, s32 index)
+{
+    s16 values[2];
+    s16 value[6][3] = {16, -40, -40, -16, -40, -40, 16, 0, -40, -16, 0, -40, 16, 40, -40, -16, 40, -40};
+
+    if (!object_destroyed[0] && !object_destroyed[4]) {
+        values[0] = objects[objects[number].root].angle.y;
+        values[1] = -0x1000;
+        slLoadMatrix(&objects[number].matrix);
+        slRotX(values[1]);
+        slCalcPoint(value[index][0] * 0x10000, value[index][1] * 0x10000, value[index][2] * 0x10000, &objects[number].speed);
+        if (new_shot(1, &objects[number].speed, 0x2010 - index * 512, values[0] - 0x4000, -values[1]) >= 0)
+            new_object(15, &objects[number].speed, 0x3000, 0);
+    }
 }
 
 void draw_boss1_gauge(s32 part, s32 value)

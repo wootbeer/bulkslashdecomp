@@ -1,7 +1,7 @@
 /* Turning */
 #include "stage.h"
 
-extern s32 slow_down_axis();
+extern ObjectAxes objects[];
 
 s32 turn_angle(s16 angle, s16 to, s16 step)
 {
@@ -33,6 +33,26 @@ s32 turn_angle_limited(s16 angle, s16 to, s16 step, s16 lowest)
                 angle = to;
         }
     return angle;
+}
+
+s32 slow_down_axis(s8 number, s32 index, s32 how_much)
+{
+    s32 moving;
+
+    moving = 0;
+    if (objects[number].speed[index]) {
+        if (objects[number].speed[index] < 0) {
+            objects[number].speed[index] += how_much;
+            if (objects[number].speed[index] > 0)
+                objects[number].speed[index] = 0;
+        } else {
+            objects[number].speed[index] -= how_much;
+            if (objects[number].speed[index] < 0)
+                objects[number].speed[index] = 0;
+        }
+        moving = -1;
+    }
+    return moving;
 }
 
 void slow_down_x(s8 which, s32 value)

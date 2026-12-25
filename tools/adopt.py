@@ -224,7 +224,10 @@ def main():
                         most = {x: v.most_common(1)[0][0] for x, v in votes.items()}
                         for i, p in enumerate(ps):
                             if p.name in apart:
-                                ps[i] = Piece('\n' + suited(p.source, {x: most[x] for x in p.data}), types, avoid)
+                                try:
+                                    ps[i] = Piece('\n' + suited(p.source, {x: most[x] for x in p.data}), types, avoid)
+                                except permute.c_parser.ParseError if hasattr(permute, 'c_parser') else Exception as e:
+                                    print(f'  {p.name}: not suited to the others ({e})')
                         continue
                     spare[n] += [p for p in ps if p.name in apart]
                     ps[:] = [p for p in ps if p.name not in apart]

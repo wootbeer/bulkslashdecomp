@@ -8,10 +8,10 @@ typedef struct {
     s16 hit_by;                     /* what can hit it */
     u16 kind;
     s16 number;                     /* in the stage's map; 0x8000 keeps it */
-    s8 damage_type;
+    u8 damage_type;
     u8 shape;                       /* 0 ball, 1 and 2 cylinder */
-    s16 radius;
-    s16 height;
+    u16 radius;
+    u16 height;
     s16 step;                       /* its own state */
     Vector position;
     Vector speed;
@@ -22,7 +22,8 @@ typedef struct {
     u16 turn_order;
     Angles angle;
     u8 parts;
-    s8 root, before, after;         /* -1 none */
+    u8 root;
+    s8 before, after;         /* -1 none */
     u8 index;                       /* its own number in the chain */
     u8 parent;
     s16 hidden;
@@ -37,18 +38,28 @@ typedef struct {
     u16 age;
     u16 unknown_7A;
     s16 argument;
-    s16 damage;                     /* that it does */
+    u16 damage;                     /* that it does */
     Matrix matrix;
     s16 work[32];
 } Object; /* objects[112] */
+
+/* The same with the axes as arrays, for the few routines that go by the number of an axis */
+typedef struct {
+    s16 unknown_00[10];
+    FIXED position[3], speed[3], offset[3], hit_from[3], scale[3];
+    s16 middle[3];
+    u16 turn_order;
+    s16 angle[3];
+    s16 unknown_5E[73];
+} ObjectAxes;
 
 typedef struct {
     s16 flags;
     s16 hit;
     s16 hits;                       /* 0x80 the player, 0x8000 can be shot down */
     u16 kind;
-    s8 damage_type;
-    s16 radius;
+    u8 damage_type;
+    u16 radius;
     Vector position;
     Vector speed;
     Vector offset;
@@ -65,7 +76,7 @@ typedef struct {
     s16 damage;
     s16 argument;
     u16 age;
-    s16 hidden;
+    u16 hidden;
     s16 work[9];
 } Shot; /* shots[64] */
 
@@ -98,7 +109,7 @@ typedef struct {
     s16 argument;
     u16 age;
     u16 swing_frames;
-    s16 hidden;
+    u16 hidden;
     Matrix matrix;
     s16 work[6];
     s16 target;                     /* the object a homing shot follows */
@@ -130,6 +141,12 @@ typedef struct {
 } WeatherPart; /* weather[146] */
 
 typedef struct {
+    s16 flags, age;
+    FIXED position[3];
+    s16 unknown_10[6];
+} WeatherAxes;
+
+typedef struct {
     s16 flags;
     s16 hit;
     s16 unknown_04, unknown_06;
@@ -149,9 +166,9 @@ typedef struct {
     s32 points;                     /* to add */
     ANGLE pitch, yaw, roll, tilt, flight_lag;
     s16 camera_height;              /* to 0x4000 */
-    s16 on_ground;
-    s16 in_air;
-    s16 jump;
+    u16 on_ground;
+    u16 in_air;
+    u16 jump;
     s16 state;                      /* 0 normal, 1 and 2 sword, 4 destroyed */
     u16 radius;
     u16 form;                       /* 0 robot, 1 plane */
@@ -160,7 +177,7 @@ typedef struct {
     s16 transforming;
     s16 unknown_92;
     s16 energy_change;
-    s16 unknown_96;
+    u16 unknown_96;
     s16 weapon_wanted;               /* and 1 */
     s16 weapon;                     /* 0 to 3 */
     s16 unknown_9C;
@@ -177,16 +194,17 @@ typedef struct {
     s16 model;
     s16 held_picture, held_frames;
     s16 unknown_BC, unknown_BE;
-    s8 hidden, hit_flash;
+    u8 hidden;
+    s8 hit_flash;
     u8 taps, tap_frames;
     s8 blink;                       /* after a hit */
-    s8 homing_shots;                /* on their way */
+    u8 homing_shots;                /* on their way */
     s16 sword_shot, jet_flame_shot; /* their numbers */
     s16 damage_type;                /* of the last hit */
     s16 unknown_CC;
     s8 unknown_CE, unknown_CF;
-    s8 unknown_D0;
-    s8 boss_turn_frames;
+    u8 unknown_D0;
+    u8 boss_turn_frames;
     u8 shot_wait, unknown_D3;
     u8 throttle_wait, unknown_D5;
     s16 next_form;
