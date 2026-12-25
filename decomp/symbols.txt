@@ -460,6 +460,23 @@
 0601EF1E slPushUnitMatrix
 0601EF32 slUnitMatrix
 # --- GCC's and the C library's
+06014A06 __ashiftrt_r4_30
+06014A08 __ashiftrt_r4_29
+06014A0A __ashiftrt_r4_28
+06014A0C __ashiftrt_r4_27
+06014A0E __ashiftrt_r4_26
+06014A12 __ashiftrt_r4_24
+06014A1A __ashiftrt_r4_23
+06014A1E __ashiftrt_r4_21
+06014A22 __ashiftrt_r4_19
+06014A24 __ashiftrt_r4_18
+06014A26 __ashiftrt_r4_17
+06014A28 __ashiftrt_r4_16
+06014A2E __ashiftrt_r4_15
+06014A30 __ashiftrt_r4_14
+06014A32 __ashiftrt_r4_13
+06014A42 __ashiftrt_r4_5
+06014A44 __ashiftrt_r4_4
 06014A10 __ashiftrt_r4_25
 06014A1C __ashiftrt_r4_22
 06014A20 __ashiftrt_r4_20

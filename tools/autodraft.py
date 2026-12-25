@@ -4,11 +4,14 @@
 
 Writes build/draft/PROGRAM/NAME.c for each: the best draft, with /* MATCH */ or /* 5 of 60 words differ */ on top.
 """
+import bisect
 import difflib
 import multiprocessing
 import os
 import pickle
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
@@ -20,7 +23,7 @@ import draftdiff
 import modules
 
 WAYS = ['flip', 'keep', 'once', 'int', 'raw', 'apart', 'regs', 'apart2', 'calls', 'chain', 'tails', 'copy', 'plain', 'unsigned', 'before', 'values',
-        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high', 'apart3', 'reload', 'embed', 'sums', 'constants', 'pointers', 'untail', 'inits']
+        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high', 'apart3', 'reload', 'embed', 'sums', 'constants', 'pointers', 'untail', 'inits', 'spills', 'spills2']
 
 
 def is_c(w, program, a):
@@ -65,10 +68,37 @@ def apart(ours, theirs, m, at, want):
 
 def apart_names(text, k):
     """The draft with names of its own, so that many fit in one file"""
-    body = text[text.index('\n') + 1:]
+    body = text[text.index('\n', text.index('#include')) + 1:]
     own = set(re.findall(r'(?m)^extern [^;]*?(\w+)(?:\[\w*\]|\(\))*;$', body)) | set(re.findall(r'(?m)^typedef .*?(\w+);$', body)) \
         | set(re.findall(r'(?m)^(?:s32|void) (\w+)\(', body))
-    return re.sub(r'\w+', lambda r: f'{r[0]}__{k}' if r[0] in own else r[0], body)
+    return '\n'.join(x if x.startswith('#') else re.sub(r'\w+', lambda r: f'{r[0]}__{k}' if r[0] in own else r[0], x) for x in body.split('\n'))
+
+
+def bad_ones(texts, head):
+    """Which of these does this machine's own compiler refuse? One that is wrong would take the whole file along"""
+    if not shutil.which('gcc'):
+        return set()
+    source, starts = head + '\n', []
+    for t in texts:
+        starts.append(source.count('\n') + 1)
+        source += t + '\n'
+    err = subprocess.run(['gcc', '-std=gnu89', '-w', '-fsyntax-only', '-fmax-errors=0', '-I', cmatch.MATCH, '-x', 'c', '-'], input=source, capture_output=True, text=True).stderr
+    return {max(0, bisect.bisect_right(starts, int(r[1])) - 1) for r in re.finditer(r'(?m)^<stdin>:(\d+):\d+: error', err)}
+
+
+def include(batch):
+    return re.search(r'(?m)^#include.*', batch[0][2])[0]
+
+
+def cut_batch(batch, many=16):
+    """[(name, way, text)] -> files of 16: [[(number, text with names of its own)]], and those that cannot be compiled"""
+    files, bad = [], set()
+    for i in range(0, len(batch), many):
+        some = [(i + k, apart_names(x[2], k)) for k, x in enumerate(batch[i:i + many])]
+        wrong = bad_ones([t for _, t in some], include(batch))
+        bad |= {some[k][0] for k in wrong}
+        files.append([x for k, x in enumerate(some) if k not in wrong])
+    return [x for x in files if x], bad
 
 
 def one(job):
@@ -80,16 +110,15 @@ def one(job):
     with tempfile.TemporaryDirectory() as work:
         src = os.path.join(work, 'src')
         os.mkdir(src)
-        files, many = [], 16
-        for i in range(0, len(batch), many):
+        many, files, parts = 16, [], cut_batch(batch)[0]
+        for i, some in enumerate(parts):
             p = os.path.join(src, f'{i}.c')
             with open(p, 'w') as f:
-                f.write(batch[i][2].split('\n')[0] + '\n')
-                for k, (name, way, text) in enumerate(batch[i:i + many]):
-                    f.write(apart_names(text, k) + '\n')
+                f.write('\n'.join([include(batch)] + [t for _, t in some]) + '\n')
             files.append((p, cmatch.FLAGS))
         got = {}
         for i, s in enumerate(cmatch.compile_all(files, work, quiet=True)):
+            i = parts[i][0][0] // many
             if s[0]:
                 texts = cmatch.texts_of(s[0])
                 for n, piece in cmatch.routines(s[0]):
