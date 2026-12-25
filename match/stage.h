@@ -126,8 +126,15 @@ typedef struct {
     u8 unknown_23;
     u8 unknown_24;
     s8 next;
-    u16 argument;
+    s16 argument;
 } Spark; /* sparks[124] */
+
+typedef struct {
+    u16 column, row, length;
+    u16 unknown_06;
+    u16 color;
+    s32 amount;                     /* 0x10000 is all of it */
+} Gauge; /* given to draw_gauge as it is */
 
 typedef struct {
     s16 flags;

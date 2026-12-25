@@ -66,3 +66,52 @@ K&R C, no prototypes: arguments are int, results s32 unless declared. Things tha
 
 **Registers**: if only the names of two registers differ, the order in which variables are first used, or how many times, isn't
 the original's: one variable for two things, a temporary more or less, an expression written the other way round (`b + a`).
+
+## More of the same
+
+**Two halves of 8 bytes**: a `struct { s32 x, y; } d;` (or `s8 *pair[2]`, `ANGLE a[4]`) lives in two registers in a row, and comparing its
+members copies them first (`mov r8,r2; mov r10,r1; cmp/gt r1,r2`). Bigger ones lie on the stack: `mov.l r4,@r14` with the value still used
+from r4 is `Vector d; d.x = a - b;`.
+
+**Floats**: `float v[3]` keeps the values on the stack, `65536.0f` is read from memory; u32 to float and back is written out by the compiler
+(two branches).
+
+**Loops**
+- A strength-reduced address (`add r8,r7` before and after the inner loop) is `to = squares + i * 256;` in the head of the outer one.
+- `for (i = i0; i < n; i++)` with `cmp/ge; bt.s` in front, `do/while` without; `while (n--)` copies the value before it counts down.
+- Clearing: `s8 *p = (s8 *)&x; s32 n = 28; for (i = 0; i < n; i++) *p++ = 0;`: the limit in a variable gives `cmp/ge`.
+- `i = 0; global = i;`, then `for (; i < 40; i++)`: a zero that shares the loop's register.
+- `for (n = a0; n >= 0; n = objects[n].after)` with an s8 n of its own copies the parameter; `while (a0 >= 0)` doesn't.
+- The chain is often walked with a variable nobody set (`add_object_parts`): the bug is the original's.
+
+**Variables**
+- `near = place.z & MASK; z = near; near -= old;` when a value is copied away and then changed in place.
+- `far = v[0]; ...; s16 v = c ? 4 : -4` has a `mov r1,r6` after the choice that an s32 doesn't.
+- `stop = 0; if (a || b) stop = 1;` differs from `if/else` with both values.
+- `x = c ? b : a` with the constant loaded between `tst` and the branch; `x = a; if (c) x = b;` loads it before `tst`.
+- Declaration order gives the places on the stack.
+- `T *p = x;` at the declaration loads the address before anything else.
+
+**Expressions**
+- `<< 12`, `<< 14` are shifts, `* 0x1000` is `mul.l`; `x * 0x10000` and `x << 16` differ in what they share.
+- `(x & 0xF00) >> 7`, `(x & 0x300) >> 4` give logical shifts then the mask.
+- `(u16)a >> 14 & 1` tests a bit with shifts; `(angle) & 0x4000 ? 1 : 0` doesn't.
+- `(row - 33) * 94 + (column - 33)`: constants stay with their variable.
+- `(table + j)[i * 5]` for the order in which an index is added up.
+- `a + (s16)(b + 0x4000)` keeps the constant with b.
+- `t * a` and `a * t` differ (`mul.l r3,r5`).
+- `arg &= ~0xF8; if (!(arg & 7)) arg |= 4;` on the field itself, not on a copy.
+- `ABS(a - b)` works the difference out twice; `v = a - b; if (v < 0) v = -v;` doesn't. `x < 0 ? -x : x` and `x >= 0 ? x : -x` both occur.
+- One long `||` with the same expression twice (`z < R && x < R`), not a variable for it.
+- `next.x < LO || next.x > HI` is one unsigned test.
+- `flag++` gives `add #1`, `flag = 1` gives `mov #1`.
+- `if (a) x = 0; else x = 1;` is a branch, `a ? 0 : 1` an xor.
+- Arguments are worked out from right to left: nested calls go straight into the list.
+- `f(x, y++)` is read, copied, added, stored, extended.
+- `s32 (*f)()` against `void`: a void routine's address goes into r1, one with a result into r0.
+
+**Structs**
+- Tables with a head (`{ u16 count, room; u16 unknown[2]; u16 buildings[31][4]; }`) are one struct; the address is worked out from it every time.
+- A struct of 4-byte things is copied by a routine of its own, one of bytes by `memcpy`.
+- A menu's variables are one struct: a member is read again after a store through a pointer.
+- `volatile`: `BIOS_BUP_VECTOR_ADDRESS`, `voice_pcm`, `slave_steps`.

@@ -2,17 +2,18 @@
 #include "menu.h"
 
 typedef struct { s32 f0; } Of_title_result;
+typedef struct { s16 choice; } Menu;
 extern Of_title_result title_result;
 extern u8 data_060B0000[], VDP2_VRAM[];
 extern s8 data_060FFC12;
 extern s32 data_060FFC3C, data_060FFC68, data_060FFD30, data_060FFD34, data_060FFD40, data_060FFD44;
-extern s16 next_program, title_choice, menu_choice, data_060FFD50, data_060FFD52, data_060FFD54, data_060FFD56, title_time_left, menu_moving;
-extern s16 menu_frames, movie_asked;
+extern s16 next_program, menu_choice, title_choice, menu_moving, menu_frames, data_060FFD50, data_060FFD52, data_060FFD54, data_060FFD56;
+extern s16 title_time_left, movie_asked;
 extern Part parts[64];
 extern u16 menu_pad_new;
-extern s32 allow_soft_reset(), title_loop(), clear_screens(), color_fade_task(), new_part(), send_palettes(), slDynamicFrame(), slScrAutoDisp();
-extern s32 start_color_fade(), read_menu_pad(), sound_play(), cd_music_fade_out(), cd_music_stop(), menu_frame(), cd_music_play(), options_menu();
-extern s32 start_color_offset_fade();
+extern s32 allow_soft_reset(), title_loop(), new_part(), slMulFX(), clear_screens(), color_fade_task(), send_palettes(), slDynamicFrame();
+extern s32 slScrAutoDisp(), start_color_fade(), read_menu_pad(), sound_play(), cd_music_fade_out(), cd_music_stop(), menu_frame();
+extern s32 cd_music_play(), options_menu(), start_color_offset_fade();
 extern void slBack1ColSet(), slCharNbg0(), slCharNbg1(), slMapNbg0(), slMapNbg1(), slPageNbg0(), slPageNbg1(), slPlaneNbg0(), slPlaneNbg1();
 extern void slPriority(), slScrTransparent(), slSetScrTVMode(), slSpriteColMode(), slSpriteType(), slSynch(), slTVOff(), slVRAMMode();
 extern void cd_music_task(), slTVOn();
@@ -28,6 +29,90 @@ void title_run(void)
     else
         next_program = 0;
     allow_soft_reset(0);
+}
+
+void part_title_menu(s16 number)
+{
+    u8 place[12];
+    s32 depth, depth2;
+    s8 part;
+    s16 state;
+
+    if (parts[number].flags > 0) {
+        parts[number].flags |= -32640;
+        parts[number].draw_flags |= -0x7C80;
+        parts[number].flags |= 128;
+        parts[number].draw_flags |= -0x7C80;
+        parts[number].hidden = 0;
+        parts[number].position.x = 0;
+        parts[number].position.y = 0x580000;
+        depth = (data_060FFC68 >> 1) | 1;
+        parts[number].position.z = depth;
+        parts[number].model = 2;
+        parts[number].color = 272;
+        part = parts[number].after;
+        parts[part].flags |= 128;
+        parts[part].draw_flags |= -0x7C80;
+        parts[part].position.x = 0;
+        parts[part].position.y = 0x380000;
+        parts[part].position.z = depth;
+        parts[part].model = 3;
+        parts[part].color = 288;
+        part = parts[part].after;
+        parts[part].hidden = -1;
+    }
+    switch (parts[number].step) {
+    case 0:
+        part = parts[number].after;
+        if (menu_frames & 32)
+            parts[part].hidden = -1;
+        else
+            parts[part].hidden = 0;
+        if (menu_moving) {
+            parts[number].step++;
+            parts[number].work[0] = 0;
+            parts[number].work[1] = 32;
+        }
+        break;
+    case 1:
+        state = parts[number].work[0];
+        if (!state) {
+            parts[number].work[0]++;
+            part = parts[number].after;
+            parts[part].hidden = 0;
+            parts[part].position.x = state;
+            parts[part].position.y = 0x2C0000;
+            depth2 = (data_060FFC68 >> 1) | 1;
+            parts[part].position.z = depth2;
+            parts[part].model = 0;
+            parts[part].color = 256;
+            part = parts[part].after;
+            parts[part].flags |= 128;
+            parts[part].draw_flags |= -0x7C80;
+            parts[part].hidden = 0;
+            parts[part].position.y = 0x3C0000;
+            parts[part].position.z = depth2;
+            parts[part].model = 1;
+            parts[part].color = 256;
+        }
+        part = parts[number].after;
+        parts[part].position.x = slMulFX(parts[number].work[1] * 512 << 2, -0xE00000);
+        if (!title_choice)
+            parts[part].color = 256;
+        else
+            parts[part].color = 272;
+        part = parts[part].after;
+        parts[part].position.x = slMulFX(parts[number].work[1] * 512 << 2, 0xE00000);
+        if (!title_choice)
+            parts[part].color = 272;
+        else
+            parts[part].color = 256;
+        if (parts[number].work[1] && !(--parts[number].work[1])) {
+            menu_choice = 0;
+            new_part(1, place, 0, 0);
+        }
+        break;
+    }
 }
 
 void part_title_cursor(s16 part)
@@ -54,6 +139,72 @@ void part_title_cursor_2(s16 part)
         parts[part].color = 256;
     }
     parts[part].position.y = title_choice * 0x100000 - 0x6A0000;
+}
+
+void part_pad_cursor(s16 number)
+{
+    s16 colors[3] = {16, 0, 48};
+
+    if (parts[number].flags > 0) {
+        parts[number].flags |= -32640;
+        parts[number].draw_flags |= -0x7C80;
+        parts[number].position.x = 0;
+        parts[number].position.y = -0x10000;
+        parts[number].position.z = (data_060FFC68 >> 1) | 1;
+        parts[number].model = (*((Menu *)(&menu_choice))).choice + 6;
+        parts[number].color = colors[(*((Menu *)(&menu_choice))).choice] + 256;
+        parts[number].work[0] = (*((Menu *)(&menu_choice))).choice;
+    }
+    if (parts[number].work[0] != (*((Menu *)(&menu_choice))).choice) {
+        parts[number].model = (*((Menu *)(&menu_choice))).choice + 6;
+        parts[number].color = colors[(*((Menu *)(&menu_choice))).choice] + 256;
+        parts[number].work[0] = (*((Menu *)(&menu_choice))).choice;
+    }
+}
+
+void part_gallery_arrows(s16 number)
+{
+    s16 after;
+
+    after = parts[number].after;
+    if (parts[number].flags > 0) {
+        parts[number].flags |= -32640;
+        parts[number].draw_flags |= -0x7C80;
+        parts[number].position.x = 0x780000;
+        parts[number].position.y = 0x600000;
+        parts[number].position.z = (data_060FFC68 >> 1) | 1;
+        parts[number].model = 19;
+        parts[number].color = 272;
+        parts[after].flags |= 128;
+        parts[after].draw_flags |= 768;
+        parts[after].position.x = 0x100000;
+        parts[after].position.y = (parts[after].position.z = 0);
+        parts[after].model = 20;
+        parts[after].color = 272;
+    }
+    if (parts[number].work[2] && !(--parts[number].work[2]))
+        if (!parts[number].work[1])
+            parts[number].color = 272;
+        else
+            parts[after].color = 272;
+    if (menu_moving)
+        if (menu_moving < 0) {
+            parts[number].color = 256;
+            parts[number].work[1] = 0;
+            parts[number].work[2] = 8;
+        } else {
+            parts[after].color = 256;
+            parts[number].work[1] = 1;
+            parts[number].work[2] = 8;
+        }
+    if (!(&menu_choice)[0])
+        parts[number].hidden = -1;
+    else
+        parts[number].hidden = 0;
+    if ((&menu_choice)[0] == (&menu_choice)[1] - 1)
+        parts[after].hidden = -1;
+    else
+        parts[after].hidden = 0;
 }
 
 void init_title(void)

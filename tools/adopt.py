@@ -20,7 +20,8 @@ import permute
 import readable
 
 SMALL = re.compile(r'(s16|u16|s8|u8|ANGLE)$')
-MADE = '/* made by tools/adopt.py */'
+ALONE = '/* by itself: its declarations differ from the others\' */'
+NOT_OURS = {'run_main', 'voice_task_2'}      # pieces of the library's start and of voice_task
 
 
 def plan():
@@ -188,13 +189,23 @@ def main():
         folder = os.path.join(disc.ROOT, 'build', 'draft', program)
         by = {n: a for a, n in w.names[program].items()}
         avoid = set(w.names[program].values()) | set(w.names['main'].values())
-        files = collections.OrderedDict((n, []) for _, n in where[program])
+        files, alone = collections.OrderedDict((n, []) for _, n in where[program]), {}
         for f in os.listdir(folder) if os.path.isdir(folder) else []:
             if f.endswith('.c'):
                 source = open(os.path.join(folder, f)).read()
                 if source.startswith('/* MATCH '):
+                    if f[:-2] not in by:
+                        print(f'  {f[:-2]}: no routine has this name')
+                        continue
                     a = by[f[:-2]]
-                    files[[n for x, n in where[program] if x <= a][-1]].append((a, Piece(source, types, avoid)))
+                    if f[:-2] in NOT_OURS:
+                        continue
+                    try:
+                        piece = Piece(source, types, avoid)
+                    except Exception:
+                        alone[f[:-2]] = source
+                        continue
+                    files[[n for x, n in where[program] if x <= a][-1]].append((a, piece))
         files = {n: [p for _, p in sorted(ps, key=lambda x: x[0])] for n, ps in files.items() if ps}
         old, value, spare = {n: set() for n in files}, {n: {} for n in files}, {n: [] for n in files}
         for n, ps in files.items():
@@ -274,9 +285,15 @@ def main():
             with open(os.path.join(out, n + '.c'), 'w') as f:
                 f.write(text)
             good += len(ps)
-            if spare[n]:
-                print(f'  left out of {n}:', ' '.join(p.name for p in spare[n]))
-        print(f'{program}: {good} routines in {len(files)} files, {sum(map(len, spare.values()))} left out')
+            alone.update((p.name, open(os.path.join(folder, p.name + '.c')).read()) for p in spare[n])
+        # and what can't be put with others at all: as it was written
+        for f in os.listdir(out):
+            if open(os.path.join(out, f)).read().startswith(ALONE) and f[:-2] not in alone:
+                os.remove(os.path.join(out, f))
+        for n, source in alone.items():
+            with open(os.path.join(out, n + '.c'), 'w') as f:
+                f.write(ALONE + '\n' + source[source.index('\n') + 1:])
+        print(f'{program}: {good} routines in {len(files)} files, by themselves:', ' '.join(alone) or 'none')
 
 
 if __name__ == '__main__':

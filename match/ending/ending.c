@@ -1,16 +1,22 @@
 /* Ending */
 #include "menu.h"
 
-extern u8 data_060B0000[], WORK_RAM_LOW[];
-extern s8 data_060FFC12;
-extern s32 data_060FFC3C, data_060FFC68;
-extern s16 ending_result, next_program, navigator, navigator_level, staff_roll_wait[], data_060AEA96, menu_frames, stage, data_06014F82;
-extern s16 data_06014F84, data_06014F86, data_06014F88[], data_06014F8C;
+typedef struct { s16 character, line, lines, stop, unknown_8, unknown_A, wait; } StaffRoll;
+typedef struct { s16 unknown_0, unknown_2, choice; } Menu;
+extern u8 data_060B0000[], VDP2_CRAM[], VDP2_VRAM[], data_06028EC4[], staff_roll_lengths[], staff_roll_columns[], WORK_RAM_LOW[], data_060279B8[];
+extern u8 navigators_cleared[];
+extern s8 data_060FFC12, data_06014F83;
+extern s32 data_060FFC3C, data_060FFD30, data_060FFD34, data_060FFC68;
+extern s16 ending_result, next_program, staff_roll_wait[], data_06014F88[], data_06014F82, navigator, navigator_level, data_060AEA96, menu_frames;
+extern s16 stage, data_06014F84, data_06014F86, data_06014F8C, data_06014F80[];
+extern StaffRoll data_06014F7C;
 extern Part parts[64];
 extern u16 stages_cleared;
-extern s32 ending_loop(), cd_music_fade_out(), cd_music_stop(), cd_music_task(), draw_movie(), menu_frame(), cd_music_play(), play_ending_movie();
-extern s32 slScrAutoDisp(), soft_reset_asked(), start_color_offset_fade(), slMulFX(), slCos(), slSin();
-extern void init_staff_roll(), slSynch(), slTVOn(), staff_roll_step();
+extern s32 ending_loop(), clear_screens(), draw_staff_kanji(), fill_text(), slScrAutoDisp(), cd_music_fade_out(), cd_music_stop();
+extern s32 cd_music_task(), draw_movie(), menu_frame(), cd_music_play(), play_ending_movie(), soft_reset_asked(), start_color_offset_fade();
+extern s32 slMulFX(), slCos(), slSin();
+extern void free(), slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slPriority(), slScrTransparent(), slSynch();
+extern void slTVOff(), draw_kanji(), staff_roll_line(), slTVOn(), memcpy();
 
 void run_ending(void)
 {
@@ -22,6 +28,95 @@ void run_ending(void)
         return;
     }
     next_program = 0;
+}
+
+void init_staff_roll(void)
+{
+    u16 *to;
+    s16 i;
+
+    slTVOff();
+    slSynch();
+    clear_screens();
+    slCharNbg0(0, 0);
+    slPageNbg0(VDP2_VRAM, 0, 0xC000);
+    slPlaneNbg0(0);
+    slMapNbg0(0x25E1E000, 0x25E1E000, 0x25E1E000, 0x25E1E000);
+    slScrTransparent(0);
+    slPriority(1, 2);
+    slPriority(-7, 1);
+    to = VDP2_CRAM;
+    for (i = 0; i <= 15; i++) {
+        *to = 0xFFFF;
+        to++;
+    }
+    to = 0x25E1DFE0;
+    for (i = 0; i <= 15; i++) {
+        *to = 0;
+        to++;
+    }
+    fill_text(0x25E1E000, 64, 64, 3839);
+    data_060FFD30 = (data_060FFD34 = 0);
+    slBack1ColSet(0x25E7FFFE, 0x8000);
+    slScrAutoDisp(65);
+    data_06014F7C.character = 0;
+    data_06014F7C.line = 0;
+    data_06014F7C.lines = draw_staff_kanji(data_06028EC4, VDP2_VRAM);
+    data_06014F7C.stop = -1;
+    staff_roll_wait[0] = -1;
+    data_06014F7C.wait = 256;
+    ending_result = 0;
+}
+
+s32 draw_staff_kanji(text, to)
+    u8 *text;
+    s32 to;
+{
+    s16 character, line, column, length;
+
+    character = 0;
+    line = 0;
+    while (*text) {
+        if (*text == 1) {
+            column = 1;
+            text++;
+        } else
+            column = 0;
+        length = 0;
+        while (*text) {
+            if (!(*text == 0x81 && text[1] == 0x40)) {
+                draw_kanji(text, to);
+                to += 128;
+                staff_roll_columns[character++] = column;
+                length++;
+            }
+            column += 2;
+            text += 2;
+        }
+        staff_roll_lengths[line++] = length;
+        text++;
+    }
+    return line;
+}
+
+void staff_roll_step(void)
+{
+    Vector unused;
+
+    if (data_06014F7C.wait)
+        data_06014F7C.wait--;
+    else {
+        if (data_06014F7C.line < data_06014F7C.lines && !((data_060FFD34 >> 16) % 24)) {
+            staff_roll_line();
+            if (data_06014F7C.line == data_06014F7C.lines)
+                data_06014F7C.stop = 32;
+        }
+        if (data_06014F7C.stop) {
+            data_060FFD34 += 0x10000;
+            if (data_06014F7C.stop > 0 && !(--data_06014F7C.stop))
+                staff_roll_wait[0] = 256;
+        }
+    }
 }
 
 void end_staff_roll(void)
@@ -316,5 +411,99 @@ void part_briefing_target(s16 part)
             parts[part].work[3] = 0;
         }
         break;
+    }
+}
+
+void part_briefing_mark(s16 number)
+{
+    s16 marks[6][4] = {{25, 208, 18, 208}, {25, 208, 19, 208}, {24, 208, 20, 208}, {25, 208, 21, 208}, {24, 208, 22, 208}, {41, 0, 23, 208}};
+    s8 after;
+    s16 kind;
+
+    after = parts[number].after;
+    if (parts[number].flags > 0) {
+        parts[number].flags |= -32640;
+        parts[number].draw_flags |= 257;
+        if (stage == 4 || stage == 6) {
+            parts[number].position.x = parts[number].position.x - 0x10000000 >> 3;
+            parts[number].position.y = -(parts[number].position.y >> 3);
+            parts[number].position.z = parts[number].position.z - 0x10000000 >> 3;
+        } else {
+            parts[number].position.x = parts[number].position.x - 0x10000000 >> 4;
+            parts[number].position.y = -(parts[number].position.y >> 4);
+            parts[number].position.z = parts[number].position.z - 0x10000000 >> 4;
+        }
+        kind = parts[number].argument & 0xFFF;
+        if (kind == 5)
+            parts[number].flags &= -129;
+        parts[number].turn_order = 2;
+        parts[number].model = marks[kind][0];
+        parts[number].color = marks[kind][1];
+        parts[number].parent = data_06014F83;
+        parts[after].flags |= 128;
+        parts[after].draw_flags |= 0;
+        parts[after].position.x = (parts[after].position.z = 0);
+        parts[after].position.y = -0x400000;
+        parts[after].sprite_scale = 0x20000;
+        parts[after].turn_order = 2;
+        parts[after].model = marks[kind][2];
+        parts[after].color = marks[kind][3];
+    }
+    if (data_06014F8C == (s16)(parts[number].argument >> 12)) {
+        parts[number].hidden = 0;
+        parts[after].hidden = 0;
+    } else {
+        parts[number].hidden = -1;
+        parts[after].hidden = -1;
+    }
+}
+
+void part_navigator_names(s16 number)
+{
+    s32 i, y, part;
+
+    if (parts[number].flags > 0) {
+        parts[number].flags |= -32640;
+        parts[number].draw_flags |= 768;
+        i = 0;
+        y = -0x300000;
+        for (part = number; part >= 0;) {
+            parts[part].flags |= 128;
+            parts[part].draw_flags |= -0x7C80;
+            parts[part].position.x = -0x700000;
+            parts[part].position.y = y;
+            parts[part].position.z = (data_060FFC68 >> 1) | 1;
+            if (navigators_cleared[i])
+                parts[part].model = i + 34;
+            else
+                parts[part].model = 41;
+            if ((*((Menu *)(&data_06014F7C))).choice != i)
+                parts[part].color = 0x40E0;
+            else
+                parts[part].color = 224;
+            y += 0x140000;
+            i++;
+            part = parts[part].after;
+            parts[number].work[0] = -1;
+        }
+    }
+    part = number;
+    for (i = 0; i <= 6; i++) {
+        if ((*((Menu *)(&data_06014F7C))).choice != i)
+            parts[part].color = 0x40E0;
+        else
+            parts[part].color = 224;
+        part = parts[part].after;
+    }
+    if ((*((Menu *)(&data_06014F7C))).choice != parts[number].work[0]) {
+        parts[number].step = 1;
+        parts[number].work[0] = (*((Menu *)(&data_06014F7C))).choice;
+        parts[number].work[1] = 0x4000;
+    }
+    if (parts[number].step) {
+        data_060FFD34 = -slMulFX(-0xC00000, slSin(parts[number].work[1]));
+        parts[number].work[1] -= 1024;
+        if (parts[number].work[1] < 0)
+            parts[number].step = 0;
     }
 }

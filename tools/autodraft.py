@@ -301,6 +301,9 @@ def main():
         if x == 0:
             good += 1
             size += n
+        path = os.path.join(out, name + '.c')
+        if x and os.path.exists(path) and open(path).read(9) == '/* MATCH ':
+            continue        # matched by hand meanwhile
         with open(os.path.join(out, name + '.c'), 'w') as f:
             f.write(f'/* {"MATCH" if x == 0 else message} of {n} bytes, {" ".join(way)} */\n{text}')
         print(f'{"MATCH" if x == 0 else x} {name} {n} {" ".join(way)} {message if x is None else ""}'.replace('\n', ' ')[:200])

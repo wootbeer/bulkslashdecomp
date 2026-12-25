@@ -1,7 +1,7 @@
 /* Kanji */
 #include "menu.h"
 
-extern void draw_kanji();
+extern u8 WORK_RAM_LOW[];
 
 void kanji_place(s32 *to, s32 *to2)
 {
@@ -20,6 +20,64 @@ void kanji_place(s32 *to, s32 *to2)
         *to2 -= 32;
     else
         *to2 -= 126;
+}
+
+void draw_kanji(u8 *character, s8 *to)
+{
+    u16 *line;
+    s8 *p;
+    s32 x, y, mask, row, column, pixel;
+    u32 code;
+    u8 high, low;
+
+    high = *(character++);
+    low = *character;
+    code = (high << 8) | low;
+    row = code >> 8;
+    column = code - (row << 8);
+    kanji_place(&row, &column);
+    line = (u16 *)(((row - 33) * 94 + (column - 33)) * 32 + 0x200000);
+    for (y = 0; y <= 15; y++) {
+        mask = 0x8000;
+        for (x = 0; x <= 15; x++) {
+            p = to + (x % 8 >> 1) + (x & 0xFFF8) * 4 + y % 8 * 4 + (y & 0xFFF8) * 8;
+            if (*line & mask)
+                if (!((x % 8) & 1))
+                    pixel = 16;
+                else
+                    *p = pixel | 1;
+            else if (!((x % 8) & 1))
+                pixel = 0;
+            else
+                *p = pixel;
+            mask >>= 1;
+        }
+        line++;
+    }
+}
+
+void draw_kanji_256(u8 *character, s8 *to)
+{
+    u16 *line;
+    s8 *p;
+    s32 x, y, mask, row, column;
+
+    row = *character;
+    column = *((u16 *)character) - (row << 8);
+    kanji_place(&row, &column);
+    line = ((row - 33) * 94 + (column - 33)) * 32 + 0x200000;
+    for (y = 0; y <= 15; y++) {
+        mask = 0x8000;
+        for (x = 0; x <= 15; x++) {
+            p = to + x % 8 + (x & 0xFFF8) * 8 + y % 8 * 8 + (y & 0xFFF8) * 16;
+            if (*line & mask)
+                *p = 1;
+            else
+                *p = 0;
+            mask >>= 1;
+        }
+        line++;
+    }
 }
 
 void put_kanji_16(u16 number, s16 *where)

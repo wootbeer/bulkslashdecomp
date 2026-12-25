@@ -2,13 +2,66 @@
 #include "menu.h"
 
 typedef struct { s8 f0[8]; } Of_save_levels;
+/* 13 of 276 words differ of 350 bytes,  */
 extern u16 menu_pad_now, save_pad_before;
-extern Of_save_levels save_levels[];
-extern s32 data_060FFD34;
-extern s16 current_save, save_files[];
-extern s32 text_at(), fill_text(), start_color_offset_fade(), menu_frame(), find_saves(), load_game(), save_game(), save_menu_step();
-extern s32 set_current_save();
-extern void draw_save_score(), put_kanji_row(), slBack1ColSet(), draw_save_frame(), slSynch(), init_save_menu(), slTVOn();
+extern s16 menu_choice, current_save, data_060FFD50, data_060FFD52, data_060FFD54, data_060FFD56, save_message_shown;
+extern u8 data_0602B054[], data_0602FE10[], data_0602FE24[], data_0602FE5C[], data_0602FE7C[], data_0602FEAC[];
+extern s32 data_060FFD30, data_060FFD34, data_060FFD40, data_060FFD44, save_scores[];
+extern s8 save_levels[][8];
+extern SaveFile save_files[];
+extern s32 clear_screens(), color_fade_task(), draw_kanji_text(), fill_text(), send_palettes(), slDynamicFrame(), slScrAutoDisp(), text_at();
+extern s32 start_color_offset_fade(), menu_frame(), find_saves(), load_game(), save_game(), save_menu_step(), set_current_save();
+extern void draw_save_menu(), read_all_saves(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slMapNbg0(), slMapNbg1(), slPageNbg0(), slPageNbg1();
+extern void slPlaneNbg0(), slPlaneNbg1(), slPriority(), slScrTransparent(), slSetScrTVMode(), slSpriteColMode(), slSpriteType(), slSynch();
+extern void slTVOff(), slTVOn();
+
+void init_save_menu(void)
+{
+    s8 *to;
+    Vector unused;
+    s16 i;
+
+    slTVOff();
+    slSynch();
+    clear_screens();
+    slSetScrTVMode(0);
+    slDynamicFrame(1);
+    slCharNbg0(0, 0);
+    slPageNbg0(0x25E38000, 2048, 0x8000);
+    slMapNbg0(0x25E34000, 0x25E34000, 0x25E34000, 0x25E34000);
+    slPlaneNbg0(0);
+    slCharNbg1(0, 0);
+    slPageNbg1(0x25E20000, 2048, 0x8000);
+    slMapNbg1(0x25E30000, 0x25E30000, 0x25E30000, 0x25E30000);
+    slPlaneNbg1(0);
+    slScrTransparent(0);
+    slPriority(1, 4);
+    slPriority(0, 2);
+    slPriority(-7, 3);
+    slSpriteType(2);
+    slSpriteColMode(1);
+    fill_text(0x25E34000, 64, 64, 0);
+    fill_text(0x25E30000, 64, 64, 0);
+    slBack1ColSet(0x25E7FFFE, 0x8000);
+    color_fade_task();
+    send_palettes();
+    data_060FFD30 = (data_060FFD34 = (data_060FFD40 = (data_060FFD44 = 0)));
+    data_060FFD50 = (data_060FFD52 = (data_060FFD54 = (data_060FFD56 = 0)));
+    slScrAutoDisp(67);
+    menu_choice = ((&menu_choice)[1] = current_save);
+    save_message_shown = 0;
+    to = 0x25E38000;
+    for (i = 0; i <= 127; i++) {
+        *to = 0;
+        to++;
+    }
+    draw_kanji_text(data_0602FE10, 0x25E25000);
+    draw_kanji_text(data_0602FE24, 0x25E25800);
+    draw_kanji_text(data_0602FE5C, 0x25E26800);
+    draw_kanji_text(data_0602B054, 635666560);
+    read_all_saves();
+    draw_save_menu();
+}
 
 void put_picture(which, j, amount, mode)
     s32 which;
@@ -36,6 +89,42 @@ void put_picture(which, j, amount, mode)
     } while (j > 0);
 }
 
+void put_kanji_row(s16 *where, u16 character, s16 count)
+{
+    while (--count >= 0) {
+        *where = character++;
+        where[1] = character++;
+        where[64] = character++;
+        where[65] = character++;
+        where += 2;
+    }
+}
+
+void draw_save_score(s32 number)
+{
+    s32 powers[6] = {1000000, 100000, 10000, 1000, 100, 10};
+    s32 to, score, digit, started, i, zero;
+
+    to = text_at(0x25E30000, 3, (u8)(number * 6 + 7));
+    put_picture(to, 2, 5, 409);
+    score = save_scores[number];
+    to += 10;
+    zero = 0x11C0;
+    started = 0;
+    for (i = 0; i <= 5; i++) {
+        digit = (u32)score / powers[i];
+        if (digit && !started)
+            started = 1;
+        if (started)
+            put_picture(to, 2, 1, (u16)(zero + digit));
+        score -= digit * powers[i];
+        to += 2;
+    }
+    put_picture(to, 2, 1, (u16)(score + zero));
+    to += 2;
+    put_picture(to, 2, 1, zero);
+}
+
 void draw_save_navigators(s32 number)
 {
     s16 *text2;
@@ -54,7 +143,7 @@ void draw_save_navigators(s32 number)
     text2 = text_at(0x25E30000, 17, (u8)(number * 6 + 5));
     text = text_at(0x25E30000, 17, (u8)(number * 6 + 6));
     for (i = 0; i <= 6; i++) {
-        save_level = &save_levels[number];
+        save_level = &((Of_save_levels *)save_levels)[number];
         if (save_level->f0[i] >= 0) {
             *text2 = 393;
             text2++;
@@ -65,6 +154,31 @@ void draw_save_navigators(s32 number)
             put_picture(text, 3, 3, (u16)values[i]);
             text += 6;
         }
+    }
+}
+
+void draw_save_frame(number, chosen)
+    s32 number;
+    s32 chosen;
+{
+    s32 color;
+    s16 x, y;
+
+    if ((u16)number <= 3) {
+        if (chosen)
+            color = 0x5000;
+        else
+            color = 0x6000;
+        x = 1;
+        y = number * 6 + 4;
+        put_picture(text_at(0x25E30000, (u8)x, (u8)y), 2, 4, (u16)((color | 480) + number * 4));
+        fill_text(text_at(0x25E30000, (u8)(x + 4), (u8)y), 1, 33, color | 436);
+        fill_text(text_at(0x25E30000, (u8)(x + 1), (u8)(y + 5)), 1, 36, color | 436);
+        fill_text(text_at(0x25E30000, (u8)x, (u8)(y + 2)), 3, 1, color | 437);
+        fill_text(text_at(0x25E30000, (u8)(x + 37), (u8)(y + 1)), 4, 1, color | 437);
+        *((s16 *)text_at(0x25E30000, (u8)x, (u8)(y + 5))) = color | 434;
+        *((s16 *)text_at(0x25E30000, (u8)(x + 37), (u8)y)) = color | 433;
+        *((s16 *)text_at(0x25E30000, (u8)(x + 37), (u8)(y + 5))) = color | 435;
     }
 }
 
@@ -108,6 +222,40 @@ void draw_empty_save(number, value)
     }
 }
 
+void show_save_message(s32 which)
+{
+    Vector black = {-256, -256, -256};
+    Vector normal = {0, 0, 0};
+    Vector dark = {-192, -192, -192};
+
+    fill_text(0x25E34000, 64, 64, 0);
+    switch (which) {
+    case 0:
+        draw_kanji_text(data_0602B054, 635666560);
+        put_kanji_row(text_at(0x25E34000, 4, 38), 0x5000, 16);
+        put_kanji_row(text_at(0x25E34000, 4, 41), 0x5040, 16);
+        put_kanji_row(text_at(0x25E34000, 4, 44), 0x5080, 16);
+        put_kanji_row(text_at(0x25E34000, 4, 47), 0x50C0, 16);
+        put_kanji_row(text_at(0x25E34000, 4, 50), 0x5100, 16);
+        put_kanji_row(text_at(0x25E34000, 4, 53), 20800, 16);
+        put_kanji_row(text_at(0x25E34000, 4, 56), 0x5180, 9);
+        break;
+    case 1:
+        draw_kanji_text(data_0602FE7C, 635666560);
+        put_kanji_row(text_at(0x25E34000, 4, 48), 0x5000, 16);
+        put_kanji_row(text_at(0x25E34000, 4, 51), 0x5040, 7);
+        break;
+    case 2:
+        draw_kanji_text(data_0602FEAC, 635666560);
+        put_kanji_row(text_at(0x25E34000, 4, 48), 0x5000, 16);
+        put_kanji_row(text_at(0x25E34000, 4, 51), 0x5040, 7);
+        break;
+    }
+    start_color_offset_fade(0, 66, 16, &normal, &dark);
+    slBack1ColSet(0x25E7FFFE, 0x8000);
+    data_060FFD34 = 0x1000000;
+}
+
 void hide_save_message(void)
 {
     Vector value = {-256, -256, -256};
@@ -130,15 +278,15 @@ void draw_save_menu(void)
         if (current_save == i)
             value = 1;
         draw_save_frame(i, value);
-        if (!save_files[i * 4])
+        if (!((s16 *)save_files)[i * 4])
             draw_save(i, value);
         else {
             value2 = 1;
-            if (save_files[i * 4] > 0)
+            if (((s16 *)save_files)[i * 4] > 0)
                 value2 = 0;
-            if (save_files[i * 4] == -1)
+            if (((s16 *)save_files)[i * 4] == -1)
                 value2 = 1;
-            if (save_files[i * 4] < -1)
+            if (((s16 *)save_files)[i * 4] < -1)
                 value2 = 2;
             draw_empty_save(i, value2);
         }
