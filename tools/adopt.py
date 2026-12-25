@@ -1,0 +1,230 @@
+"""Puts the drafts that match in match/PROGRAM/FILE.c, with names, and checks each file against the game.
+
+    python tools/adopt.py PROGRAM...
+
+match/files.txt says which routine goes where. A file is made anew from build/draft/PROGRAM; the C that was written by hand
+in files with other names is left alone.
+"""
+import collections
+import os
+import re
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+import autodraft
+import cmatch
+import disc
+import draft
+import permute
+import readable
+
+SMALL = re.compile(r'(s16|u16|s8|u8|ANGLE)$')
+MADE = '/* made by tools/adopt.py */'
+
+
+def plan():
+    out, program = collections.OrderedDict(), None
+    with open(os.path.join(cmatch.MATCH, 'files.txt')) as f:
+        for line in f:
+            p = line.split('#')[0].split()
+            if len(p) == 1:
+                program = out.setdefault(p[0], [])
+            elif p:
+                program.append((int(p[0], 16), p[1]))
+    return out
+
+
+class Piece:
+    """One routine: its declarations and its text"""
+    def __init__(self, source, types, avoid):
+        source = source[source.index('\n') + 1:]
+        d = permute.Draft('/* */\n' + source, types)
+        self.name = d.name
+        self.data, self.calls, self.types = {}, {}, {}
+        for line in d.head.split('\n'):
+            m = re.fullmatch(r'extern (\w+) (\w+)\(\);', line)
+            if m:
+                self.calls[m[2]] = m[1]
+                continue
+            m = re.fullmatch(r'extern (.*?)(\w+)((?:\[\w*\])*);', line)
+            if m:
+                self.data[m[2]] = line
+                continue
+            m = re.fullmatch(r'typedef .*?\b(\w+);', line)
+            if m:
+                self.types[m[1]] = line
+            elif line.strip() and not line.startswith('#'):
+                self.data[line] = line
+        self.used = {x.name for x in permute.walk(d.body) if isinstance(x, permute.A.ID)} | set(re.findall(r'\w+', d.head))
+        self.d = readable.renamed(d, avoid)
+        self.returns = d.returns
+
+    def text(self, old_style):
+        t = readable.text(self.d)
+        if not old_style or self.d.params == ['void']:
+            return t
+        star = '' if self.d.returns.endswith('*') else ' '
+        names = [re.search(r'(\w+)$', p)[1] for p in self.d.params]
+        return f'{self.d.returns}{star}{self.d.name}({", ".join(names)})\n' + '\n'.join(f'    {p};' for p in self.d.params) + '\n' + t[t.index('\n{') + 1:]
+
+
+def group(lines):
+    """extern s16 a; extern s16 b; on one line"""
+    by = collections.OrderedDict()
+    out = []
+    for x in lines:
+        m = re.fullmatch(r'extern ((?:volatile )?\w+) (\*?\w+(?:\[\w*\])*|\w+\(\));', x)
+        if m:
+            by.setdefault((m[1], m[2].endswith(')')), []).append(m[2])
+        else:
+            out.append(x)
+    for (t, _), names in by.items():
+        line = f'extern {t} '
+        for k, n in enumerate(names):
+            if len(line) + len(n) > 145:
+                out.append(line.rstrip(' ,') + ';')
+                line = f'extern {t} '
+            line += n + ', '
+        out.append(line.rstrip(' ,') + ';')
+    return out
+
+
+def file_text(title, header, pieces, old, value):
+    data, calls, types = collections.OrderedDict(), collections.OrderedDict(), collections.OrderedDict()
+    apart = []
+    votes = collections.defaultdict(collections.Counter)
+    for p in pieces:
+        for n, x in p.data.items():
+            votes[n][x] += 1
+    for p in pieces:
+        for n, x in p.types.items():
+            if types.setdefault(n, x) != x:
+                apart.append(p.name)
+        for n in p.data:
+            data[n] = votes[n].most_common(1)[0][0]
+            if p.data[n] != data[n]:
+                apart.append(p.name)
+    own = {p.name for p in pieces}
+    done = set()
+    texts = []
+    for p in pieces:
+        for n, t in p.calls.items():
+            if n in done:
+                continue
+            if n in own:
+                calls[n] = value.get(n) or next(q.returns for q in pieces if q.name == n)
+            else:
+                t2 = calls.setdefault(n, t)
+                if t2 != t:
+                    calls[n] = 's32'
+        done.add(p.name)
+        if p.name in value:
+            p.d.returns = value[p.name]
+        texts.append(p.text(p.name in old))
+    lines = list(types.values()) + group(list(data.values()) + [f'extern {t} {n}();' for n, t in calls.items() if '*' not in t])
+    lines += [f'extern {t}{n}();' for n, t in calls.items() if '*' in t]
+    return f'/* {title} */\n#include "{header}"\n\n' + '\n'.join(lines) + '\n\n' + '\n'.join(texts), set(apart)
+
+
+def check(program, files, ad):
+    """{file: text} -> {file: {routine: does it match}}"""
+    out = {n: {} for n in files}
+    with tempfile.TemporaryDirectory() as work:
+        os.mkdir(os.path.join(work, 'src'))
+        order = list(files)
+        for i, n in enumerate(order):
+            with open(os.path.join(work, 'src', f'{i}.c'), 'w') as f:
+                f.write(files[n])
+        got = cmatch.compile_all([(os.path.join(work, 'src', f'{i}.c'), cmatch.FLAGS) for i in range(len(order))], work, quiet=True)
+        jobs = []
+        for i, (s, _) in enumerate(got):
+            if s:
+                t = cmatch.texts_of(s)
+                for k, (name, piece) in enumerate(cmatch.routines(s)):
+                    jobs.append((order[i], name, piece, t, os.path.join(work, f'r{i}_{k}')))
+        with ThreadPoolExecutor(os.cpu_count()) as pool:
+            for (n, name, *_), r in zip(jobs, pool.map(lambda j: cmatch.compare(ad, program, *j[1:]), jobs)):
+                out[n][name] = r[0]
+    return out
+
+
+def main():
+    w = draft.World()
+    where = plan()
+    ad = cmatch.Addresses()
+    for program in sys.argv[1:]:
+        header = w.header(program)
+        types = permute.typedefs(header)
+        folder = os.path.join(disc.ROOT, 'build', 'draft', program)
+        by = {n: a for a, n in w.names[program].items()}
+        avoid = set(w.names[program].values()) | set(w.names['main'].values())
+        files = collections.OrderedDict((n, []) for _, n in where[program])
+        for f in os.listdir(folder) if os.path.isdir(folder) else []:
+            if f.endswith('.c'):
+                source = open(os.path.join(folder, f)).read()
+                if source.startswith('/* MATCH '):
+                    a = by[f[:-2]]
+                    files[[n for x, n in where[program] if x <= a][-1]].append((a, Piece(source, types, avoid)))
+        files = {n: [p for _, p in sorted(ps, key=lambda x: x[0])] for n, ps in files.items() if ps}
+        old, value, spare = {n: set() for n in files}, {n: {} for n in files}, {n: [] for n in files}
+        for n, ps in files.items():
+            seen = set()
+            for p in ps:
+                for c, t in p.calls.items():
+                    q = next((q for q in ps if q.name == c), None)
+                    if q:
+                        if t == 's32' and q.returns == 'void':
+                            value[n][c] = 's32'
+                        if c not in seen and any(SMALL.match(x.rsplit(' ', 1)[0]) for x in q.d.params):
+                            old[n].add(c)
+                seen.add(p.name)
+        for turn in range(4):
+            texts = {}
+            for n, ps in files.items():
+                for _ in range(20):
+                    texts[n], apart = file_text(n.replace('_', ' ').capitalize(), header, ps, old[n], value[n])
+                    if not apart:
+                        break
+                    spare[n] += [p for p in ps if p.name in apart]
+                    ps[:] = [p for p in ps if p.name not in apart]
+            got = check(program, texts, ad)
+            again = False
+            for n, ps in files.items():
+                bad = [p for p in ps if not got[n].get(p.name)]
+                if not got[n] and ps:
+                    print(f'{program}/{n}.c does not compile')
+                    with open(os.path.join(disc.ROOT, 'build', f'bad_{n}.c'), 'w') as f:
+                        f.write(texts[n])
+                    # by halves
+                    half = ps[len(ps) // 2:]
+                    if len(ps) > 1:
+                        spare[n] += half
+                        del ps[len(ps) // 2:]
+                        again = True
+                    continue
+                for p in bad:
+                    again = True
+                    more = {c for c in p.calls if any(q.name == c for q in ps)} - old[n]
+                    if more and turn < 3:
+                        old[n] |= more
+                    else:
+                        spare[n].append(p)
+                        ps.remove(p)
+            if not again:
+                break
+        out = os.path.join(cmatch.MATCH, program)
+        os.makedirs(out, exist_ok=True)
+        good = 0
+        for n, ps in files.items():
+            text, _ = file_text(n.replace('_', ' ').capitalize(), header, ps, old[n], value[n])
+            with open(os.path.join(out, n + '.c'), 'w') as f:
+                f.write(text)
+            good += len(ps)
+            if spare[n]:
+                print(f'  left out of {n}:', ' '.join(p.name for p in spare[n]))
+        print(f'{program}: {good} routines in {len(files)} files, {sum(map(len, spare.values()))} left out')
+
+
+if __name__ == '__main__':
+    main()

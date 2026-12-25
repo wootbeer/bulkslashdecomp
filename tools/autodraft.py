@@ -32,7 +32,8 @@ def is_c(w, program, a):
     return any(p.map.ins[x].word == 0x6EF3 for x in p.body[a][:24])
 
 
-LIBRARIES = 0x06008494        # from here on main is Sega's libraries and the C library
+# from here on a program is Sega's libraries (SGL, CPK, STM) and the C library
+LIBRARIES = {'main': 0x06008494, 'movie': 0x0602664C, 'ending': 0x0602C000}
 
 
 def todo(w, program):
@@ -50,7 +51,7 @@ def todo(w, program):
             break
         seen |= {p.shape[s] for s in p.shape if len(p.body[s]) >= 6}
     p = w.progs[program]
-    return [a for a in sorted(p.map.functions) if (program != 'main' or a < LIBRARIES) and p.shape[a] not in seen and is_c(w, program, a) and w.label(program, a) not in done
+    return [a for a in sorted(p.map.functions) if a < LIBRARIES.get(program, 1 << 32) and p.shape[a] not in seen and is_c(w, program, a) and w.label(program, a) not in done
             and not w.label(program, a).startswith('_')]
 
 

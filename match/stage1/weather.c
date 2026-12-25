@@ -1,0 +1,68 @@
+/* Weather */
+#include "stage.h"
+
+extern Player player;
+extern WeatherPart weather[146];
+extern u8 data_060596E2[];
+extern s32 data_06069E40[];
+extern s16 stage;
+extern s32 random();
+extern void keep_weather_near();
+
+void new_weather(s32 which, s16 *to)
+{
+    s32 drop;
+
+    drop = which;
+    weather[drop].flags |= *to;
+    weather[drop].picture = to[1];
+    weather[drop].color = to[2];
+    weather[drop].position.x = player.position.x + (random() - 0x8000) * 512;
+    weather[drop].position.y = (random() - 0x8000) * 512 + player.position.y;
+    weather[drop].position.z = (random() - 0x8000) * 512 + player.position.z;
+}
+
+void weather_stage_4(s32 drop)
+{
+    s32 random_value, picture2;
+
+    if (weather[drop].flags > 0) {
+        new_weather(drop, data_060596E2);
+        random_value = random();
+        random_value = random_value * 3 >> 16;
+        if (random_value > 2)
+            random_value = 0;
+        picture2 = random_value + (s16)weather[drop].picture;
+        weather[drop].picture = picture2;
+    }
+    keep_weather_near(drop, data_06069E40);
+}
+
+void init_weather(void)
+{
+    s32 values[7];
+    s32 i;
+
+    values[0] = 0;
+    values[1] = 1;
+    values[2] = 0;
+    values[3] = 1;
+    values[4] = 0;
+    values[5] = 1;
+    values[6] = 0;
+    for (i = 0; i <= 145; i++) {
+        weather[i].flags = 0;
+        weather[i].age = 0;
+        weather[i].position.z = 0;
+        weather[i].position.y = 0;
+        weather[i].position.x = 0;
+        weather[i].speed = 0x10000;
+        weather[i].angle = 0;
+        weather[i].color = 0;
+        weather[i].picture = 0;
+        weather[i].unknown_1A = 0;
+    }
+    if (*((s32 *)((u8 *)values + stage * 4)))
+        for (i = 0; i <= 145; i++)
+            weather[i].flags = 1;
+}

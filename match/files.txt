@@ -1,0 +1,78 @@
+# Which file each routine's C is in: from this address on. The names are ours: the game has no file names left.
+stage1
+06026000 stage
+06028390 player
+0602B758 player_shots
+06030CFC sparks
+06031D4C map
+0603480C panels
+06035080 radar
+06035ED4 weather
+06036444 talk
+06038C88 objects
+0603C1C8 shots
+0603D4A8 hits
+0603E344 common_objects
+0603FA18 turning
+0603FC14 ground_objects
+06041DB4 messages
+06043828 chain
+06043D94 debug
+06044EB8 stage_objects
+06047F58 boss
+title
+06026000 title
+06026DB8 options
+06027CBC gallery
+060280EC pad_menu
+0602873C save_menu
+0602967C menu_tools
+06029E38 kanji
+0602A164 parts
+select
+06026000 select
+0602A300 briefing
+0602AD68 navigator_menu
+movie
+06026000 movie
+stage2
+06044B40 stage_objects
+0604787C boss
+stage3
+06044B40 stage_objects
+0604878C ship
+0604A634 boss
+stage4
+06044B40 stage_objects
+06048564 base
+06048E1C boss
+stage5
+06044B40 stage_objects
+06048744 boss
+stage6
+06044B40 stage_objects
+060493EC boss
+stage7
+06026000 map
+060448C0 stage_objects
+06044D30 boss_1
+0604695C boss_2
+06047310 stage_objects_2
+06048C4C boss_3
+0604AC60 last_boss
+ending
+06026000 ending
+06028840 movies
+ranking
+06026000 ranking
+06026B04 name_entry
+06027294 prize
+06027C0C result
+06028720 save_failed
+error
+06026000 error
+main
+06004000 start
+06007068 voice_task
+060078B8 cd_music
+06007A68 saves
