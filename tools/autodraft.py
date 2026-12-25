@@ -23,7 +23,7 @@ import draftdiff
 import modules
 
 WAYS = ['flip', 'keep', 'once', 'int', 'raw', 'apart', 'regs', 'apart2', 'calls', 'chain', 'tails', 'copy', 'plain', 'unsigned', 'before', 'values',
-        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high', 'apart3', 'reload', 'embed', 'sums', 'constants', 'pointers', 'untail', 'inits', 'spills', 'spills2', 'hoist', 'ternary', 'absolute', 'sgl', 'fold', 'pieces', 'frames', 'saved', 'saved2', 'held']
+        'returns', 'own', 'late', 'inline', 'memory', 'steps', 'ifs', 'shared', 'bounds', 'reuse', 'for', 'high', 'apart3', 'reload', 'embed', 'sums', 'constants', 'pointers', 'untail', 'inits', 'spills', 'spills2', 'hoist', 'ternary', 'absolute', 'sgl', 'fold', 'pieces', 'frames', 'saved', 'saved2', 'held', 'zero', 'shifts', 'votes', 'stores', 'tail']
 
 
 def is_c(w, program, a):
@@ -273,7 +273,7 @@ def main():
             if round_ > 2 and best[name][4] < round_ - 1:
                 continue        # no better in the last round
             now = best[name][2] if round_ else ()
-            plan.append((program, a, [(), ('returns',)] if not round_ else
+            plan.append((program, a, [(), ('returns',), ('saved',)] if not round_ else
                          [tuple(sorted(set(now) ^ {x})) for x in WAYS], tried.setdefault(name, set())))
         with multiprocessing.get_context('fork').Pool(cores) as pool:
             for r in pool.imap(ways, plan, chunksize=2):

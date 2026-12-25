@@ -3,14 +3,13 @@
 
 typedef struct { s32 x[3]; } Block12;
 typedef struct { s16 f0; s8 f2; s8 f3; s8 f4; s8 f5; s8 f6; u8 f7; s8 f8; s8 f9; } Of_flying_characters;
-extern s16 message_on, message_shown, message_wanted, message_frames, message_wait, flying_character_count, message_fly_step, message_frame;
-extern s16 message_step, stage_ending;
-extern s8 data_0605A4D3;
+extern s16 message_on, message_shown, message_wanted, message_frames, message_wait, targets_left, flying_character_count, message_fly_step;
+extern s16 message_frame, message_step, stage_ending;
 extern u8 message_characters[];
+extern s8 data_0605A4D3;
 extern Of_flying_characters flying_characters[];
-extern void draw_letter(), draw_warning(), draw_mission_complete(), draw_mission_failure(), draw_game_over(), draw_continue(), draw_time_up();
-extern void message_target_cleared(), message_target_destroyed();
-extern s32 fill_text(), fly_in_text(), text_locate(), message_fly_task();
+extern void draw_letter(), draw_big_digit(), draw_mission_failure();
+extern s32 fly_in_text(), fill_text(), text_locate(), message_fly_task();
 
 void init_message(void)
 {
@@ -29,6 +28,176 @@ void draw_letters(s8 *to, s32 value2, s32 amount)
         draw_letter(value, value2, amount);
         value2 += 6;
     }
+}
+
+void draw_warning(void)
+{
+    struct 
+{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+    s8 value2[8] = "WARNING";
+
+    message_frames = 16;
+    message_wait = 64;
+    value.f0 = 10;
+    value.f2 = 11;
+    value.f4 = 21;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value2, message_characters, 21);
+    fly_in_text(*((Block12 *)(&value)), 5, 5, 3);
+}
+
+void draw_target_destroyed(void)
+{
+    struct 
+{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+    s8 value2[7] = "TARGET";
+    s8 value3[10] = "DESTROYED";
+
+    message_frames = 8;
+    message_wait = 12;
+    value.f0 = 11;
+    value.f2 = 9;
+    value.f4 = 18;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value2, message_characters, 18);
+    fly_in_text(*((Block12 *)(&value)), 3, 1, 0);
+    value.f0 = 6;
+    value.f2 = 13;
+    value.f4 = 27;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value3, message_characters, 27);
+    fly_in_text(*((Block12 *)(&value)), 2, 0, 0);
+}
+
+void draw_target_cleared(void)
+{
+    struct 
+{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+    s8 value2[7] = "TARGET";
+    s8 value3[8] = "CLEARED";
+
+    message_frames = 8;
+    message_wait = 12;
+    value.f0 = 11;
+    value.f2 = 9;
+    value.f4 = 18;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value2, message_characters, 18);
+    fly_in_text(*((Block12 *)(&value)), 3, 1, 0);
+    value.f0 = 9;
+    value.f2 = 13;
+    value.f4 = 21;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value3, message_characters, 21);
+    fly_in_text(*((Block12 *)(&value)), 2, 0, 0);
+}
+
+void draw_left(void)
+{
+    struct 
+{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+    s8 value2[5] = "LEFT";
+
+    message_frames = 4;
+    message_wait = 12;
+    value.f0 = 14;
+    value.f2 = 11;
+    value.f4 = 12;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value2, message_characters, 12);
+    fly_in_text(*((Block12 *)(&value)), 4, 4, 0);
+}
+
+void draw_targets_left(void)
+{
+    struct 
+{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+
+    message_frames = 8;
+    message_wait = 24;
+    value.f0 = 17;
+    value.f2 = 10;
+    value.f4 = 5;
+    value.f6 = 5;
+    value.f8 = message_characters;
+    draw_big_digit(targets_left, message_characters);
+    fly_in_text(*((Block12 *)(&value)), 5, 5, 0);
+}
+
+void draw_mission_complete(void)
+{
+    struct 
+{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+    s8 value2[8] = "MISSION";
+    s8 value3[9] = "COMPLETE";
+
+    message_frames = 16;
+    message_wait = 32;
+    value.f0 = 10;
+    value.f2 = 9;
+    value.f4 = 21;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value2, message_characters, 21);
+    fly_in_text(*((Block12 *)(&value)), 5, 5, 1);
+    value.f0 = 8;
+    value.f2 = 13;
+    value.f4 = 24;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value3, message_characters, 24);
+    fly_in_text(*((Block12 *)(&value)), 5, 5, 1);
+}
+
+void draw_game_over(void)
+{
+    struct 
+{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value2;
+    s8 value3[5] = "GAME";
+    s8 value4[5] = "OVER";
+    s16 value;
+
+    message_frames = 16;
+    message_wait = 64;
+    value2.f0 = 7;
+    value2.f2 = 11;
+    value2.f4 = 12;
+    value2.f6 = 3;
+    value2.f8 = message_characters;
+    draw_letters(value3, message_characters, 12);
+    fly_in_text(*((Block12 *)(&value2)), 3, 5, 0);
+    value2.f0 = 20;
+    value2.f2 = 11;
+    value2.f4 = 12;
+    value2.f6 = 3;
+    value2.f8 = message_characters;
+    draw_letters(value4, message_characters, 12);
+    fly_in_text(*((Block12 *)(&value2)), 2, 5, 0);
+    value = value2.f6;
+    fill_text(text_locate(0, (u8)value2.f2), value, 40, 0);
+}
+
+void draw_continue(void)
+{
+    struct 
+{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+    s8 value2[9] = "CONTINUE";
+
+    message_frames = 16;
+    message_wait = -1;
+    value.f0 = 5;
+    value.f2 = 11;
+    value.f4 = 24;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value2, message_characters, 24);
+    fly_in_text(*((Block12 *)(&value)), 5, 0, 1);
 }
 
 void draw_continue_count(void)
@@ -52,6 +221,122 @@ void draw_continue_count(void)
     value = value3.f4;
     value2 = value3.f6;
     fill_text(text_locate((u8)value3.f0, (u8)value3.f2), value2, value, 0);
+}
+
+void draw_time_up(void)
+{
+    struct 
+{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+    s8 value2[5] = "TIME";
+    s8 value3[3] = "UP";
+
+    message_frames = 16;
+    message_wait = 32;
+    value.f0 = 9;
+    value.f2 = 11;
+    value.f4 = 12;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value2, message_characters, 12);
+    fly_in_text(*((Block12 *)(&value)), 5, 5, 2);
+    value.f0 = 23;
+    value.f2 = 11;
+    value.f4 = 6;
+    value.f6 = 3;
+    value.f8 = message_characters;
+    draw_letters(value3, message_characters, 6);
+    fly_in_text(*((Block12 *)(&value)), 5, 5, 2);
+}
+
+s32 message_target_destroyed(void)
+{
+    switch (message_step) {
+    case 0:
+        message_fly_step = 0;
+        message_frame = 0;
+        *((u16 *)(&flying_character_count)) = 0;
+        draw_target_destroyed();
+        message_step++;
+        break;
+    case 1:
+        if (message_fly_task()) {
+            if (!targets_left) {
+                message_step = 6;
+                return 0;
+            }
+            message_step++;
+        }
+        break;
+    case 2:
+        message_fly_step = 0;
+        message_frame = 0;
+        *((u16 *)(&flying_character_count)) = 0;
+        draw_left();
+        message_step++;
+        break;
+    case 3:
+        if (message_fly_task())
+            message_step++;
+        break;
+    case 4:
+        message_fly_step = 0;
+        message_frame = 0;
+        *((u16 *)(&flying_character_count)) = 0;
+        draw_targets_left();
+        message_step++;
+        break;
+    case 6:
+        message_fly_step = 0;
+        message_frame = 0;
+        *((u16 *)(&flying_character_count)) = 0;
+        draw_mission_complete();
+        message_step++;
+        break;
+    case 5:
+    case 7:
+        if (message_fly_task())
+            return 1;
+    }
+    return 0;
+}
+
+s32 message_target_cleared(void)
+{
+    switch (message_step) {
+    case 0:
+        message_fly_step = 0;
+        message_frame = 0;
+        *((u16 *)(&flying_character_count)) = 0;
+        draw_target_cleared();
+        message_step++;
+        break;
+    case 1:
+        if (message_fly_task())
+            message_step++;
+        break;
+    case 2:
+        message_fly_step = 0;
+        message_frame = 0;
+        *((u16 *)(&flying_character_count)) = 0;
+        draw_left();
+        message_step++;
+        break;
+    case 3:
+        if (message_fly_task())
+            message_step++;
+        break;
+    case 4:
+        message_fly_step = 0;
+        message_frame = 0;
+        *((u16 *)(&flying_character_count)) = 0;
+        draw_targets_left();
+        message_step++;
+        break;
+    case 5:
+        if (message_fly_task())
+            return 1;
+    }
+    return 0;
 }
 
 s32 message_warning(void)

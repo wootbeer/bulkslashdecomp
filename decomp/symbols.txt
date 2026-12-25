@@ -1852,6 +1852,12 @@
 0605A21C object_routines        ; for each kind of object
 0605A35C object_parts           ; for each kind, how many of the objects it takes
 06068180 free_objects           ; numbers of the free ones
+0605F7A0 next_harmful_shot      ; lists of numbers for what can hit what, -1 ends them; the first is the last element (64, 112, 48)
+060681D0 next_target_shot       ; shots that the player's shots can hit
+0605F700 next_solid_object      ; objects that hit the player
+06067D00 next_target_object     ; objects that the player's shots can hit
+06068220 next_fragile_object    ; objects that shots can hit
+0605DF00 next_striking_shot     ; the player's shots that can hit
 0605F772 free_object_count
 0605F796 free_effect_count
 060693F0 free_effects           ; free ones for kinds 0 to 13

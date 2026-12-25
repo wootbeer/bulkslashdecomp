@@ -3,7 +3,7 @@
 
 extern Player player;
 extern WeatherPart weather[146];
-extern u8 data_060596E2[];
+extern u8 data_060596DC[], data_060596E2[], data_060596E8[];
 extern s32 data_06069E40[];
 extern s16 stage;
 extern s32 random();
@@ -22,6 +22,25 @@ void new_weather(s32 number, s16 *picture2)
     weather[drop].position.z = (random() - 0x8000) * 512 + player.position.z;
 }
 
+void weather_stage_2(s32 drop)
+{
+    s32 y2;
+    Vector place;
+
+    if (weather[drop].flags > 0) {
+        new_weather(drop, data_060596DC);
+        weather[drop].speed = (random() + 0x10000) * 2;
+    }
+    weather[drop].position.y += weather[drop].speed * 8;
+    place.x = data_06069E40[0];
+    y2 = data_06069E40[1];
+    place.y = y2;
+    place.z = data_06069E40[2];
+    if (y2 > -0x1000000)
+        place.y = -0x1000000;
+    keep_weather_near(drop, &place);
+}
+
 void weather_stage_4(s32 drop)
 {
     s32 random_value, picture2;
@@ -36,6 +55,34 @@ void weather_stage_4(s32 drop)
         weather[drop].picture = picture2;
     }
     keep_weather_near(drop, data_06069E40);
+}
+
+void weather_stage_6(s32 drop)
+{
+    s32 random_value, picture2, random_value2, y2;
+    Vector place;
+
+    if (weather[drop].flags > 0) {
+        new_weather(drop, data_060596E8);
+        random_value = random();
+        random_value = random_value * 3 >> 16;
+        if (random_value > 2)
+            random_value = 0;
+        picture2 = random_value + (s16)weather[drop].picture;
+        weather[drop].picture = picture2;
+        random_value2 = random();
+        weather[drop].speed = random_value2 + 0x20000;
+    }
+    weather[drop].position.x += 0x20000;
+    weather[drop].position.y += weather[drop].speed;
+    weather[drop].position.z += 0x10000;
+    place.x = data_06069E40[0];
+    y2 = data_06069E40[1];
+    place.y = y2;
+    place.z = data_06069E40[2];
+    if (y2 > -0x1000000)
+        place.y = -0x1000000;
+    keep_weather_near(drop, &place);
 }
 
 void init_weather(void)

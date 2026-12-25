@@ -4,9 +4,11 @@
 typedef struct { s8 * f0; u8 pad0[4]; } Of_data_0605963C;
 extern Player player;
 extern PlayerShot player_shots[48];
+extern s32 data_0605EF48;
 extern u16 data_06069E4E;
 extern Of_data_0605963C data_0605963C[];
 extern s32 slAtan(), slSquart(), angles_between(), angles_to_vector(), new_player_effect(), sound_play_at(), slCos(), slMulFX(), slSin();
+extern void set_player_animation();
 
 void direction_to_angles(Vector *x_y_z, s16 *two_angles)
 {
@@ -78,6 +80,48 @@ void player_bounce(s32 which, Vector *place)
         place->y = -place->y;
         place->z = -place->z;
     }
+}
+
+s32 player_transform(void)
+{
+    s32 value;
+
+    player.pitch += player.tilt;
+    player.tilt = 0;
+    if (player.form) {
+        player.next_form = 0x2000 - player.camera_height >> 4;
+        player.unknown_D8[0] = player.pitch >> 4;
+        player.unknown_D8[1] = -player.yaw_turn >> 4;
+        player.unknown_D8[3] = -player.unknown_D8[2] >> 4;
+        player.unknown_D8[4] = -31;
+        player.unknown_D8[5] = 1;
+        player.wanted_speed.y = data_0605EF48;
+        player.wanted_speed.x = 0;
+        player.wanted_speed.z = 0;
+        value = -1;
+    } else {
+        player.next_form = player.position.y + 0x7000000 >> 14;
+        player.next_form = player.next_form - player.camera_height >> 4;
+        player.unknown_D8[0] = (player.unknown_D8[1] = (player.unknown_D8[2] = (player.unknown_D8[3] = 0)));
+        player.unknown_D8[4] = -17;
+        player.unknown_D8[5] = -1;
+        player.wanted_speed.y = data_0605EF48 >> 1;
+        player.wanted_speed.x = player.speed.x;
+        player.wanted_speed.z = player.speed.z;
+        value = 1;
+        new_player_effect(14, &player.position, 3, 0);
+    }
+    player.unknown_38.x = (player.unknown_38.y = (player.unknown_38.z = 0));
+    player.camera_height += player.next_form;
+    player.pitch -= player.unknown_D8[0];
+    player.yaw_turn += player.unknown_D8[1];
+    player.transforming = 16;
+    player.speed_shown = 0;
+    player.state = 0;
+    set_player_animation(15, value);
+    player.shot_wait = (player.unknown_D3 = (player.throttle_wait = (player.unknown_D5 = 0)));
+    sound_play_at(14, &player.position);
+    return 0;
 }
 
 void player_revive(void)

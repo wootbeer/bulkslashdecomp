@@ -4,10 +4,10 @@
 typedef struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; s16 f10; s16 f12; u8 pad1[2]; s32 f16; s16 f20; s16 f22; s16 f24; s16 f26; s16 f28; s16 f30; s16 f32; s16 f34; s16 f36; s16 f38; s16 f40; s16 f42; s16 f44; s16 f46; s16 f48; s16 f50; s16 f52; s16 f54; s16 f56; s16 f58; u8 pad2[2]; s16 f62; s16 f64; } Of_navigator_on;
 extern u8 face_files[], voice_files[], data_060B6A00[];
 extern Of_navigator_on navigator_on;
-extern s16 data_0605A6C6, data_0605A6CA, data_0605A6E0, no_lines, data_0605A6E6, stage;
+extern s16 data_0605A6C6, data_0605A6CA, data_0605A6E0, no_lines, data_0605A6E6, data_0605A6A8, stage;
 extern s8 line_priorities[], palette_changed[];
 extern u16 navigator;
-extern s32 load_file(), voice_open(), voice_stop(), put_picture_256(), slLocate(), fill_text(), read_section_again(), voice_close();
+extern s32 load_file(), voice_open(), voice_stop(), put_picture_256(), slLocate(), fill_text(), voice_close(), read_section_again();
 extern void end_line(), load_face();
 
 s32 load_faces(navigator)
@@ -169,6 +169,17 @@ void dim_face(s32 which)
         }
     palette_changed[10] = 1;
     palette_changed[11] = 1;
+}
+
+void stop_navigator(void)
+{
+    if (*((s16 *)((u8 *)(&navigator_on)))) {
+        data_0605A6A8 = *((s16 *)((u8 *)((u8 *)(&navigator_on)) + 12));
+        *((s16 *)((u8 *)(&navigator_on))) = 0;
+    }
+    voice_close();
+    fill_text(slLocate(2, 66), 11, 9, 0);
+    close_face_window();
 }
 
 void load_talk(s16 which)

@@ -1,12 +1,12 @@
 /* Stage */
 #include "stage.h"
 
-extern s16 data_06021FC4, data_0605EFB0[], ear[], demo, demo_pads[], pad_now_copy;
+extern s16 data_06021FC4, data_0605EFB0[], ear[], demo, demo_pads[], pad_now_copy, frame_count;
 extern Camera cameras[4];
 extern u16 camera, pad_before, pad_new, pad_new_copy, pad_now[], continue_step[];
 extern u8 data_06091000[];
 extern void slBack1ColSet(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
-extern s32 stop_color_fade(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), fill_text(), text_locate();
+extern s32 stop_color_fade(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slDispSprite(), fill_text(), text_locate();
 
 void slave_done(void)
 {
@@ -71,6 +71,32 @@ void load_demo_pad(void)
 {
     slDMACopy(data_06091000, demo_pads, 0x1000);
     slDMAWait();
+}
+
+void draw_pause_or_demo(s16 which)
+{
+    s32 values[4];
+    s16 values2[6];
+    s16 values3[6];
+
+    values2[0] = 676;
+    values2[1] = 128;
+    values2[2] = 0x4180;
+    values2[3] = 0;
+    values2[4] = 2562;
+    values3[0] = 660;
+    values3[1] = 128;
+    values3[2] = 0x4180;
+    values3[3] = 0;
+    values3[4] = 2562;
+    values[0] = 0;
+    values[1] = 0;
+    values[2] = 0x460000;
+    values[3] = 0xFFFF;
+    if (!which)
+        slDispSprite(values, values2, 0);
+    else if (frame_count & 16)
+        slDispSprite(values, values3, 0);
 }
 
 void reset_continue(s32 which)

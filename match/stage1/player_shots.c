@@ -214,6 +214,38 @@ void pshot_hit_flash(u8 shot)
     }
 }
 
+void pshot_ring_around(u8 shot)
+{
+    if (player_shots[shot].flags > 0) {
+        player_shots[shot].flags |= -0x8000;
+        player_shots[shot].model = 16;
+        player_shots[shot].turn_order = 12;
+        player_shots[shot].work[4] = 272;
+        player_shots[shot].work[5] = -16;
+        player_shots[shot].angle.y += 0x4000;
+        player_shots[shot].more_work[1] = 0;
+        if (player_shots[shot].argument) {
+            player_shots[shot].work[4] -= 32;
+            player_shots[shot].more_work[1] += 0x1000;
+            player_shots[shot].age += 2;
+        }
+    }
+    player_shots[shot].position.x = player.position.x;
+    player_shots[shot].position.y = player.position.y;
+    player_shots[shot].position.z = player.position.z;
+    player_shots[shot].scale.x = slMulFX(0x4000, slSin(player_shots[shot].more_work[1]));
+    player_shots[shot].scale.y = player_shots[shot].scale.x;
+    player_shots[shot].offset.z = slMulFX(-0x200000, slCos(player_shots[shot].more_work[1])) + 0x80000;
+    player_shots[shot].scale.z = player_shots[shot].work[4] * 16;
+    player_shots[shot].work[4] += player_shots[shot].work[5];
+    player_shots[shot].more_work[1] += 1024;
+    player_shots[shot].angle.z += 2048;
+    if (player_shots[shot].argument)
+        player_shots[shot].more_work[1] -= 256;
+    if (player_shots[shot].age > 17)
+        player_shots[shot].flags = 0;
+}
+
 void pshot_shadow(u8 shot)
 {
     s16 height;
@@ -295,6 +327,36 @@ void pshot_sword_trail(u8 shot)
     sword_trail_model_now[3] = player_shots[shot].work[0];
     if (!player_shots[shot].work[0])
         free_player_shot(shot);
+}
+
+void pshot_napalm(u8 shot)
+{
+    Point value;
+
+    value.x = 0;
+    value.y = 0x1000;
+    value.z = -0x1000;
+    if (player_shots[shot].flags > 0) {
+        player_shots[shot].flags |= -0x8000;
+        player_shots[shot].hits |= -0x8000;
+        player_shots[shot].radius = 24;
+        player_shots[shot].model = 1;
+        player_shots[shot].damage = 2;
+        player_shots[shot].turn_order = 7;
+        player_shots[shot].angle.y = (s16)(*((s16 *)((u8 *)(&value) + player_shots[shot].argument * 2)) + 0x4000) - player.yaw;
+        player_shots[shot].angle.z = player.pitch + player.tilt;
+        angles_to_vector(player_shots[shot].angle.y, player_shots[shot].angle.z, WORK_RAM_LOW, &player_shots[shot].speed);
+        player_shots[shot].scale.z = 0x20000;
+        player_shots[shot].scale.y = 0x20000;
+        player_shots[shot].scale.x = 0x20000;
+        sound_play_at(8, &player_shots[shot].position);
+    } else {
+        move_player_shot(shot);
+        if (check_map(&player_shots[shot].position) || player_shots[shot].hit & 0x8080 || player_shots[shot].age > 12) {
+            ask_player_shot_blast(&player_shots[shot].position, 0xB000);
+            free_player_shot(shot);
+        }
+    }
 }
 
 s32 ask_player_shot_blast(position, argument)

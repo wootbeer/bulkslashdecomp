@@ -3,7 +3,10 @@
 
 extern Object objects[112];
 extern u8 object_placed[];
-extern s32 check_far(), explode_object(), free_object_parts(), new_object(), put_on_ground(), slMulFX(), slRandom(), slSin();
+extern s16 message_wanted, targets_left;
+extern s8 object_destroyed[];
+extern s32 check_far(), explode_object(), free_later_parts(), free_object_parts(), music_fade_to(), new_object(), put_on_ground(), say_line();
+extern s32 slMulFX(), slRandom(), slSin();
 
 void forget_object_place(s8 number2)
 {
@@ -13,6 +16,94 @@ void forget_object_place(s8 number2)
     if (object_placed2)
         object_placed[object_placed2]--;
     objects[number2].number = 0;
+}
+
+void obj_target(s8 object3)
+{
+    s8 object, object2;
+    s16 step2;
+
+    object = objects[object3].after;
+    if (objects[object3].flags > 0)
+        if (object_destroyed[objects[object3].argument & 255])
+            free_object_parts(object3);
+        else {
+            objects[object3].flags |= -0x7FC0;
+            put_on_ground(object3);
+            objects[object3].shape = 0;
+            objects[object3].radius = 32;
+            objects[object3].turn_order = 0;
+            objects[object3].model = 81;
+            objects[object3].points = 100;
+            objects[object3].life = 512;
+            objects[object3].position.y -= 0x210000;
+            objects[object].flags |= 128;
+            objects[object].model = 656;
+            objects[object].color = 14720;
+            objects[object].position.x = 0;
+            objects[object].position.y = -0x460000;
+            objects[object].position.z = 0;
+            objects[object].sprite_scale = 0x18000;
+            if (objects[object3].argument < 0 && targets_left != 1) {
+                objects[object3].step = 2;
+                objects[object3].hidden = -1;
+                objects[object].hidden = -1;
+            } else {
+                objects[object3].flags |= 256;
+                objects[object3].hit_by |= -0x8000;
+            }
+        }
+    else {
+        if (check_far(&objects[object3].position) < 0)
+            free_object_parts(object3);
+        step2 = objects[object3].step;
+        switch (step2) {
+        case 0:
+            objects[object].position.y = slMulFX(slSin(objects[object3].work[2]), 0x40000) - 0x460000;
+            objects[object3].work[2] += 2048;
+            if (!objects[object3].life) {
+                objects[object3].step = -1;
+                objects[object3].work[0] = 16;
+            }
+            break;
+        case 2:
+            if (targets_left == 1) {
+                objects[object3].step = 0;
+                objects[object3].hidden = 0;
+                objects[object].hidden = 0;
+                objects[object3].flags |= 256;
+                objects[object3].hit_by |= -0x8000;
+            }
+            break;
+        default:
+            if (!(objects[object3].age & 1)) {
+                object2 = new_object(15, &objects[object3].position, 3, 1);
+                if (object2 >= 0) {
+                    objects[object2].work[0] = slRandom();
+                    objects[object2].work[1] = 0x3800;
+                    objects[object2].work[2] = 24;
+                    objects[object2].work[3] = 32;
+                    objects[object2].work[4] = 64;
+                    objects[object2].work[5] = 32;
+                }
+            }
+            if (!(--objects[object3].work[0])) {
+                new_object(24, &objects[object3].position, 3, 0);
+                if (objects[object3].argument < 0)
+                    new_object(13, &objects[object3].position, 0, 0);
+                object_destroyed[objects[object3].argument & 255] = 1;
+                objects[object3].argument = 0;
+                free_later_parts(object3, 1);
+                explode_object(object3);
+                targets_left--;
+                message_wanted = 1;
+                if (targets_left == 1)
+                    music_fade_to(2, 32);
+                say_line(2, 0);
+            }
+            break;
+        }
+    }
 }
 
 void obj_rocket_tank(s8 object)

@@ -68,6 +68,8 @@ def mul(a, k):
     if a[0] == 'c':
         return C(s32(a[1] * k))
     if a[0] == '*' and a[2][0] == 'c':
+        if SHIFTS and k in (2, 4, 8, 16) and a[2][1] & a[2][1] - 1 and a[2][1] > 5:
+            return ('<<', a, C(k.bit_length() - 1))
         return mul(a[1], a[2][1] * k)
     if k == 1:
         return a
@@ -157,7 +159,7 @@ class Routine:
         if i.kind == 'pcl':
             v = self.m.long(i.target)
             if self.w.name(self.program, v) and v != 0x06000000 or 0x06004000 <= v < RAM[1]:
-                return [('set', n, ('sym', v))]
+                return [('set', n, ('+', ('sym', WITHIN[v][0]), C(WITHIN[v][1])) if v in WITHIN else ('sym', v))]
             return [('set', n, C(s32(v)))]
         if i.kind == 'pcw':
             v = s16(self.m.half(i.target))
@@ -513,6 +515,9 @@ class World:
         if not p or a not in self.progs[p].map.functions:
             return None
         k = (p, a)
+        n = self.names[p].get(a)
+        if n in GIVES:
+            return GIVES[n]
         if k in self.live_in:
             return self.live_in[k]
         self.live_in[k] = None
@@ -591,6 +596,11 @@ def subst(e, f):
 
 
 LITERALS = {}
+# the last elements of the lists for what hits what
+WITHIN = {a + n: (a, n) for a, n in ((0x0605F7A0, 64), (0x060681D0, 64), (0x0605F700, 112), (0x06067D00, 112), (0x06068220, 112), (0x0605DF00, 48))}
+SHIFTS = set()
+# arguments that are given but not read, or not where it can be seen
+GIVES = {'slDispSprite': 3, 'slPageNbg1': 3, 'slPageNbg2': 3, 'slPageNbg3': 3, 'slPageRbg0': 3, 'slRequestCommand': 2, 'voice_task': 1}
 
 
 def by_constant(q, sign):
@@ -642,7 +652,7 @@ def simplify(e):
         if e[1][0] == 'c':
             return mul(e[2], e[1][1])
         return e
-    if k == '<<' and e[2][0] == 'c':
+    if k == '<<' and e[2][0] == 'c' and not (SHIFTS and e[1][0] == '*'):
         return mul(e[1], 1 << e[2][1]) if e[2][1] < 31 else e
     if k == '-' and not (any(True for _ in parts(e[1], 'mulh')) and e[2][0] in ('v', 'r', '>>', 'asm') or e[2][0] == '*' and e[2][1][0] in ('/', '/u')):
         if e[2][0] == 'c':
@@ -714,6 +724,9 @@ class Drafter:
         self.options = set(options)
         self.r = world.routine(program, start)
         LITERALS.clear()
+        SHIFTS.clear()
+        if 'shifts' in self.options:
+            SHIFTS.add(1)
         g = self.r
         for a in g.addresses:
             i = g.ins[a]
@@ -742,6 +755,20 @@ class Drafter:
                         s = self.stack(e if op[0] != 'store' or e is not op[2] else C(0))
                         taken = taken or s
         fp = 14 if r.framed else 15
+        whole = False
+        if not taken and frame >= 8:
+            # a struct put together in the frame and given in registers: parts of 2 bytes, read by 4
+            short, long = set(), set()
+            for b in r.order:
+                for op, a in r.ops[b]:
+                    if op[0] == 'store' and op[1] < 4 and (op[2] == ('r', fp) or op[2][0] == '+' and op[2][1] == ('r', fp) and op[2][2][0] == 'c'):
+                        short.add(0 if op[2] == ('r', fp) else op[2][2][1] & ~3)
+                    for e in op[1:]:
+                        if isinstance(e, tuple):
+                            for x in parts(e, 'ld'):
+                                if x[1] == 4 and (x[3] == ('r', fp) or x[3][0] == '+' and x[3][1] == ('r', fp) and x[3][2][0] == 'c'):
+                                    long.add(0 if x[3] == ('r', fp) else x[3][2][1])
+            taken = whole = bool({x for x in short if x < frame} & long)
         self.taken, given = taken, 0
         if taken:
             # a struct given in registers is put at the start: the rest are the compiler's own places, if no address of them is taken
@@ -807,7 +834,7 @@ class Drafter:
                 if o < spill and all(x in single for x in range(o, frame, 4)) and not any(o < x < frame for x in other):
                     spill = o
                     break
-            if 'spills' in self.options:
+            if 'spills' in self.options or whole:
                 spill = frame
         self.spill = spill
 
@@ -910,8 +937,8 @@ class Drafter:
         self.twice()
         if 'hoist' not in self.options:
             self.hoist()
-        if 'untail' in self.options:
-            self.untail()
+        if 'untail' in self.options or 'tail' not in self.options:
+            self.untail('untail' not in self.options)
         self.returns()
         self.slots()
         if self.value and 'returns' in self.options:
@@ -1086,7 +1113,7 @@ class Drafter:
             self.order.remove(b)
             self.order.sort()
 
-    def untail(self):
+    def untail(self, sure=False):
         """if (c) r1 = x; else r1 = y; and then what is done with r1: done in both"""
         for b in list(self.order):
             preds = [p for p in self.order if b in self.succ(p)]
@@ -1099,7 +1126,7 @@ class Drafter:
                 ops, unset, last = self.ops[b], set(), None
                 gone = set()
                 for k, (op, _) in enumerate(ops[:10]):
-                    rs = {q for e in op[1:] if isinstance(e, tuple) for q in reads(e, [])} | ({q for x in op[2] for q in reads(x, [])} if op[0] == 'call' else set())
+                    rs = {q for e in op[1:] if isinstance(e, tuple) and e and isinstance(e[0], str) for q in reads(e, [])} | ({q for x in op[2] for q in reads(x, [])} if op[0] == 'call' else set())
                     if any(q in (0, 1, 2, 3, 7) and q not in gone for q in rs):
                         last = k
                         unset |= {q for q in rs if q in (0, 1, 2, 3, 7) and q not in gone}
@@ -1109,9 +1136,14 @@ class Drafter:
                         gone |= {0, 1, 2, 3, 7}
                 if last is None or not all(any(o[0] == 'set' and o[1] in unset for o, _ in self.ops[p][-4:]) for p in preds):
                     continue
+                if sure:        # both load the same address for it
+                    def sets(p, q):
+                        return next((o[2] for o, _ in reversed(self.ops[p][-4:]) if o[0] == 'set' and o[1] == q), None)
+                    if not any(sets(preds[0], q) == sets(preds[1], q) != None and sets(preds[0], q)[0] == 'sym' for q in unset):
+                        continue
                 # up to where nothing of it is left
                 mine = {o[1] for o, _ in ops[:last + 1] if o[0] == 'set'}
-                while last + 1 < len(ops) and mine & {q for e in ops[last + 1][0][1:] if isinstance(e, tuple) for q in reads(e, [])}:
+                while last + 1 < len(ops) and mine & {q for e in ops[last + 1][0][1:] if isinstance(e, tuple) and e and isinstance(e[0], str) for q in reads(e, [])}:
                     last += 1
                     mine |= {ops[last][0][1]} if ops[last][0][0] == 'set' else set()
                 whole = last + 1 == len(ops)
@@ -1318,6 +1350,12 @@ class Drafter:
                 k -= 1
             ops.insert(k, ops.pop())
             return
+        if op[0] == 'store' and op[3][0] == 'r' and 'stores' not in self.options:
+            # x += n: stored as soon as it is made
+            j = next((j for j in range(k - 1, -1, -1) if ops[j][0][0] == 'set' and ops[j][0][1] == op[3][1]), None)
+            if j is not None and ops[j][0][2][0] in ('+', '-') and all(p[0] == 'set' and pure(p[2]) and p[1] not in reads(op[2], []) for p, _ in ops[j + 1:k]):
+                ops.insert(j + 1, ops.pop())
+                return
         used = set(reads(op[2], []) + (reads(op[3], []) if op[0] == 'store' else []))
         while k:
             p = ops[k - 1][0]
@@ -2050,6 +2088,27 @@ class Writer:
                         code[k:k + n] = [(('store', z, op[2], ('block', n, z, op[3][3])),) + tuple(code[k + n - 1][1:])]
                 k += 1
 
+    def voted(self, name):
+        """The type of a variable: what most say, but signed where this routine never extends it as unsigned"""
+        t, many = self.w.voted(name)
+        if t in ('u16', 'u8') and 'votes' not in self.d.options:
+            if self.read_as is None:
+                self.read_as = {}
+                d = self.d
+                for b in d.order:
+                    for e in [e for op, _, _ in d.code[b] for e in d.inputs(op)] + [e for e in d.next[b][1:] if isinstance(e, tuple) and e and isinstance(e[0], str) and e[0] != 'labels']:
+                        for x in parts(e, 'ld'):
+                            if x[1] < 4:
+                                sym = self.flat(x[3])[0]
+                                if sym is not None:
+                                    self.read_as.setdefault(self.w.label(d.program, sym), set()).add(x[2])
+            s = self.read_as.get(name)
+            if s and False not in s:
+                t = 's' + t[1:]
+        return t, many
+
+    read_as = None
+
     def own_data(self, a):
         """Is it a text or table of the routine or of one before it in its file: between two routines?"""
         p = self.w.progs[self.d.program]
@@ -2771,12 +2830,12 @@ class Writer:
                 v.add('array')
                 if all(k % size == 0 for k, _ in terms) and const % size == 0:
                     v.add((size, sign))
-                    t, many = self.w.voted(name)
+                    t, many = self.voted(name)
                     if w.types.get(t, (0,))[0] == size:
                         return f'{name}[{self.index(terms, size, const // size)}]', t
                 return None
             v.add((size, sign))
-            t, many = self.w.voted(name)
+            t, many = self.voted(name)
             if w.types.get(t, (0,))[0] == size:
                 return (name + '[0]' if many else name), t
             return None
@@ -2817,7 +2876,7 @@ class Writer:
             return (self.w.types[t][0], bool(self.w.types[t][1])) if t in self.w.types else None
 
     def expr(self, e, prec=0, value=False, bits=False):
-        """bits: only the low bits matter, so the sign of what is loaded doesn't"""
+        """bits: only so many low bytes matter (0: all), so the sign of what is loaded doesn't"""
         t = self._expr(e, bits)
         text, p = t
         return f'({text})' if p < prec else text
@@ -2888,10 +2947,10 @@ class Writer:
         if k == 'callx':
             return self.call(e[1][1], True), 15
         if k == 'ld':
-            old, self.how_read = self.how_read, None if bits else e[2] is None
+            old, self.how_read = self.how_read, None if bits and e[1] >= bits else e[2] is None
             text, t = self.lvalue(e[1], e[3], e[2])
             self.how_read = old
-            if t and not bits and e[1] < 4:
+            if t and (not bits or e[1] < bits) and e[1] < 4:
                 want = e[2] is not False
                 s = self.w.types.get(t)
                 if s and bool(s[1]) != want:
@@ -2902,7 +2961,7 @@ class Writer:
                 return self._expr(e[3], bits)
             if e[3][0] == '==' or e[3][0] in NEG:
                 return self._expr(e[3])
-            return f'({TYPE[e[1], e[2]]}){self.expr(e[3], 14, bits=True)}', 14
+            return f'({TYPE[e[1], e[2]]}){self.expr(e[3], 14, bits=e[1])}', 14
         if k == 'neg':
             return '-' + self.expr(e[1], 14, bits=bits), 14
         if k == '~':
@@ -2920,14 +2979,19 @@ class Writer:
         if k in ('==', '!=') and e[2] == C(0):
             x = e[1]
             if self.boolean:
-                return (self._expr(x, True) if k == '!=' else ('!' + self.expr(x, 14, bits=True), 14))
+                z = 1 if 'zero' in self.d.options else 0
+                return (self._expr(x, z) if k == '!=' else ('!' + self.expr(x, 14, bits=z), 14))
         if k == '+' and e[2][0] == 'c' and e[2][1] < 0:
             return f'{self.expr(e[1], 12, bits=bits)} - {self.expr(C(-e[2][1]))}', 12
         if k == '+' and 'memory' in self.d.options and e[2][0] == 'ld' and e[1][0] != 'ld':
             e = (k, e[2], e[1])
         o = k.rstrip('u')
-        low = bits and k in ('+', '-', '*', '&', '|', '^') or k == '&' and e[2][0] == 'c' and 0 <= e[2][1] < 0x8000
+        low = bits if k in ('+', '-', '*', '&', '|', '^') else 0
+        if k == '&' and e[2][0] == 'c' and 0 <= e[2][1] < 0x8000:
+            low = 1 if e[2][1] < 256 or low == 1 else 2
         a = self.expr(e[1], p if p not in MIX else max(p, 12), bits=low)
+        if k == '-' and bits == 2 and e[1][0] == '+' and e[1][2][0] == 'c' and e[2][0] != 'c':
+            a = f'(s16)({a})'       # or the constant would come last
         b = self.expr(e[2], p + 1 if p not in MIX else max(p, 12) + (e[2][0] != k), bits=low)
         if k in ('|', '&', '^', '-', '*', '%', '/', '<<', '>>'):
             a, b = ('(s32)' + x if re.match(r'&\w|\(u8 \*\)', x) else x if not x.startswith('((u8 *)') else '(s32)' + x for x in (a, b))
@@ -2963,7 +3027,9 @@ class Writer:
                 sides.append(f'({t})' if x[0] in ('&&', '||') and x[0] != e[0] else t)
             return f' {e[0]} '.join(sides)
         self.boolean = True
-        t = self._expr(e)[0]
+        if e[0] == '==' and e[2] == C(0) and e[1][0] == 'ld' and 'zero' in self.d.options:
+            e = ('!', e[1])
+        t = self._expr(e, 0 if 'zero' not in self.d.options or e[0] != 'ld' else 1)[0]
         self.boolean = False
         return t
 
@@ -3021,7 +3087,7 @@ class Writer:
             self.storing, self.how_read = True, False if e[0] == 'c' and size == 2 and e[1] >= 0xFF80 else None
             left, t = self.lvalue(size, at, None)
             self.storing = False
-            return self.assign(left, ('ld', size, None, at), e, bits=size < 4)
+            return self.assign(left, ('ld', size, None, at), e, bits=size if size < 4 else 0)
         if op[0] == 'set':
             v = ('v', frozenset([op[1]]))
             k = self.key(v)
@@ -3030,7 +3096,7 @@ class Writer:
             t = self.w.types.get(self.types.get(k))
             if e[0] == 'ext' and t and (e[1], e[2]) == (t[0], bool(t[1])):
                 e = e[3]
-            return self.assign(self.var(v), v, e, bits=bool(t and t[0] < 4))
+            return self.assign(self.var(v), v, e, bits=t[0] if t and t[0] < 4 else 0)
         used = op[1] in self.used or any(self.d.copied.get(x) == op[1] for x in self.used) or any(self.d.web(x) == self.d.web(op[1]) for x in self.dropped)
         call = self.call(op, used)
         v = ('v', frozenset([op[1]]))
@@ -3076,7 +3142,7 @@ class Writer:
             name = f'(*({"s32" if value else "void"} (*)()){self.expr(target, 14)})'
             if target[0] == 'ld':
                 name = f'(*({"s32" if value else "void"} (**)()){self.paren(self.address_text(target[3]))})'
-        return f'{name}({", ".join(self.expr(x, bits=sig.get(k) in ("s16", "u16", "s8", "u8")) for k, x in enumerate(args))})'
+        return f'{name}({", ".join(self.expr(x, bits={"s16": 2, "u16": 2, "s8": 1, "u8": 1}.get(sig.get(k), 0)) for k, x in enumerate(args))})'
 
     def address_text(self, e):
         r = self.address(1, e, None, True)
@@ -3774,7 +3840,7 @@ def externs(w, x):
                 out.append(w.guessed['Of_' + n])
             out.append(t + ';')
     for n in sorted(x.w.votes_of(x)):
-        t, many = w.voted(n)
+        t, many = x.voted(n)
         out.append(f'extern {t} {n}{"[]" if many else ""};')
     for n, a in sorted(x.calls.items()):
         if n in w.known_functions or n == x.name:

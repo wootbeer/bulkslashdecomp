@@ -1,13 +1,15 @@
 /* Shots */
 #include "stage.h"
 
+typedef struct { u16 f0; } Of_strength;
 extern Shot shots[64];
 extern u8 free_shot_count;
-extern s8 free_shots[], data_060682A1[], data_0605F7A0[], data_0605F7E0, data_060681D0[], data_06068210;
+extern s8 free_shots[], data_060682A1[];
 extern u16 paused;
 extern s32 shot_routines[];
+extern Of_strength strength;
 extern void run_shot();
-extern s32 check_map(), sound_play_at_2();
+extern s32 check_map(), sound_play_at_2(), angles_to_vector(), check_far_shot(), get_angles_to_player();
 
 void init_shots(void)
 {
@@ -135,17 +137,17 @@ void shot_task(void)
         for (i = 63; i >= 0; i--) {
             if (shots[i].flags & 1 && shots[i].flags < 0) {
                 if ((s8)shots[i].hits < 0) {
-                    data_0605F7A0[i] = j;
+                    next_harmful_shot[i] = j;
                     j = i;
                 }
                 if ((s16)shots[i].hits < 0) {
-                    data_060681D0[i] = value;
+                    next_target_shot[i] = value;
                     value = i;
                 }
             }
         }
-        data_0605F7E0 = j;
-        data_06068210 = value;
+        next_harmful_shot[64] = j;
+        next_target_shot[64] = value;
     }
 }
 
@@ -175,4 +177,32 @@ void shot_bomb(u8 shot)
         if (shots[shot].angle.z > -0x4000)
             shots[shot].angle.z -= 1024;
     }
+}
+
+void shot_fast(u8 shot)
+{
+    s32 argument2;
+
+    if (shots[shot].flags > 0) {
+        shots[shot].flags |= -0x8000;
+        shots[shot].hits |= 128;
+        shots[shot].radius = 8;
+        shots[shot].model = 18;
+        shots[shot].turn_order = 7;
+        shots[shot].damage = 384;
+        shots[shot].damage_type = 1;
+        argument2 = shots[shot].argument & 255;
+        if (!argument2)
+            argument2 = 20;
+        argument2 = (s16)((strength.f0 >> 13) + argument2);
+        if (shots[shot].argument >= 0)
+            get_angles_to_player(&shots[shot].position, &shots[shot].angle.y);
+        angles_to_vector(shots[shot].angle.y, shots[shot].angle.z, argument2 << 16, &shots[shot].speed);
+        sound_play_at_2(20, &shots[shot].position);
+    }
+    if (shots[shot].hit & 49280 || check_map(&shots[shot].position) || check_far_shot(&shots[shot].position) < 0)
+        shots[shot].flags = 0;
+    shots[shot].position.x += shots[shot].speed.x;
+    shots[shot].position.y += shots[shot].speed.y;
+    shots[shot].position.z += shots[shot].speed.z;
 }

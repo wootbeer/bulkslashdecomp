@@ -35,10 +35,37 @@ def plan():
     return out
 
 
+def suited(source, data):
+    """The routine with the variables declared as the others of its file have them"""
+    k = source.index('\n{')
+    head, body = source[:k], source[k:]
+    for n, line in data.items():
+        m = re.search(r'(?m)^extern (.*?)(\w+)((?:\[\w*\])*);$', '\n'.join(x for x in head.split('\n') if re.search(r'\b%s(\[|;)' % n, x)))
+        o = re.fullmatch(r'extern (.*?)(\w+)((?:\[\w*\])*);', line)
+        if not m or not o or m[0] == line:
+            continue
+        mine, many = m[1].strip(), bool(m[3])
+        theirs, array = o[1].strip(), bool(o[3])
+        there = n if array else '&' + n
+        if mine == theirs:
+            new = f'(&{n})' if many else f'{n}[0]'
+        else:
+            new = f'(({mine} *){there})' if many else f'(*({mine} *){there})'
+        if mine != theirs and many:         # *(s16 *)x of an s16 x is x
+            body = re.sub(r'\*\(%s \*\)%s\b(?!\[)' % (theirs, n), '\x00', body)
+        if not many:
+            body = re.sub(r'&%s\b' % n, '\x01', body)
+        body = re.sub(r'(?<![\w.>"])%s\b' % n, lambda _: new, body)
+        body = body.replace('\x00', n + '[0]' if array else n).replace('\x01', there if mine == theirs else f'({mine} *){there}')
+        head = head.replace(m[0], line)
+    return head + body
+
+
 class Piece:
     """One routine: its declarations and its text"""
     def __init__(self, source, types, avoid):
         source = source[source.index('\n') + 1:]
+        self.source = source
         d = permute.Draft('/* */\n' + source, types)
         self.name = d.name
         self.data, self.calls, self.types = {}, {}, {}
@@ -181,13 +208,24 @@ def main():
                         if c not in seen and any(SMALL.match(x.rsplit(' ', 1)[0]) for x in q.d.params):
                             old[n].add(c)
                 seen.add(p.name)
-        for turn in range(4):
+        def settle():
+          for turn in range(4):
             texts = {}
             for n, ps in files.items():
-                for _ in range(20):
+                for tried in range(20):
                     texts[n], apart = file_text(n.replace('_', ' ').capitalize(), header, ps, old[n], value[n])
                     if not apart:
                         break
+                    if not tried:
+                        votes = collections.defaultdict(collections.Counter)
+                        for p in ps:
+                            for x, line in p.data.items():
+                                votes[x][line] += 1
+                        most = {x: v.most_common(1)[0][0] for x, v in votes.items()}
+                        for i, p in enumerate(ps):
+                            if p.name in apart:
+                                ps[i] = Piece('\n' + suited(p.source, {x: most[x] for x in p.data}), types, avoid)
+                        continue
                     spare[n] += [p for p in ps if p.name in apart]
                     ps[:] = [p for p in ps if p.name not in apart]
             got = check(program, texts, ad)
@@ -215,6 +253,16 @@ def main():
                         ps.remove(p)
             if not again:
                 break
+
+        settle()
+        # what does not go with the others' declarations: in a file of its own
+        for n in list(files):
+            if spare[n]:
+                m = n + '_more'
+                files[m] = [Piece('\n' + p.source, types, avoid) for p in spare[n]]
+                old[m], value[m], spare[m], spare[n] = set(), {}, [], []
+        settle()
+        files = {n: ps for n, ps in files.items() if ps or not n.endswith('_more')}
         out = os.path.join(cmatch.MATCH, program)
         os.makedirs(out, exist_ok=True)
         good = 0

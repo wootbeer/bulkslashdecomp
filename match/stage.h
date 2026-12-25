@@ -95,7 +95,7 @@ typedef struct {
     ANGLE sprite_angle;
     s16 step;
     s16 damage;
-    u16 argument;
+    s16 argument;
     u16 age;
     u16 swing_frames;
     s16 hidden;
@@ -178,16 +178,17 @@ typedef struct {
     s16 held_picture, held_frames;
     s16 unknown_BC, unknown_BE;
     s8 hidden, hit_flash;
-    s16 unknown_C2;
+    u8 taps, tap_frames;
     s8 blink;                       /* after a hit */
     s8 homing_shots;                /* on their way */
     s16 sword_shot, jet_flame_shot; /* their numbers */
     s16 damage_type;                /* of the last hit */
-    s16 unknown_CC, unknown_CE;
+    s16 unknown_CC;
+    s8 unknown_CE, unknown_CF;
     s8 unknown_D0;
     s8 boss_turn_frames;
-    s16 shot_wait;
-    s16 throttle_wait;
+    u8 shot_wait, unknown_D3;
+    u8 throttle_wait, unknown_D5;
     s16 next_form;
     s16 unknown_D8[13];
     s16 destroyed;
@@ -213,3 +214,11 @@ typedef struct {
 extern volatile s16 slave_steps;
 extern s16 *height_map;
 extern u16 text_screen[];
+
+/* for what can hit what: lists of numbers, -1 ends them; the first is in the last element */
+extern s8 next_harmful_shot[65];
+extern s8 next_target_shot[65];
+extern s8 next_solid_object[113];
+extern s8 next_target_object[113];
+extern s8 next_fragile_object[113];
+extern s8 next_striking_shot[49];
