@@ -1,0 +1,3 @@
+# Code that tools/codemap.py can't find by following the program, by module. An address each.
+[main]
+06004000        # the disc's first file is loaded here and started

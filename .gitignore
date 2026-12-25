@@ -1,0 +1,25 @@
+# game files: never committed, bring your own
+gamefiles/
+*.chd
+*.bin
+*.iso
+*.cue
+
+# the game's assembly: made from your disc by tools/build.py, never committed
+decomp/*.s
+
+# build output
+build/
+build-*/
+__pycache__/
+*.pyc
+*.o
+
+# the Saturn compiler and SDK, if you have them
+compiler/
+
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

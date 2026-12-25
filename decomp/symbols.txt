@@ -1,0 +1,137 @@
+# Names, by program. ADDRESS NAME ; what it is
+# A routine that several programs have needs its name in one of them only: tools/names.py finds the others.
+# The disc has no names. Those of Sega's libraries (GFS_, sl) and of GCC's are the real ones, told from what the
+# routine does and, for GFS, from the order they are linked in; the rest are ours. A ? in the note: to be checked.
+
+[main]
+# --- start-up and the soft reset
+06004000 start                  ; the first instruction: sets the stack and goes to main
+06005050 main
+06004058 check_soft_reset       ; each frame: A+B+C+Start held on pad 1
+060040CC allow_soft_reset       ; (exit): forgets a reset asked for; exit: go to the CD player instead of the title
+060040E8 soft_reset_asked       ; returns whether it was
+060040F8 install_soft_reset
+06023540 soft_reset_exits
+060235CC soft_reset_flag
+
+# --- the overlays
+06004E5C run_overlay            ; (file name, ...): loads it, and calls 06026000
+06004600 load_overlay           ; reads the entries at its start, and each section to its address
+060053F8 play_game              ; from the first stage to the last, by the table of ALL.ST1 to ALL.ST7
+
+# --- files
+06004488 open_file              ; (name): tries until it opens
+060044D0 close_file             ; waits for what is being read, then closes
+06004530 load_file              ; (name, where): the whole file; tries until it works
+0600431C init_files
+060042EC file_error             ; what GFS calls on an error: -23 goes to the CD player
+
+# --- pads and chance
+06004C34 read_pad
+06021E70 pad_now                ; a bit is 0 while its button is held
+06023600 pad_before             ; the same, the frame before
+060234FC pad_new                ; a bit is 0 in the frame its button goes down
+06004CA0 random                 ; the C library's formula
+06023564 random_seed
+
+# --- rankings
+06004F9C reset_rankings         ; the ten scores the game comes with
+06004F24 first_rankings         ; 12 bytes each: score, a number, three letters
+06021FD0 rankings
+
+# --- Sega's file library (GFS_SGL 2.11)
+0600E1CC GFS_Init
+0600E3C4 GFS_NameToId
+0600E588 GFS_Open
+0600E63C GFS_Close
+0600E674 GFS_Seek
+0600E920 GFS_Load
+0600E9E4 GFS_Fread
+0600EB28 GFS_NwCdRead
+0600EC34 GFS_NwFread
+0600ECE4 GFS_NwStop
+0600ED50 GFS_NwGetStat
+0600EDFC GFS_NwExecOne
+0600EF38 GFS_SetGmode
+0600EF9C GFS_SetTmode
+0600F008 GFS_SetReadPara
+0600F06C GFS_SetTransPara
+0600F1F4 GFS_SetErrFunc
+
+# --- Sega's game library (SGL 2.10)
+0601D13E slSynch                ; ends the frame
+0601D234 slRandom
+0601E564 slSquart
+0601E62C slPushMatrix
+0601E660 slPopMatrix
+0601E674 slDivFX
+0601E688 slMulFX
+
+# --- commands to the sound driver
+0600DD00 sound_find_slot        ; finds a free place for a command; 0 if there is none
+0600CFE0 sound_change_map       ; (map): command 8
+06023ADC sound_busy
+06023B00 sound_slot
+
+# --- GCC's and the C library's
+06014A34 __ashiftrt_r4_12
+06014A36 __ashiftrt_r4_11
+06014A3C __ashiftrt_r4_8
+06014A3E __ashiftrt_r4_7
+06014AB4 __movstr
+06014B00 __do_global_dtors
+06014B34 __do_global_ctors
+06014B78 __main
+06014D50 memset
+06014DA4 memcpy
+06014E40 strncpy
+06014EE4 atexit
+06015290 sbrk                   ; "Heap and stack collision"
+
+[title]
+06026000 title_main
+
+[select]
+06026000 select_main
+
+[movie]
+06026000 movie_main
+
+# The seven stages are the same program with other enemies and maps: names go in stage1 if it has the routine.
+[stage1]
+06026000 stage_main
+# --- messages over the game
+0604268C draw_warning           ; WARNING
+06042750 draw_target_destroyed  ; TARGET DESTROYED
+060428A4 draw_target_cleared    ; TARGET CLEARED
+06042B08 draw_mission_complete  ; MISSION COMPLETE
+06042C64 draw_mission_failure   ; MISSION FAILURE
+06042DB8 draw_game_over         ; GAME OVER
+06042F04 draw_continue          ; CONTINUE
+
+[stage2]
+06026000 stage_main
+
+[stage3]
+06026000 stage_main
+
+[stage4]
+06026000 stage_main
+
+[stage5]
+06026000 stage_main
+
+[stage6]
+06026000 stage_main
+
+[stage7]
+06026000 stage_main
+
+[ending]
+06026000 ending_main
+
+[ranking]
+06026000 ranking_main
+
+[error]
+06026000 error_main

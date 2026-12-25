@@ -1,0 +1,27 @@
+# Plan
+
+## 1. Byte-exact assembly (done)
+- [x] All 14 programs build back to the original (`tools/build.py`)
+- [x] Code told from data, by following it. Some of Sega's hand-written library code (SGL) is still shown as numbers
+
+## 2. Names
+- [x] The same routine in several programs gets its name in all
+- [x] A first batch: start-up, files, overlays, GFS, some of SGL, GCC's helpers, the messages over the game
+- [ ] The rest of Sega's libraries: SGL, PCM, sound, Cinepak, backup memory
+- [ ] The stages: the player's robot, enemies, bosses, navigators, maps
+- [ ] Title, stage select, ranking, ending
+- [ ] Variables, structures, and the numbers in the code
+
+## 3. C that compiles to the same bytes
+- [ ] The compiler. The code is that of an old GCC that keeps a frame pointer. Not known yet: which version and options
+- [ ] A tool that compiles C and compares it with the original, routine by routine
+- [ ] The game's own routines. SGL is written in assembly and stays so
+- [ ] A copy for history, before any modern feature: branch `original-named`
+
+## 4. The port
+SDL3, CMake; Windows, Linux, Steam Deck, Android. The original's look and play by default.
+- [ ] What replaces SGL, VDP1, VDP2, the sound driver and the CD
+- [ ] Modern features, off by default
+
+## To be decided
+- The disc we have is the English patch 1.001. A decomp for history should match the untouched Japanese disc too
