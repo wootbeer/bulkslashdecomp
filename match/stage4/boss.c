@@ -1,26 +1,18 @@
 /* Boss */
 #include "stage.h"
 
-extern s32 slDivFX(), slMulFX();
-extern s32 rotate_matrix(), slPopMatrix(), slPushUnitMatrix(), slTranslate();
-extern void memset(), slGetTranslate();
-extern s32 angles_to_vector(), check_far(), free_object_parts(), slMulFX(), slRandom();
-extern s32 free_object_parts(), rotate_matrix(), slMulFX(), slPopMatrix(), slPushUnitMatrix(), slTranslate();
-extern s32 angles_to_vector(), check_far(), explode_object(), free_object_parts(), get_angles_to_player(), slRandom(), slow_down_y(), sound_play_at_2(), turn_angle();
-extern s32 angles_to_vector(), explode_object(), free_later_parts(), free_object_parts(), new_shot(), slMulFX(), slRandom(), sound_play_at_2();
-extern s32 angles_of_vector(), explode_object(), get_angles_to_player(), new_shot(), remove_object_part(), slMulFX(), slRandom(), slSin(), turn_angle();
-extern s32 angles_to_vector(), check_far(), check_map(), get_angles_to_player(), sound_play_at_2();
 extern Object objects[112];
 extern Player player;
-extern u8 WORK_RAM_LOW[], boss4_shapes[], boss4_light_color_table[], free_shot_count;
-extern s8 boss4_tentacles_off;
+extern s8 object_destroyed[], boss4_tentacles_off;
 extern Shot shots[64];
 extern u32 slSquart();
-extern void memcpy(), memset(), slGetTranslate();
-extern s32 new_object(), slMulFX(), angles_to_vector(), check_far(), explode_object(), free_object_parts(), get_angles_to_player(), slow_down_y();
-extern s32 sound_play_at_2(), new_shot(), check_map();
+extern void memset(), slGetTranslate(), slGetMatrix();
+extern s32 slDivFX(), slMulFX(), rotate_matrix(), slPopMatrix(), slPushUnitMatrix(), slTranslate(), new_object(), angles_to_vector(), check_far();
+extern s32 free_object_parts(), slRandom(), angles_of_vector(), boss4_gun_raise(), explode_object(), free_later_parts(), get_angles_to_player();
+extern s32 new_shot(), slCos(), slSin(), turn_angle(), slow_down_y(), sound_play_at_2(), remove_object_part(), check_map();
 
-s32 boss4_range(s8 number)
+s32 boss4_range(number)
+    s8 number;
 {
     s16 dx, dz;
     s32 distance2, result;
@@ -37,7 +29,10 @@ s32 boss4_range(s8 number)
     return result;
 }
 
-void boss4_change_shape(s8 object, s32 shape, s32 time)
+void boss4_change_shape(object, shape, time)
+    s8 object;
+    s32 shape;
+    s32 time;
 {
     s16 places[2][16][3] = {{{0, 0, 0}, {493, 81, 0}, {531, -1, 0}, {-150, -318, 0}, {-238, 70, -447}, {-238, 70, 447}, {269, 0, -56}, {269, 0, 56}, {-49, -55, -283}, {-49, -56, 283}, {-49, 55, -283}, {-49, 54, 283}, {112, -176, 64}, {112, 176, 64}, {112, -176, -64}, {112, 176, -64}}, {{0, 0, 0}, {340, 342, 0}, {362, -262, 0}, {-36, -318, 0}, {-238, -8, -447}, {-238, -4, 447}, {124, 0, -149}, {124, 0, 154}, {-49, -55, -283}, {-49, -56, 283}, {-49, 55, -283}, {-49, 54, 283}, {-67, -268, 64}, {-67, 274, 64}, {-67, -274, -64}, {-67, 274, -64}}};
     s16 angles[2][16][3] = {{{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}}, {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {-0x51C7, 0, 0}, {0x51C7, 0, 0}, {0x51C7, 0, 0}, {-0x51C7, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}, {0, 0, 0}}};
@@ -81,7 +76,12 @@ void boss4_part_place(object, place)
     slPopMatrix();
 }
 
-void boss4_launch(s8 number, u8 kind, s32 position, u16 argument, u8 the_end)
+s32 boss4_launch(number, kind, position, argument, the_end)
+    s8 number;
+    u8 kind;
+    s32 position;
+    u16 argument;
+    u8 the_end;
 {
     s8 object;
 
@@ -93,7 +93,8 @@ void boss4_launch(s8 number, u8 kind, s32 position, u16 argument, u8 the_end)
     }
 }
 
-void boss4_light_colors(s32 object)
+void boss4_light_colors(object)
+    s32 object;
 {
     s16 *light_colors = (s16 *) 0x25C0E1C0;
     s16 colors[32][4] = {-1, 0x8000, 0x8000, 0x8000, 0xEF7B, 0x8C63, 0x8000, 0x8000, 0xDEF7, 0x9CE7, 0x8000, 0x8000, 0xCE73, 0xAD6B, 0x8000, 0x8000, 0xBDEF, 0xBDEF, 0x8000, 0x8000, 0xAD6B, 0xCE73, 0x8000, 0x8000, 0x9CE7, 0xDEF7, 0x8000, 0x8000, 0x8C63, 0xEF7B, 0x8000, 0x8000, 0x8000, -1, 0x8000, 0x8000, 0x8000, 0xEF7B, 0x8C63, 0x8000, 0x8000, 0xDEF7, 0x9CE7, 0x8000, 0x8000, 0xCE73, 0xAD6B, 0x8000, 0x8000, 0xBDEF, 0xBDEF, 0x8000, 0x8000, 0xAD6B, 0xCE73, 0x8000, 0x8000, 0x9CE7, 0xDEF7, 0x8000, 0x8000, 0x8C63, 0xEF7B, 0x8000, 0x8000, 0x8000, -1, 0x8000, 0x8000, 0x8000, 0xEF7B, 0x8C63, 0x8000, 0x8000, 0xDEF7, 0x9CE7, 0x8000, 0x8000, 0xCE73, 0xAD6B, 0x8000, 0x8000, 0xBDEF, 0xBDEF, 0x8000, 0x8000, 0xAD6B, 0xCE73, 0x8000, 0x8000, 0x9CE7, 0xDEF7, 0x8000, 0x8000, 0x8C63, 0xEF7B, 0x8000, 0x8000, 0x8000, -1, 0x8C63, 0x8000, 0x8000, 0xEF7B, 0x9CE7, 0x8000, 0x8000, 0xDEF7, 0xAD6B, 0x8000, 0x8000, 0xCE73, 0xBDEF, 0x8000, 0x8000, 0xBDEF, 0xCE73, 0x8000, 0x8000, 0xAD6B, 0xDEF7, 0x8000, 0x8000, 0x9CE7, 0xEF7B, 0x8000, 0x8000, 0x8C63};
@@ -266,6 +267,130 @@ void obj_boss4_big_beam(s8 object)
     objects[object].frame ^= 2;
     objects[end].frame ^= 2;
     objects[object].angle.x += 1024;
+}
+
+void obj_boss4_turret(s8 object)
+{
+    s16 angles[2];
+    s8 gun;
+    Vector place;
+    Matrix matrix;
+    s32 yaw, pitch;
+
+    gun = objects[object].after;
+    if (objects[object].flags > 0) {
+        objects[object].flags |= 0x8060;
+        objects[object].matrix_flags |= 129;
+        objects[object].hit_by |= 0x8880;
+        objects[object].shape = 0;
+        objects[object].radius = 32;
+        objects[object].turn_order = 4;
+        objects[object].model = 138;
+        objects[object].points = 30;
+        objects[object].life = 256;
+        boss4_gun_raise(object, -0x1E0000);
+        objects[gun].flags |= 64;
+        objects[gun].turn_order = 3;
+        objects[gun].model = 139;
+        objects[gun].position.x = 0;
+        objects[gun].position.y = 0;
+        objects[gun].position.z = 0;
+    } else {
+        if (check_far(&objects[object].matrix.place) < 0)
+            free_object_parts(object);
+        if ((objects[(s8)objects[object].argument].work[16] >> objects[object].work[31]) & 1)
+            objects[object].life = 0;
+        if (!(objects[object].age & 3)) {
+            get_angles_to_player(&objects[object].matrix.place, angles);
+            yaw = slMulFX(angles[0] << 16, slCos((s16)(-objects[object].angle.x))) + slMulFX(angles[1] << 16, slSin((s16)(-objects[object].angle.x))) >> 16;
+            pitch = -slMulFX(angles[0] << 16, slSin((s16)(-objects[object].angle.x))) + slMulFX(angles[1] << 16, slCos((s16)(-objects[object].angle.x))) >> 16;
+            objects[object].work[2] = yaw;
+            objects[object].work[3] = pitch;
+        }
+        objects[object].angle.y = turn_angle(objects[object].angle.y, objects[object].work[2], 512);
+        objects[gun].angle.z = turn_angle(objects[gun].angle.z, objects[object].work[3], 512);
+        if (!object_destroyed[0] && !(objects[object].age & 15) && slRandom() <= 4095) {
+            slPushUnitMatrix();
+            slTranslate(objects[object].matrix.place.x, objects[object].matrix.place.y, objects[object].matrix.place.z);
+            rotate_matrix(objects[object].turn_order, &objects[object].angle);
+            rotate_matrix(objects[gun].turn_order, &objects[gun].angle);
+            slTranslate(0x680000, 0, 0);
+            slGetTranslate(&place);
+            slGetMatrix(&matrix);
+            angles_of_vector(&matrix, angles);
+            new_shot(5, &place, 0x8018, angles[0], angles[1]);
+            slPopMatrix();
+        }
+        if (!objects[object].life) {
+            free_later_parts(object, 1);
+            objects[object].number = 0;
+            objects[object].argument = 0x8008;
+            objects[object].sprite_scale = 0x30000;
+            explode_object(object);
+        }
+    }
+}
+
+void obj_boss4_turret_2(s8 object)
+{
+    s16 angles[2];
+    s8 gun;
+    Vector place;
+    Matrix matrix;
+    s32 yaw, pitch;
+
+    gun = objects[object].after;
+    if (objects[object].flags > 0) {
+        objects[object].flags |= 0x8060;
+        objects[object].matrix_flags |= 129;
+        objects[object].hit_by |= 0x8880;
+        objects[object].shape = 0;
+        objects[object].radius = 32;
+        objects[object].turn_order = 4;
+        objects[object].model = 140;
+        objects[object].points = 30;
+        objects[object].life = 256;
+        boss4_gun_raise(object, -0x200000);
+        objects[gun].flags |= 64;
+        objects[gun].turn_order = 3;
+        objects[gun].model = 141;
+        objects[gun].position.x = 0;
+        objects[gun].position.y = 0;
+        objects[gun].position.z = 0;
+    } else {
+        if (check_far(&objects[object].matrix.place) < 0)
+            free_object_parts(object);
+        if ((objects[(s8)objects[object].argument].work[16] >> objects[object].work[31]) & 1)
+            objects[object].life = 0;
+        if (!(objects[object].age & 3)) {
+            get_angles_to_player(&objects[object].matrix.place, angles);
+            yaw = slMulFX(angles[0] << 16, slCos((s16)(-objects[object].angle.x))) + slMulFX(angles[1] << 16, slSin((s16)(-objects[object].angle.x))) >> 16;
+            pitch = -slMulFX(angles[0] << 16, slSin((s16)(-objects[object].angle.x))) + slMulFX(angles[1] << 16, slCos((s16)(-objects[object].angle.x))) >> 16;
+            objects[object].work[2] = yaw;
+            objects[object].work[3] = pitch;
+        }
+        objects[object].angle.y = turn_angle(objects[object].angle.y, objects[object].work[2], 512);
+        objects[gun].angle.z = turn_angle(objects[gun].angle.z, objects[object].work[3], 512);
+        if (!object_destroyed[0] && !(objects[object].age & 15) && slRandom() <= 4095) {
+            slPushUnitMatrix();
+            slTranslate(objects[object].matrix.place.x, objects[object].matrix.place.y, objects[object].matrix.place.z);
+            rotate_matrix(objects[object].turn_order, &objects[object].angle);
+            rotate_matrix(objects[gun].turn_order, &objects[gun].angle);
+            slTranslate(0x400000, 0, 0);
+            slGetTranslate(&place);
+            slGetMatrix(&matrix);
+            angles_of_vector(&matrix, angles);
+            new_shot(5, &place, 0x8018, angles[0], angles[1]);
+            slPopMatrix();
+        }
+        if (!objects[object].life) {
+            free_later_parts(object, 1);
+            objects[object].number = 0;
+            objects[object].argument = 0x8008;
+            objects[object].sprite_scale = 0x30000;
+            explode_object(object);
+        }
+    }
 }
 
 void obj_boss4_missile(s8 object)
@@ -606,31 +731,6 @@ void obj_shot_flash(s8 object)
         free_object_parts(object);
     objects[object].angle.y += 0x1800;
     objects[object].angle.z += 3072;
-}
-
-void shoot_snake_laser(s32 position, s16 yaw, s16 pitch)
-{
-    s16 shot, shot2, value, i;
-    s32 shot3;
-
-    if (free_shot_count > 7) {
-        shot = -1;
-        shot2 = -1;
-        value = 0;
-        for (i = 0; i <= 7; i++) {
-            shot3 = shot;
-            shot = new_shot(30, position, value, yaw, pitch);
-            if (shot2 < 0)
-                shot2 = shot;
-            if (shot3 >= 0)
-                shots[(s16)shot3].work[7] = shot;
-            shots[shot].work[6] = shot3;
-            value++;
-        }
-        shots[shot2].work[5] = shot;
-        shots[shot].work[7] = -1;
-        new_object(70, position, 0, 1);
-    }
 }
 
 void shot_snake_laser(s8 shot)

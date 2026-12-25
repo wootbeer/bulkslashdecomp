@@ -39,7 +39,7 @@ def main():
                 f.write(text)
             s, log = cmatch.compile_all([(p, cmatch.FLAGS)], work, quiet=True)[0]
             r = dict(cmatch.routines(s)) if s else {}
-            if s and log and 'rror' in log or 'undeclared' in str(log):
+            if s and log:
                 print(log)
             if name not in r:
                 print(f'== {k // 2 + 1} {name}: not compiled\n{log}')

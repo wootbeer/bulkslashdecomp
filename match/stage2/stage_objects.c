@@ -1,94 +1,15 @@
 /* Stage objects */
 #include "stage.h"
 
-extern s32 abs(), angles_to_vector(), check_far(), collide_with_map(), free_object_parts(), get_angles_to_player(), new_flyby(), new_shots_fan(), put_on_ground(), scatter_object();
-extern s32 check_far(), explode_object(), free_later_parts(), free_object_parts(), music_fade_to(), new_object(), put_on_ground(), say_line(), slMulFX(), slRandom(), slSin();
-extern s32 check_far(), free_object_parts(), new_object(), slCos(), slSin();
-extern s32 angles_to_vector(), check_far_shot(), check_map();
 extern Object objects[112];
 extern Player player;
 extern s16 message_wanted, targets_left;
 extern s8 object_destroyed[], target_shield_down[];
 extern Shot shots[64];
-extern s32 check_far(), free_object_parts(), get_angles_to_player(), new_shot(), put_on_ground(), scatter_object(), slPopMatrix();
-extern s32 slPushUnitMatrix(), slRandom(), slTranslate(), turn_angle(), turn_angle_limited(), check_map(), explode_object(), slMulFX(), slSin();
-extern s32 angles_to_vector(), new_object();
-extern void slGetTranslate(), slLoadTranslate(), slRotY(), slRotZ();
+extern s32 free_object_parts(), abs(), angles_to_vector(), check_far(), collide_with_map(), get_angles_to_player(), new_flyby(), new_shots_fan();
+extern s32 put_on_ground(), scatter_object(), explode_object(), free_later_parts(), music_fade_to(), new_object(), say_line(), slMulFX();
+extern s32 slRandom(), slSin(), slCos(), check_map(), check_far_shot();
 extern u32 slSquart();
-
-void obj_dome_turret(s8 object2)
-{
-    s16 values[2];
-    u8 values2[12];
-    s8 object;
-    s16 value;
-
-    object = objects[object2].after;
-    if (objects[object2].flags > 0) {
-        objects[object2].flags |= -0x7EA0;
-        objects[object2].hit_by |= -32640;
-        put_on_ground(object2);
-        get_angles_to_player(&objects[object2].position, values);
-        objects[object2].shape = 0;
-        objects[object2].radius = 64;
-        objects[object2].turn_order = 2;
-        objects[object2].model = 48;
-        objects[object2].points = 30;
-        objects[object2].life = 128;
-        objects[object2].position.y -= 0x190000;
-        objects[object2].angle.y = values[0];
-        objects[object2].work[0] = 8;
-        objects[object2].work[1] = 0;
-        objects[object].flags |= 64;
-        objects[object].position.x = 0x1B0000;
-        objects[object].position.y = 0;
-        objects[object].position.z = 0;
-        objects[object2].angle.z = values[1];
-        objects[object].turn_order = 3;
-        objects[object].model = 49;
-    } else {
-        if (check_far(&objects[object2].position) < 0)
-            free_object_parts(object2);
-        if (!(objects[object2].age & 3)) {
-            get_angles_to_player(&objects[object2].position, values);
-            objects[object2].work[2] = values[0];
-            objects[object2].work[3] = values[1];
-        }
-        objects[object2].angle.y = turn_angle(objects[object2].angle.y, objects[object2].work[2], 512);
-        objects[object].angle.z = turn_angle_limited(objects[object].angle.z, objects[object2].work[3], 512, 0x2000);
-        value = objects[object2].work[1];
-        if (value) {
-            objects[object].position.x = 0x1B0000 - value * 0x20000;
-            objects[object2].work[1]--;
-        }
-        if (objects[object2].work[0]) {
-            if (!(--objects[object2].work[0]) && slRandom() <= 0x7FFF)
-                objects[object2].work[4] = 1;
-        } else
-            objects[object2].work[0] = (slRandom() & 15) + 16;
-        if (objects[object2].work[4] && !(objects[object2].age & 3)) {
-            if (!(objects[object2].hit & 256)) {
-                slPushUnitMatrix();
-                slLoadTranslate(objects[object2].position.x, objects[object2].position.y, objects[object2].position.z);
-                slRotY((s16)(-objects[object2].angle.y));
-                slTranslate(0x1B0000, 0, 0);
-                slRotZ((s16)(-objects[object].angle.z));
-                slTranslate(0x260000, 0, 0);
-                slGetTranslate(values2);
-                slPopMatrix();
-                new_shot(16, values2, 32, objects[object2].angle.y, objects[object].angle.z);
-                objects[object2].work[1] = 8;
-            }
-            objects[object2].work[4]--;
-        }
-        if (!objects[object2].life) {
-            objects[object2].number = 0;
-            objects[object2].argument = 0;
-            objects[object].argument = 0;
-            scatter_object(object2);
-        }
-    }
-}
 
 void free_drone_laser(s8 object)
 {
@@ -293,7 +214,8 @@ void obj_target(s8 object)
 void obj_target_shield(s8 object)
 {
     Vector unused;
-    s32 angle, left, first;
+    s32 angle, left;
+    s8 parent;
 
     if (objects[object].flags > 0) {
         objects[object].flags |= 0x8100;
@@ -325,14 +247,14 @@ void obj_target_shield(s8 object)
         switch (objects[object].step) {
         case 0:
             objects[object].work[0] += 512;
-            first = object;
+            parent = object;
             object = objects[object].after;
-            angle = objects[first].work[0];
+            angle = objects[parent].work[0];
             left = 0;
             while (object >= 0) {
                 if (!objects[object].hidden) {
-                    objects[object].position.x = objects[first].position.x + slCos((s16)angle) * 144;
-                    objects[object].position.z = objects[first].position.z + slSin((s16)angle) * 144;
+                    objects[object].position.x = objects[parent].position.x + slCos((s16)angle) * 144;
+                    objects[object].position.z = objects[parent].position.z + slSin((s16)angle) * 144;
                     objects[object].angle.y += 512;
                     if (!objects[object].life) {
                         objects[object].hit_by &= 0x7F7F;
@@ -345,9 +267,9 @@ void obj_target_shield(s8 object)
                 object = objects[object].after;
             }
             if (!left) {
-                objects[first].hit_by &= 0x7F7F;
-                objects[first].step++;
-                objects[first].work[0] = 16;
+                objects[parent].hit_by &= 0x7F7F;
+                objects[parent].step++;
+                objects[parent].work[0] = 16;
             }
             break;
         case 1:

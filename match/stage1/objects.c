@@ -3,17 +3,19 @@
 
 typedef struct { u8 f0; u8 f1; } Of_data_0605A42C;
 extern Object objects[112];
-extern s16 data_0605C9D8, data_0605F794, data_0605F79A, data_060682E0, no_new_objects, stage, targets_left, data_0605DEF0, highest_y;
+extern s16 data_0605C9D8, data_0605F794, data_0605F79A, data_060682E0, no_new_objects, stage, targets_left, highest_y, data_0605DEF0;
 extern s16 data_060681C2, data_06069410;
 extern s8 data_06067D80[], free_effects[], free_flybys[], free_objects[], object_destroyed[];
-extern u8 free_effect_count, free_flyby_count, free_object_count, object_placed[];
+extern u8 free_effect_count, free_flyby_count, free_object_count, object_placed[], object_parts[];
+extern u16 paused, camera;
+extern s32 object_routines[];
 extern Player player;
-extern u16 camera;
 extern Shot shots[64];
 extern Of_data_0605A42C data_0605A42C[];
-extern s32 slDivFX(), slSquart(), slMulFX(), remove_object_parts(), add_object_parts(), slRandom(), get_map_height(), slAtan(), slSquartFX();
-extern s32 slCos(), slSin(), new_effect(), new_enemy(), init_object(), new_flyby(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix();
-extern void direction_to_player(), remove_parts_from(), slRotY(), slTranslate();
+extern s32 rotate_matrix(), slGetMatrix(), slPopMatrix(), slPushMatrix(), slDivFX(), slSquart(), slMulFX(), add_object_parts(), slRandom();
+extern s32 get_map_height(), slAtan(), slSquartFX(), slCos(), slSin(), slCalcPoint(), slPushUnitMatrix();
+extern void slGetTranslate(), slLoadMatrix(), slLoadTranslate(), slMultiMatrix(), slTranslate(), slUnitAngle(), slUnitMatrix();
+extern void direction_to_player(), slRotY();
 
 void init_objects(void)
 {
@@ -93,6 +95,98 @@ void run_object(s32 routine, s32 number)
 {
     (*((void (*)())routine))(number);
     objects[number].age++;
+}
+
+void make_object_matrices(void)
+{
+    Matrix matrices[112];
+    Vector place;
+    s8 i, n;
+
+    slPushMatrix();
+    for (i = 0; i < 112; i++) {
+        if (!(objects[i].flags & 1 && objects[i].flags & 2 && objects[i].flags < 0 && (!paused || objects[i].flags & 0x4000)))
+            continue;
+        slUnitMatrix(0);
+        n = i;
+        do {
+            if (objects[n].index)
+                slLoadMatrix(&matrices[objects[n].parent]);
+            else if (objects[n].matrix_flags & 1)
+                slLoadMatrix(&objects[objects[n].parent].matrix);
+            if (objects[n].matrix_flags < 0)
+                slLoadTranslate((objects[n].middle.x << 16) + objects[n].position.x, (objects[n].middle.y << 16) + objects[n].position.y, (objects[n].middle.z << 16) + objects[n].position.z);
+            else
+                slTranslate((objects[n].middle.x << 16) + objects[n].position.x, (objects[n].middle.y << 16) + objects[n].position.y, (objects[n].middle.z << 16) + objects[n].position.z);
+            if ((s8)objects[n].matrix_flags < 0)
+                slUnitAngle(0);
+            rotate_matrix(objects[n].turn_order, &objects[n].angle);
+            slTranslate(-(objects[n].middle.x << 16), -(objects[n].middle.y << 16), -(objects[n].middle.z << 16));
+            if (objects[n].parent == 255) {
+                slGetTranslate(&place);
+                slMultiMatrix(&objects[n].matrix);
+                slLoadTranslate(place.x, place.y, place.z);
+            }
+            slGetMatrix(&objects[n].matrix);
+            slGetMatrix(&matrices[objects[n].index]);
+            n = objects[n].after;
+        } while (n >= 0);
+    }
+    slPopMatrix();
+}
+
+void object_task(void)
+{
+    s32 n, i, target, fragile;
+
+    n = 0;
+    for (i = 0; i < 64; i++) {
+        if (!(objects[i].flags & 1))
+            free_objects[n++] = i;
+    }
+    free_object_count = n;
+    n = 0;
+    for (i = 64; i < 80; i++) {
+        if (!(objects[i].flags & 1))
+            free_flybys[n++] = i;
+    }
+    free_flyby_count = n;
+    n = 0;
+    for (i = 80; i < 112; i++) {
+        if (!(objects[i].flags & 1))
+            free_effects[n++] = i;
+    }
+    free_effect_count = n;
+    for (n = 0; n < 112; n++) {
+        if (objects[n].flags & 1 && objects[n].flags & 2 && (!paused || objects[n].flags & 0x4000))
+            run_object(object_routines[objects[n].kind], n);
+        if (objects[n].flags & 1 && (!paused || (objects[n].flags & 2 && objects[n].flags & 0x4000))) {
+            objects[n].hit &= 0x3F7F;
+            objects[n].hit_from.x = (objects[n].hit_from.y = (objects[n].hit_from.z = 0));
+        }
+    }
+    n = 111;
+    make_object_matrices();
+    fragile = (i = (target = -1));
+    for (; n >= 0; n--) {
+        if (objects[n].flags & 1 && objects[objects[n].root].flags < 0) {
+            if ((s8)objects[n].hit_by < 0) {
+                next_solid_object[n] = i;
+                i = n;
+            }
+            if (objects[n].hit_by < 0) {
+                next_target_object[n] = target;
+                target = n;
+            }
+            if (objects[n].hit_by & 0x4000) {
+                next_fragile_object[n] = fragile;
+                fragile = n;
+            }
+        }
+    }
+    next_solid_object[112] = i;
+    next_target_object[112] = target;
+    next_fragile_object[112] = fragile;
 }
 
 void normalize_vector(Vector *x_y_z)
@@ -217,9 +311,69 @@ void free_later_parts(s8 object2, u8 parts2, s32 amount, s32 object3)
     free_object_parts(object);
 }
 
+s32 remove_object_parts(s8 number, u8 which, s8 count)
+{
+    s8 index, i, before, next, first, left;
+
+    number = objects[number].root;
+    if (which)
+        for (i = 0; i < which; i++) {
+            objects[number].parts -= count;
+            number = objects[number].after;
+        }
+    first = number;
+    before = objects[number].before;
+    index = objects[number].index;
+    for (left = count; left > 1; left--)
+        number = objects[number].after;
+    next = objects[number].after;
+    objects[number].after = -1;
+    if (before >= 0)
+        objects[before].after = next;
+    if (next >= 0) {
+        number = next;
+        objects[number].before = before;
+        do {
+            objects[number].parts -= count;
+            objects[number].index -= count;
+            if (objects[number].parent >= index)
+                objects[number].parent -= count;
+            number = objects[number].after;
+        } while (number >= 0);
+    }
+    return first;
+}
+
 void remove_object_part(s8 number, u8 which_part)
 {
     remove_object_parts(number, which_part, 1);
+}
+
+void remove_parts_from(s8 number, u8 count)
+{
+    s8 index, i, before, next, left;
+
+    index = objects[number].index;
+    for (i = objects[number].root; i != number; i = objects[i].after)
+        objects[i].parts -= count;
+    before = objects[number].before;
+    for (left = count; left > 1; left--)
+        number = objects[number].after;
+    next = objects[number].after;
+    objects[number].after = -1;
+    if (before >= 0)
+        objects[before].after = next;
+    if (next >= 0) {
+        number = next;
+        objects[number].before = before;
+        do {
+            objects[number].parts -= count;
+            objects[number].index -= count;
+            if (objects[number].parent >= index)
+                objects[number].parent -= count;
+            number = objects[number].after;
+        } while (number >= 0);
+    }
 }
 
 void remove_this_part(s8 number)
@@ -452,7 +606,9 @@ s32 side_of_z(which, value)
     return 2;
 }
 
-void side_of_direction(s16 x, s16 z)
+s32 side_of_direction(x, z)
+    s16 x;
+    s16 z;
 {
     s32 value, value2;
 
@@ -496,7 +652,11 @@ void push_limit_to_circle(s16 side, s16 x, s16 z, s16 radius_squared, s32 *limit
     }
 }
 
-s32 nearest_point_of_square(s16 which, s16 value, s16 amount, s16 *to)
+s32 nearest_point_of_square(which, value, amount, to)
+    s16 which;
+    s16 value;
+    s16 amount;
+    s16 *to;
 {
     switch (which) {
     case 0:
@@ -550,7 +710,12 @@ s32 nearest_point_of_square(s16 which, s16 value, s16 amount, s16 *to)
     }
 }
 
-s32 limit_by_square(s16 side, s16 x, s16 z, s32 radius_squared, s32 limits)
+s32 limit_by_square(side, x, z, radius_squared, limits)
+    s16 side;
+    s16 x;
+    s16 z;
+    s32 radius_squared;
+    s32 limits;
 {
     s16 values[2];
     s32 value;
@@ -565,7 +730,137 @@ s32 limit_by_square(s16 side, s16 x, s16 z, s32 radius_squared, s32 limits)
     return 1;
 }
 
-void new_object(u8 kind, Vector *position, u16 argument, u8 the_end)
+s32 init_object(u16 kind, Vector *at, s16 argument, s8 *list, s8 count)
+{
+    s32 flags;
+    s8 first, before, n, i;
+
+    flags = (count > 1) ? (7) : (3);
+    first = *list;
+    before = -1;
+    i = 0;
+    while (i < count) {
+        n = *(list++);
+        objects[n].flags = flags;
+        objects[n].hit = 0;
+        objects[n].matrix_flags = 0;
+        objects[n].hit_by = 0;
+        objects[n].kind = kind;
+        objects[n].number = 0;
+        objects[n].shape = 0;
+        objects[n].radius = 0;
+        objects[n].height = 0;
+        objects[n].position.x = at->x;
+        objects[n].position.y = at->y;
+        objects[n].position.z = at->z;
+        objects[n].speed.x = (objects[n].speed.y = (objects[n].speed.z = 0));
+        objects[n].middle.x = (objects[n].middle.y = (objects[n].middle.z = 0));
+        objects[n].offset.x = (objects[n].offset.y = (objects[n].offset.z = 0));
+        objects[n].scale.x = (objects[n].scale.y = (objects[n].scale.z = 0x10000));
+        objects[n].angle.x = 0;
+        objects[n].angle.y = 0;
+        objects[n].angle.z = 0;
+        objects[n].turn_order = 0;
+        objects[n].parts = ((s8 *)object_parts)[kind];
+        objects[n].root = first;
+        objects[n].before = before;
+        objects[n].after = *list;
+        objects[n].index = i++;
+        objects[n].parent = 0;
+        objects[n].frame = 0;
+        objects[n].sprite_flags = 0;
+        objects[n].color = 0;
+        objects[n].sprite_scale = 0x10000;
+        objects[n].sprite_angle = 0;
+        objects[n].step = 0;
+        objects[n].life = 0;
+        objects[n].points = 0;
+        objects[n].argument = argument;
+        objects[n].age = 0;
+        objects[n].unknown_7A = 0;
+        objects[n].hidden = 0;
+        objects[n].damage = 256;
+        objects[n].damage_type = 3;
+        objects[n].work[0] = (objects[n].work[1] = (objects[n].work[2] = (objects[n].work[3] = 0)));
+        objects[n].work[4] = (objects[n].work[5] = (objects[n].work[6] = (objects[n].work[7] = 0)));
+        objects[n].work[8] = (objects[n].work[9] = (objects[n].work[10] = (objects[n].work[11] = 0)));
+        objects[n].work[12] = (objects[n].work[13] = (objects[n].work[14] = (objects[n].work[15] = 0)));
+        objects[n].work[16] = (objects[n].work[17] = (objects[n].work[18] = (objects[n].work[19] = 0)));
+        objects[n].work[20] = (objects[n].work[21] = (objects[n].work[22] = (objects[n].work[23] = 0)));
+        objects[n].work[24] = (objects[n].work[25] = (objects[n].work[26] = (objects[n].work[27] = 0)));
+        objects[n].work[28] = (objects[n].work[29] = (objects[n].work[30] = (objects[n].work[31] = 0)));
+        flags &= 0xFFFD;
+        before = n;
+    }
+    objects[n].after = -1;
+    return first;
+}
+
+s32 new_enemy(u8 kind, Vector *position, u16 argument, u8 the_end)
+{
+    s8 i, r, from;
+
+    if (!object_parts[kind] || object_parts[kind] > free_object_count)
+        return -1;
+    if (the_end)
+        from = free_object_count - object_parts[kind];
+    else
+        from = 0;
+    r = init_object(kind, position, (s16)argument, &free_objects[from], (s8)object_parts[kind]);
+    free_object_count -= object_parts[kind];
+    if (!the_end && free_object_count) {
+        from = object_parts[kind];
+        for (i = 0; i < free_object_count; i++)
+            free_objects[i] = free_objects[from++];
+    }
+    return r;
+}
+
+s32 new_flyby(u8 kind, Vector *place, u16 amount, u8 mode)
+{
+    s8 i, r, from;
+
+    if (!object_parts[kind] || object_parts[kind] > free_flyby_count)
+        return -1;
+    if (mode)
+        from = free_flyby_count - object_parts[kind];
+    else
+        from = 0;
+    r = init_object(kind, place, (s16)amount, &free_flybys[from], (s8)object_parts[kind]);
+    free_flyby_count -= object_parts[kind];
+    if (!mode && free_flyby_count) {
+        from = object_parts[kind];
+        for (i = 0; i < free_flyby_count; i++)
+            free_flybys[i] = free_flybys[from++];
+    }
+    return r;
+}
+
+s32 new_effect(u8 kind, Vector *place, u16 amount, u8 mode)
+{
+    s8 i, r, from;
+
+    if (!object_parts[kind] || object_parts[kind] > free_effect_count)
+        return -1;
+    if (mode)
+        from = free_effect_count - object_parts[kind];
+    else
+        from = 0;
+    r = init_object(kind, place, (s16)amount, &free_effects[from], (s8)object_parts[kind]);
+    free_effect_count -= object_parts[kind];
+    if (!mode && free_effect_count) {
+        from = object_parts[kind];
+        for (i = 0; i < free_effect_count; i++)
+            free_effects[i] = free_effects[from++];
+    }
+    return r;
+}
+
+s32 new_object(kind, position, argument, the_end)
+    u8 kind;
+    Vector *position;
+    u16 argument;
+    u8 the_end;
 {
     if (kind <= 13)
         new_effect(kind, position, argument, the_end);

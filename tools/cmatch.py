@@ -29,6 +29,9 @@ COMPILER = os.environ.get('COMPILER_DIR', os.path.join(disc.ROOT, 'compiler'))
 FLAGS = '-O -m2'
 
 
+WRONG = re.compile(r'undeclared|has no member|parse error|syntax error|incomplete|invalid|too (?:many|few) arg')
+
+
 def compile_all(sources, work, quiet=False):
     """[(path, flags)] -> [assembly or None], all in one run of DOSBox"""
     for f in ('CPP.EXE', 'CC1.EXE', 'GO32.EXE', 'EMU387'):
@@ -38,7 +41,7 @@ def compile_all(sources, work, quiet=False):
         shutil.copy(p, work)
     for h in glob.glob(os.path.join(MATCH, '*.h')):
         shutil.copy(h, os.path.join(work, os.path.basename(h).upper()))
-    bat = ['@echo off']
+    bat = ['@echo off', 'set GO32=2r1']         # its errors into the log as well
     for i, (path, flags) in enumerate(sources):
         shutil.copy(path, os.path.join(work, f'F{i}.C'))
         if quiet:       # drafts: this machine's own preprocessor, for speed
@@ -74,7 +77,12 @@ def compile_all(sources, work, quiet=False):
             if not quiet:
                 print(f'{path}: not compiled', log)
         else:
-            log = ''
+            # it goes on after an error and leaves the statement out, so say so
+            log = os.path.join(work, f'F{i}.LOG')
+            log = open(log, errors='replace').read()[:2000] if os.path.exists(log) else ''
+            log = '\n'.join(l for l in log.split('\n') if WRONG.search(l))
+            if log and not quiet:
+                print(f'{path}: {log}')
         if quiet:
             text = (text, log)
         out.append(text)

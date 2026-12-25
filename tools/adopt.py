@@ -62,6 +62,18 @@ def suited(source, data):
     return head + body
 
 
+def split(head):
+    """Its lines, with a declaration of several names as one for each"""
+    for line in head.split('\n'):
+        m = re.fullmatch(r'extern ((?:volatile )?\w+) ([^{}]*,[^{}]*);', line)
+        if not m:
+            yield line
+            continue
+        for n in m[2].split(','):
+            if n.strip():
+                yield f'extern {m[1]} {n.strip()};'
+
+
 class Piece:
     """One routine: its declarations and its text"""
     def __init__(self, source, types, avoid):
@@ -70,7 +82,7 @@ class Piece:
         d = permute.Draft('/* */\n' + source, types)
         self.name = d.name
         self.data, self.calls, self.types = {}, {}, {}
-        for line in d.head.split('\n'):
+        for line in split(d.head):
             m = re.fullmatch(r'extern (\w+) (\w+)\(\);', line)
             if m:
                 self.calls[m[2]] = m[1]
@@ -150,6 +162,10 @@ def file_text(title, header, pieces, old, value):
         if p.name in value:
             p.d.returns = value[p.name]
         texts.append(p.text(p.name in old))
+    said = set(re.findall(r'\w+', '\n'.join(texts)))              # what a draft declares and does not use
+    calls = {n: t for n, t in calls.items() if n in said}
+    data = {n: x for n, x in data.items() if n in said or not re.fullmatch(r'\w+', n)}
+    types = {n: x for n, x in types.items() if n in said or re.search(r'\b%s\b' % n, '\n'.join(data.values()))}
     lines = list(types.values()) + group(list(data.values()) + [f'extern {t} {n}();' for n, t in calls.items() if '*' not in t])
     lines += [f'extern {t}{n}();' for n, t in calls.items() if '*' in t]
     return f'/* {title} */\n#include "{header}"\n\n' + '\n'.join(lines) + '\n\n' + '\n'.join(texts), set(apart)

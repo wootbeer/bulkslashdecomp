@@ -1,28 +1,22 @@
 /* Stage objects */
 #include "stage.h"
 
-typedef struct { u16 f0; } Of_strength;
-typedef struct { s32 x[4]; } Block16;
-extern s32 slMulFX(), slRandom();
-extern s32 aim_ahead_of_player(), angles_between(), check_far(), explode_object(), free_object_parts(), new_object(), new_shot(), rotate_matrix(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slRandom(), turn_angle();
-extern void scatter_in_space(), slUnitTranslate();
-extern s32 check_far(), free_object_parts(), get_angles_to_player(), new_shot(), put_on_ground(), rotate_matrix(), slGetTranslate(), slPopMatrix(), slPushUnitMatrix(), slRandom(), slTranslate(), turn_angle();
-extern s32 check_far(), check_map(), free_object_parts(), new_shot(), slMulFX(), slRandom(), slSin();
-extern void scatter_in_space(), slGetTranslate(), slTranslate();
-extern s32 abs(), check_far(), free_object_parts(), get_angles_to_player(), new_object(), new_shot(), put_on_ground(), rotate_matrix(), slPopMatrix(), slPushUnitMatrix(), slRandom(), turn_angle();
-extern void choose_bomb_targets(), slPrint();
-extern s32 abs(), check_far(), clear_gauge(), free_later_parts(), free_object_parts(), music_fade_to(), new_object(), say_line(), slMulFX(), slSin(), text_locate();
 extern Player player;
 extern Object objects[112];
 extern u16 strength;
-extern u8 WORK_RAM_LOW[], bomb_shield_blank[];
 extern Target targets[16];
 extern s8 object_destroyed[], bomb_objects[];
+extern u8 bomb_shield_blank[], bomb_shield_text[];
 extern s16 message_wanted, targets_left;
-extern s32 distance_to_player(), slCalcPoint(), slDivFX(), slMulFX(), slPopMatrix(), slPushUnitMatrix(), free_object_parts();
-extern void slLoadTranslate(), slRotY(), slRotZ();
+extern s32 distance_to_player(), slCalcPoint(), slDivFX(), slMulFX(), slPopMatrix(), slPushUnitMatrix(), slRandom(), free_object_parts();
+extern s32 angles_between(), check_far(), explode_object(), new_object(), new_shot(), rotate_matrix(), turn_angle(), get_angles_to_player();
+extern s32 put_on_ground(), slGetTranslate(), slTranslate(), check_map(), slSin(), abs(), clear_gauge(), free_later_parts(), music_fade_to();
+extern s32 say_line(), text_locate(), slow_down(), distance(), draw_gauge();
+extern void slLoadTranslate(), slRotY(), slRotZ(), slUnitTranslate(), slPrint(), slRotX();
 
-void get_player_position(s32 not_used, Vector *x_y_z)
+void get_player_position(not_used, x_y_z)
+    s32 not_used;
+    Vector *x_y_z;
 {
     x_y_z->x = player.position.x;
     x_y_z->y = player.position.y;
@@ -46,21 +40,26 @@ s32 aim_ahead_of_player(Vector *position2, s16 speed, s32 x_y_z)
     return quotient;
 }
 
-void add_to_vector(Vector *x_y_z, Vector *x_y_z2)
+void add_to_vector(x_y_z, x_y_z2)
+    Vector *x_y_z;
+    Vector *x_y_z2;
 {
     x_y_z->x += x_y_z2->x;
     x_y_z->y += x_y_z2->y;
     x_y_z->z += x_y_z2->z;
 }
 
-void subtract_from_vector(Vector *x_y_z, Vector *x_y_z2)
+void subtract_from_vector(x_y_z, x_y_z2)
+    Vector *x_y_z;
+    Vector *x_y_z2;
 {
     x_y_z->x -= x_y_z2->x;
     x_y_z->y -= x_y_z2->y;
     x_y_z->z -= x_y_z2->z;
 }
 
-void scatter_in_space(s8 object)
+void scatter_in_space(object)
+    s8 object;
 {
     s16 orders[8] = {4, 5, 6, 7, 9, 8, 4, 9};
     s8 next;
@@ -361,85 +360,6 @@ void obj_mines(s8 object)
     }
 }
 
-void obj_ground_gun(s8 object)
-{
-    s16 angles[2];
-    s32 value;
-    Vector place;
-
-    if (objects[object].flags > 0) {
-        objects[object].flags |= 0x8160;
-        objects[object].hit_by |= 0x8080;
-        put_on_ground(object);
-        objects[object].shape = 0;
-        objects[object].radius = 24;
-        objects[object].turn_order = 2;
-        objects[object].model = 77;
-        objects[object].points = 60;
-        objects[object].life = 64;
-        objects[object].position.y -= 0x1C0000;
-        objects[object].work[0] = 8;
-        objects[object].work[1] = 0;
-    } else {
-        if (!(objects[object].age & 3)) {
-            get_angles_to_player(&objects[object].position, angles);
-            objects[object].work[2] = angles[0];
-            objects[object].work[3] = angles[1];
-            if (objects[object].work[3] > 0x2000)
-                objects[object].work[3] = 0x2000;
-            if (objects[object].work[3] < -0x2000)
-                objects[object].work[3] = -0x2000;
-        }
-        objects[object].angle.y = turn_angle(objects[object].angle.y, objects[object].work[2], 512);
-        objects[object].angle.z = turn_angle(objects[object].angle.z, objects[object].work[3], 512);
-        if (!(objects[object].age & 7)) {
-            value = slRandom();
-            if (value <= 0x1FFF) {
-                objects[object].work[0] = 1;
-                if (value <= 0x17FF) {
-                    place.x = abs(player.position.x - objects[object].position.x);
-                    place.y = abs(player.position.y - objects[object].position.y);
-                    place.z = abs(player.position.z - objects[object].position.z);
-                    if (place.x <= 0x37FFFFF && place.y <= 0x37FFFFF && place.z <= 0x37FFFFF)
-                        objects[object].work[0] = 12;
-                }
-            }
-        }
-        if (!(objects[object].age & 3) && objects[object].work[0]) {
-            objects[object].work[0]--;
-            if (!(objects[object].hit & 256)) {
-                slPushUnitMatrix();
-                rotate_matrix(2, &objects[object].angle);
-                slTranslate(0x180000, 0, 0);
-                slGetTranslate(&place);
-                place.x += objects[object].position.x;
-                place.y += objects[object].position.y;
-                place.z += objects[object].position.z;
-                angles[0] = objects[object].angle.y;
-                angles[1] = objects[object].angle.z;
-                if (objects[object].work[0]) {
-                    objects[object].work[2] += (u32)((s16)slRandom() * 0x3000) >> 16;
-                    objects[object].work[3] += (u32)((s16)slRandom() * 0x3000) >> 16;
-                }
-                new_shot(3, &place, 0x8110, objects[object].angle.y, objects[object].angle.z);
-                slPopMatrix();
-            }
-        }
-        if (check_far(&objects[object].position) < 0)
-            free_object_parts(object);
-        if (!objects[object].life) {
-            objects[object].number = 0;
-            if (objects[object].argument)
-                if (strength <= 0x3FFF)
-                    new_object(24, &objects[object].position, 3, 0);
-                else
-                    new_object(24, &objects[object].position, 2, 0);
-            objects[object].argument = 0;
-            scatter_in_space(object);
-        }
-    }
-}
-
 void choose_bomb_targets(void)
 {
     s32 i;
@@ -515,11 +435,10 @@ void obj_bomb_place(s8 object)
                     targets_left--;
                     if (targets_left == 1)
                         music_fade_to(2, 32);
-                    if (!targets_left) {
+                    if (!targets_left)
                         new_object(4, &objects[object].position, 0, 1);
-                        break;
-                    }
-                    message_wanted = 2;
+                    else
+                        message_wanted = 2;
                     break;
                 }
             }
@@ -530,6 +449,211 @@ void obj_bomb_place(s8 object)
                 objects[object].hit |= 1;
             }
             break;
+        }
+    }
+}
+
+void obj_bomb(s8 object)
+{
+    Vector unused;
+    s32 part;
+    Vector place;
+    Gauge gauge;
+
+    part = objects[object].after;
+    if (objects[object].flags > 0) {
+        objects[object].flags |= 0x8040;
+        objects[object].hit_by |= 128;
+        objects[object].shape = 0;
+        objects[object].radius = 24;
+        objects[object].turn_order = 2;
+        objects[object].model = 81;
+        objects[object].life = 512;
+        objects[object].damage = 0;
+        objects[object].work[0] = 0;
+        objects[object].work[1] = 0;
+        objects[object].work[28] = objects[object].life;
+        objects[object].work[29] = objects[object].position.x >> 16;
+        objects[object].work[30] = objects[object].position.y >> 16;
+        objects[object].work[31] = objects[object].position.z >> 16;
+        bomb_objects[objects[object].argument] = object;
+        objects[part].flags |= 64;
+        objects[part].hit_by |= 0x4000;
+        objects[part].position.x = (objects[part].position.y = (objects[part].position.z = 0));
+        objects[part].shape = 0;
+        objects[part].radius = 64;
+        objects[part].turn_order = 4;
+        objects[part].model = 80;
+        objects[part].scale.x = (objects[part].scale.y = (objects[part].scale.z = 0x18000));
+        objects[part].life = -1;
+        part = objects[part].after;
+        objects[part].flags |= 128;
+        objects[part].shape = 0;
+        objects[part].radius = 512;
+        objects[part].model = 658;
+        objects[part].color = 0x3990;
+        objects[part].position.x = 0;
+        objects[part].position.y = -0x380000;
+        objects[part].position.z = 0;
+        objects[part].sprite_scale = 0x20000;
+        targets[objects[object].argument + 4].number = objects[object].argument + 4;
+        targets[objects[object].argument + 4].map_x = 570;
+        targets[objects[object].argument + 4].map_y = 272;
+        targets[objects[object].argument + 4].x = objects[object].position.x;
+        targets[objects[object].argument + 4].z = objects[object].position.z;
+        choose_bomb_targets();
+    } else {
+        switch (objects[object].step) {
+        case 0:
+            if ((s8)objects[object].hit < 0 && player.form && !player.transforming && ((object_destroyed[255] && objects[object].work[1]) || !object_destroyed[255])) {
+                if (!objects[object].work[1]) {
+                    objects[object].hit_by |= 0x4000;
+                    slPrint(bomb_shield_text, text_locate(11, 1));
+                }
+                slPushUnitMatrix();
+                slLoadTranslate(player.old_position.x, player.old_position.y, player.old_position.z);
+                slRotY(player.yaw);
+                slRotX((s16)(player.pitch + player.tilt));
+                slCalcPoint(0, 0, player.radius + objects[object].radius << 16, &place);
+                slPopMatrix();
+                if (distance(&objects[object].position, &place) <= 0xFFFFF) {
+                    objects[object].speed.x = place.x - objects[object].position.x;
+                    objects[object].speed.y = place.y - objects[object].position.y;
+                    objects[object].speed.z = place.z - objects[object].position.z;
+                } else {
+                    objects[object].speed.x = place.x - objects[object].position.x >> 1;
+                    objects[object].speed.y = place.y - objects[object].position.y >> 1;
+                    objects[object].speed.z = place.z - objects[object].position.z >> 1;
+                }
+                if (objects[part].scale.x > 0) {
+                    objects[part].scale.x -= 0x4000;
+                    if (objects[part].scale.x < 0)
+                        objects[part].scale.x = 0;
+                    objects[part].scale.y = (objects[part].scale.z = objects[part].scale.x);
+                    objects[part].radius = slMulFX(objects[part].scale.x, 0x300000) >> 16;
+                }
+                objects[object].flags &= ~512;
+                objects[object].work[1] = 1;
+                object_destroyed[255] = 1;
+                choose_bomb_targets();
+                gauge.column = 10;
+                gauge.row = 2;
+                gauge.length = 10;
+                gauge.color = 2;
+                gauge.amount = slDivFX(objects[object].work[28] << 16, objects[object].life << 16);
+                draw_gauge(gauge);
+            } else {
+                if (objects[object].work[1]) {
+                    objects[object].hit_by &= 0x3FFF;
+                    slPushUnitMatrix();
+                    slRotY(player.yaw);
+                    slRotX((s16)(player.pitch + player.tilt));
+                    slCalcPoint(0, 0, 0x100000, &objects[object].speed);
+                    slPopMatrix();
+                    slPrint(bomb_shield_blank, text_locate(11, 1));
+                    gauge.column = 10;
+                    gauge.row = 2;
+                    gauge.length = 10;
+                    clear_gauge(gauge);
+                }
+                slow_down(object, 0x8000);
+                if (objects[part].scale.x < 0x18000) {
+                    objects[part].scale.x += 0x2000;
+                    if (objects[part].scale.x > 0x18000)
+                        objects[part].scale.x = 0x18000;
+                    objects[part].scale.y = (objects[part].scale.z = objects[part].scale.x);
+                    objects[part].radius = slMulFX(objects[part].scale.x, 0x300000) >> 16;
+                }
+                objects[object].flags |= 512;
+                if (objects[object].work[1]) {
+                    object_destroyed[255] = 0;
+                    choose_bomb_targets();
+                }
+                objects[object].work[1] = 0;
+            }
+            place.x = objects[object].position.x + objects[object].speed.x;
+            place.y = objects[object].position.y + objects[object].speed.y;
+            place.z = objects[object].position.z + objects[object].speed.z;
+            if (place.y > -0x200000) {
+                objects[object].position.y = -0x200000;
+                objects[object].speed.y = 0;
+            }
+            if (place.y < -0x8E00000) {
+                objects[object].position.y = -0x8E00000;
+                objects[object].speed.y = 0;
+            }
+            if (check_map(&place)) {
+                objects[object].speed.x = -objects[object].speed.x;
+                objects[object].speed.y = -objects[object].speed.y;
+                objects[object].speed.z = -objects[object].speed.z;
+            }
+            objects[object].position.x += objects[object].speed.x;
+            objects[object].position.y += objects[object].speed.y;
+            objects[object].position.z += objects[object].speed.z;
+            targets[objects[object].argument + 4].x = objects[object].position.x;
+            targets[objects[object].argument + 4].z = objects[object].position.z;
+            objects[object].angle.y += 256;
+            objects[part].angle.x += 512;
+            objects[part].angle.y -= 512;
+            part = objects[part].after;
+            if (objects[object].work[1])
+                objects[part].hidden = -1;
+            else
+                objects[part].hidden = 0;
+            objects[part].position.y = slMulFX(slSin(objects[object].work[0]), 0x40000) - 0x380000;
+            objects[object].work[0] += 2048;
+            if (!objects[object].life) {
+                new_object(15, &objects[object].position, 0, 1);
+                if (objects[object].work[1]) {
+                    slPrint(bomb_shield_blank, text_locate(11, 1));
+                    gauge.column = 10;
+                    gauge.row = 2;
+                    gauge.length = 10;
+                    clear_gauge(gauge);
+                    object_destroyed[255] = 0;
+                    choose_bomb_targets();
+                }
+                objects[object].hit_by |= 0x4080;
+                objects[object].step = 1;
+                objects[object].work[0] = 8;
+                objects[object].hidden = -1;
+            }
+            break;
+        case 1:
+            part = new_object(15, &place, 2, 1);
+            if (part >= 0)
+                objects[part].work[3] = (objects[part].work[4] = (objects[part].work[5] = 64));
+            if (!(objects[object].age & 1)) {
+                place.x = objects[object].position.x + slMulFX(0x800000, slRandom()) - 0x400000;
+                place.y = objects[object].position.y + slMulFX(0x800000, slRandom()) - 0x400000;
+                place.z = objects[object].position.z + slMulFX(0x800000, slRandom()) - 0x400000;
+                new_shot(4, &place, 4, 0, 0);
+                if (!(--objects[object].work[0])) {
+                    objects[object].step = -1;
+                    say_line(13, 0);
+                }
+            }
+            objects[object].position.x += objects[object].speed.x;
+            objects[object].position.y += objects[object].speed.y;
+            objects[object].position.z += objects[object].speed.z;
+            break;
+        }
+        if (check_far(&objects[object].position) < 0 || objects[object].step < 0) {
+            objects[object].position.x = objects[object].work[29] << 16;
+            objects[object].position.y = objects[object].work[30] << 16;
+            objects[object].position.z = objects[object].work[31] << 16;
+            targets[objects[object].argument + 4].x = objects[object].position.x;
+            targets[objects[object].argument + 4].z = objects[object].position.z;
+            objects[object].speed.x = (objects[object].speed.y = (objects[object].speed.z = 0));
+            if (check_far(&objects[object].position) < 0) {
+                bomb_objects[objects[object].argument] = -1;
+                free_object_parts(object);
+            }
+            objects[object].hidden = 0;
+            objects[object].life = objects[object].work[28];
+            objects[object].step = 0;
+            objects[object].hit_by &= 0x3FFF;
+            objects[object].work[1] = 0;
         }
     }
 }

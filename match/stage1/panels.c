@@ -1,8 +1,14 @@
 /* Panels */
 #include "stage.h"
 
-extern s32 score;
+extern s32 score, time_left;
+extern u8 data_060B6700[], data_060B5000[], data_060B4700[];
+extern s16 data_0605C9C8, player_energy;
+extern s8 data_06023627;
+extern Player player;
+extern u16 data_0605EFAC, energy_shown;
 extern s32 slTransferEntry(), fill_text(), put_picture(), put_picture_256(), slLocate();
+extern void slDMAXCopy();
 
 s32 text_locate(s32 column, s32 row)
 {
@@ -147,4 +153,117 @@ void init_panels(void)
     put_picture(text_locate(29, 24), 1, 4, 20820);
     draw_panel_frame();
     draw_score();
+}
+
+void draw_time(void)
+{
+    u16 digits[10];
+    s32 v = time_left;
+    u16 *to;
+    u16 base, letter, i;
+
+    if (v < 0)
+        v = 0;
+    digits[0] = v % 3;
+    v /= 3;
+    digits[1] = v % 10;
+    v /= 10;
+    digits[2] = v % 10;
+    v /= 10;
+    digits[3] = v % 6;
+    v /= 6;
+    digits[4] = v % 10;
+    v /= 10;
+    digits[5] = v % 6;
+    digits[0] = digits[0] * 3 + (digits[1] & 3);
+    to = text_locate(29, 25);
+    base = 0x5134;
+    if (time_left <= 2699)
+        base = (base & 0xFFF) | 0x7000;
+    i = 5;
+    while (i < 6) {
+        letter = base + digits[i--];
+        to[0] = letter;
+        to[64] = letter + 16;
+        to++;
+        letter = base + digits[i--];
+        to[0] = letter;
+        to[64] = letter + 16;
+        to++;
+        if (i < 6) {
+            letter = base + 10;
+            to[0] = letter;
+            to[64] = letter + 16;
+            to++;
+        }
+    }
+}
+
+void draw_speed(void)
+{
+    s32 v = player.speed_shown;
+    s16 digits[2] = {(v % 100) / 10, v / 100};
+    s16 *to = text_locate(34, 21);
+    s16 length, old;
+    u16 letter;
+
+    letter = digits[1] + 0x6165;
+    to[0] = letter;
+    to[64] = letter + 16;
+    to++;
+    letter = digits[0] + 0x6165;
+    to[0] = letter;
+    to[64] = letter + 16;
+    length = player.speed_shown * 28 / 1000 * 2;
+    old = data_0605C9C8;
+    data_0605C9C8 = length;
+    if (length != old) {
+        if (length - old > 0) {
+            length -= old;
+            slDMAXCopy(data_060B4700 + old, data_060B6700 + old, length, 7);
+        } else {
+            old -= length;
+            slDMAXCopy(data_060B5000 + length, data_060B6700 + length, old, 7);
+        }
+        data_06023627 = 1;
+    }
+}
+
+void draw_energy(void)
+{
+    s16 *p;
+    s16 now, change, rest;
+
+    now = player_energy * 96 / 4096;
+    if (now > 95)
+        now = 95;
+    change = energy_shown - now;
+    if (change) {
+        if (change < 0) {
+            change = change * 7 >> 3;
+            if (change)
+                change++;
+            energy_shown = now + change;
+            slDMAXCopy((u8 *)0x60B4740, 0x60B6740, energy_shown * 2, 7);
+        } else {
+            rest = change * 3 >> 2;
+            change >>= 2;
+            energy_shown = now + rest;
+            for (p = (s16 *)0x60B6740 + energy_shown; change >= 0; change--)
+                *(p++) = 0x801F;
+        }
+        data_06023627 = 1;
+    }
+    if (!player.unknown_96) {
+        change = energy_shown - data_0605EFAC;
+        if (change < 0) {
+            now = data_0605EFAC * 2;
+            *((s16 *)(0x60B6740 + now)) = *((s16 *)(0x60B5040 + now));
+            now = --data_0605EFAC * 2;
+            *((s16 *)(0x60B6740 + now)) = *((s16 *)(0x60B5040 + now));
+            data_06023627 = 1;
+        } else
+            data_0605EFAC = energy_shown;
+    } else
+        player.unknown_96--;
 }

@@ -2,12 +2,9 @@
 #include "stage.h"
 
 typedef struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s32 f8; s32 f12; } Given_clear_gauge;
-typedef struct { u16 x[6]; } Given_draw_gauge;
-typedef struct { s32 x[3]; } Block12;
-extern s32 slMulFX(), text_locate();
 extern s16 stage_result, chain_shown, chain_count, data_0605F792, data_06067D72, data_060682E2, paused;
 extern s32 chain_points, data_0605A740, data_060682E8;
-extern s32 text_locate(), slDispSprite(), slMulFX(), slSin();
+extern s32 text_locate(), slMulFX(), slDispSprite(), slSin();
 
 void clear_gauge(extra)
     Given_clear_gauge extra;

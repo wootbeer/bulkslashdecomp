@@ -45,12 +45,45 @@ typedef struct {
 
 /* The same with the axes as arrays, for the few routines that go by the number of an axis */
 typedef struct {
-    s16 unknown_00[10];
-    FIXED position[3], speed[3], offset[3], hit_from[3], scale[3];
+    s16 flags;
+    s16 hit;
+    s16 matrix_flags;
+    s16 hit_by;
+    u16 kind;
+    s16 number;
+    u8 damage_type;
+    u8 shape;
+    u16 radius;
+    u16 height;
+    s16 step;
+    FIXED position[3];
+    FIXED speed[3];
+    FIXED offset[3];
+    FIXED hit_from[3];
+    FIXED scale[3];
     s16 middle[3];
     u16 turn_order;
-    s16 angle[3];
-    s16 unknown_5E[73];
+    ANGLE angle[3];
+    u8 parts;
+    u8 root;
+    s8 before, after;
+    u8 index;
+    u8 parent;
+    s16 hidden;
+    u16 model;
+    u16 frame;
+    s16 sprite_flags;
+    u16 color;
+    ANGLE sprite_angle;
+    FIXED sprite_scale;
+    s16 life;
+    u16 points;
+    u16 age;
+    u16 unknown_7A;
+    s16 argument;
+    u16 damage;
+    Matrix matrix;
+    s16 work[32];
 } ObjectAxes;
 
 typedef struct {
@@ -115,6 +148,42 @@ typedef struct {
     s16 target;                     /* the object a homing shot follows */
     s16 more_work[7];
 } PlayerShot; /* player_shots[48] */
+
+typedef struct {
+    s16 flags;
+    s16 hit;
+    s16 matrix_flags;
+    s16 hits;
+    u16 kind;
+    u16 radius;
+    FIXED position[3];
+    FIXED speed[3];
+    FIXED offset[3];
+    u16 turn_order;
+    ANGLE angle[3];
+    FIXED scale[3];
+    FIXED sprite_scale;
+    u8 parts;
+    u8 root;
+    s8 before, after;
+    u8 index;
+    u8 parent;
+    u16 model;
+    u16 frame;
+    u16 sprite_flags;
+    u16 color;
+    ANGLE sprite_angle;
+    s16 step;
+    s16 damage;
+    s16 argument;
+    u16 age;
+    u16 swing_frames;
+    u16 hidden;
+    Matrix matrix;
+    s16 work[6];
+    s16 target;
+    s16 more_work[7];
+} PlayerShotAxes;
 
 typedef struct {
     s16 flags;

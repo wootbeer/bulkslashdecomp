@@ -1,14 +1,12 @@
 /* Base */
 #include "stage.h"
 
-extern s32 angles_between(), clear_shots(), free_objects_from_kind(), kill_all_objects(), load_map_around(), new_object(), slMulFX(), slRandom();
 extern Camera cameras[4];
 extern Object objects[112];
-extern u8 data_06048738[], building_hidden[];
+extern u8 building_hidden[];
 extern u16 camera;
 extern s16 message_wanted, no_lines, no_new_objects;
-extern s32 slRandom();
-extern void memcpy();
+extern s32 slRandom(), angles_between(), clear_shots(), free_objects_from_kind(), kill_all_objects(), load_map_around(), new_object(), slMulFX();
 
 void base_explodes_camera(s8 object, s16 step)
 {

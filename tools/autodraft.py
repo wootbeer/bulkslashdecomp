@@ -72,7 +72,7 @@ def apart_names(text, k):
     body = text[text.index('\n', text.index('#include')) + 1:]
     own = set(re.findall(r'(?m)^extern [^;]*?(\w+)(?:\[\w*\]|\(\))*;$', body)) | set(re.findall(r'(?m)^typedef .*?(\w+);$', body)) \
         | set(re.findall(r'(?m)^(?:s32|void) (\w+)\(', body))
-    return '\n'.join(x if x.startswith('#') else re.sub(r'\w+', lambda r: f'{r[0]}__{k}' if r[0] in own else r[0], x) for x in body.split('\n'))
+    return '\n'.join(x if x.startswith('#') else re.sub(r'(?<![.>\w])\w+', lambda r: f'{r[0]}__{k}' if r[0] in own else r[0], x) for x in body.split('\n'))
 
 
 def bad_ones(texts, head):

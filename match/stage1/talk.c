@@ -3,17 +3,19 @@
 
 typedef struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; s16 f10; s16 f12; u8 pad1[2]; s32 f16; s16 f20; s16 f22; s16 f24; s16 f26; s16 f28; s16 f30; s16 f32; s16 f34; s16 f36; s16 f38; s16 f40; s16 f42; s16 f44; s16 f46; s16 f48; s16 f50; s16 f52; s16 f54; s16 f56; s16 f58; u8 pad2[2]; s16 f62; s16 f64; } Of_navigator_on;
 typedef struct { s32 f0; s32 f4; s32 f8; s32 f12; s32 f16; u8 pad0[4]; s16 f24; s16 f26; } Of_data_0605A690;
-extern s8 line_priorities[]; extern struct { s16 f0,f2,f4; s16 pad[7]; s16 f20; s16 pad2[8]; s16 f38,f40,f42,f44; } navigator_on; extern s16 data_0605A6C4;
-extern s8 data_060596F0[][24], data_060596FC[][4];
-extern u8 face_files[], voice_files[], data_060B6A00[];
+extern u8 face_files[], voice_files[], data_060B6A00[], *data_0605999C[];
 extern Of_navigator_on navigator_on;
-extern s16 data_0605A6C6, data_0605A6CA, data_0605A6E0, no_lines, data_0605A6E6, data_0605A6A8, navigator, navigator_level, stage;
-extern s8 line_priorities[], palette_changed[];
+extern s8 data_060596FC[][4], data_060596F0[][24], line_priorities[], palette_changed[], data_0605A71B;
+extern s16 data_0605A6C6, data_0605A6CA, data_0605A6E0, no_lines, data_0605A6E6, data_0605A6A8, navigator, navigator_level, stage, talk_request;
+extern s16 data_0605A714, data_0605A716, data_0605A718, data_0605A73E, data_0605A71C, data_060FFCE2, music_before, second_battle, talk_scene;
 extern Of_data_0605A690 data_0605A690;
-extern s32 score;
+extern s32 score, data_0605A710;
+extern Camera cameras[4];
+extern u16 camera_wanted;
 extern s32 load_file(), voice_open(), voice_stop(), voice_frames_left(), put_picture_256(), slLocate(), fill_text(), voice_close();
-extern s32 read_section_again();
-extern void end_line(), start_face_at(), load_face();
+extern s32 read_section_again(), draw_panel_frame(), music_fade_to(), start_color_fade(), start_navigator();
+extern void end_line(), start_face_at(), load_face(), kanji_place(), slScrMosaicOn(), slScrPosNbg0(), slScrPosNbg1(), talk_step();
+extern s16 draw_kanji_text();
 
 s32 load_faces(navigator)
     s16 navigator;
@@ -27,19 +29,6 @@ s32 open_voice(navigator)
 {
     if ((u16)navigator <= 6)
         voice_open((u8 *)voice_files + navigator * 3 * 4);
-}
-
-void start_line(s16 line, s16 argument)
-{
-    navigator_on.f38 = navigator_on.f40;
-    navigator_on.f40 = line;
-    navigator_on.f44 = argument;
-    navigator_on.f42 = (line_priorities[line] >= 0) ? (line_priorities[line]) : (-line_priorities[line]);
-    navigator_on.f2 = (navigator_on.f4 = 0);
-    if (line)
-        navigator_on.f20 = 1;
-    else
-        data_0605A6C4 = -1;
 }
 
 void stop_lines(void)
@@ -89,7 +78,8 @@ void close_face_window(void)
     }
 }
 
-void start_face(s16 face)
+void start_face(face)
+    s16 face;
 {
     navigator_on.f26 = 1;
     navigator_on.f28 = face;
@@ -211,7 +201,7 @@ void dim_face(s32 which)
     palette_changed[11] = 1;
 }
 
-void stop_navigator(void)
+s32 stop_navigator(void)
 {
     if (*((s16 *)((u8 *)(&navigator_on)))) {
         data_0605A6A8 = *((s16 *)((u8 *)((u8 *)(&navigator_on)) + 12));
@@ -250,6 +240,42 @@ void reload_navigator(void)
     load_faces((s16)(*((u16 *)(&navigator))));
 }
 
+void draw_kanji(u8 *text, u8 *to)
+{
+    struct 
+{ s32 row; s32 column; } at;
+    u8 *dot;
+    u16 *font;
+    s32 x, y, bit;
+    u8 pair, first, second;
+    u32 code;
+
+    first = *(text++);
+    second = *text;
+    code = (first << 8) | second;
+    at.row = code >> 8;
+    at.column = code - (at.row << 8);
+    kanji_place(&at.row, &at.column);
+    font = (u16 *)(((at.row - 33) * 94 + (at.column - 33)) * 32 + 0x200000);
+    for (y = 0; y < 16; y++) {
+        bit = 0x8000;
+        for (x = 0; x < 16; x++) {
+            dot = to + (x % 8 >> 1) + ((x & 0xFFF8) << 2) + (y % 8 << 2) + ((y & 0xFFF8) << 3);
+            if (*font & bit)
+                if (!((x % 8) & 1))
+                    pair = 0xF0;
+                else
+                    *dot = pair | 15;
+            else if (!((x % 8) & 1))
+                pair = 0;
+            else
+                *dot = pair;
+            bit >>= 1;
+        }
+        font++;
+    }
+}
+
 void put_kanji(u16 number, s16 *where)
 {
     u16 value;
@@ -261,7 +287,76 @@ void put_kanji(u16 number, s16 *where)
     where[65] = value + 3;
 }
 
+s32 get_talk_frames(s16 picture)
+{
+    s16 *head = (s16 *) 0x20270006;
+
+    data_0605A710 = (head[0] << 16) + (u16)head[1];
+    return *((u16 *)(*((u16 *)(picture * 2 + 0x2027000A)) + 0x20270000));
+}
+
 void clear_talk_picture(void)
 {
     fill_text(slLocate(2, 98), 16, 36, 0);
+}
+
+void talk_task(void)
+{
+    s32 length;
+
+    if (talk_request > 0) {
+        talk_request |= 0x8000;
+        stop_navigator();
+        if (*((s8 *)(&talk_request) + 1) >= 0) {
+            load_talk(0);
+            start_color_fade(1, 0xE00, 0x1500, 256, 0, 0);
+        } else {
+            load_talk(1);
+            start_color_fade(1, 0xF00, 0x1500, 256, 0, 0);
+        }
+        fill_text(slLocate(0, 32), 28, 40, 0);
+        if (data_0605A71B >= 0) {
+            music_fade_to(1, 16);
+            data_0605A718 = 0;
+            data_0605A716 = 0;
+            slScrMosaicOn(2);
+            draw_kanji_text(data_0605999C[stage], 0x25E77000);
+            put_picture_256(slLocate(2, 98), 16, 36, 0x5700);
+        } else {
+            data_0605A718 = 6;
+            length = draw_kanji_text(data_0605999C[7], 0x25E77000);
+            data_0605A73E = length;
+        }
+        data_0605A71C = get_talk_frames(data_0605A716);
+        data_0605A714 = 0;
+        camera_wanted = 1;
+        cameras[1].position.x = cameras[0].position.x;
+        cameras[1].position.y = cameras[0].position.y;
+        cameras[1].position.z = cameras[0].position.z;
+        cameras[1].pitch = cameras[0].pitch;
+        cameras[1].yaw = cameras[0].yaw;
+        cameras[1].roll = cameras[0].roll;
+        cameras[1].distance = cameras[0].distance;
+        cameras[1].height = cameras[0].height;
+        talk_scene = 1;
+    }
+    slScrPosNbg0(0, 0x1000000);
+    slScrPosNbg1(0, 0x1000000);
+    talk_step();
+    if (!talk_request) {
+        camera_wanted = 0;
+        slScrPosNbg0(0, 0);
+        slScrPosNbg1(0, 0);
+        data_060FFCE2 = 0;
+        reload_navigator();
+        start_color_fade(1, 0x500, 0x1500, 256, 0, 0);
+        start_navigator();
+        if (stage != 6 || !second_battle)
+            music_fade_to(music_before, 16);
+        clear_talk_picture();
+        fill_text(slLocate(0, 32), 28, 40, 0);
+        fill_text(slLocate(0, 96), 28, 40, 0);
+        draw_panel_frame();
+        talk_scene = 0;
+    }
 }

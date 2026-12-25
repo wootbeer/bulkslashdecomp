@@ -3,18 +3,18 @@
 
 typedef struct { s32 x[4]; } Block16;
 extern Object objects[112];
-extern s32 escort_objects[], ship_object;
 extern u8 WORK_RAM_LOW[];
-extern s32 new_object(), clear_gauge(), draw_gauge(), slDivFX(), rotate_matrix(), scatter_object(), slPopMatrix(), slPushUnitMatrix(), slSin();
-extern s32 turn_angle(), free_object_parts(), slRandom(), check_far(), explode_object(), slMulFX();
-extern void slGetTranslate(), slTranslate();
+extern s32 new_object(), clear_gauge(), draw_gauge(), slDivFX(), free_object_parts(), slRandom(), check_far(), explode_object(), slMulFX();
 
-void new_ship_exhaust(s8 number)
+void new_ship_exhaust(number)
+    s8 number;
 {
     new_object(42, &objects[number].position, number, 1);
 }
 
-void draw_ship_shield(s8 number, s32 value)
+void draw_ship_shield(number, value)
+    s8 number;
+    s32 value;
 {
     struct 
 { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; u8 pad1[2]; s32 f12; } values;
@@ -28,55 +28,6 @@ void draw_ship_shield(s8 number, s32 value)
         draw_gauge(*((Block16 *)(&values)));
     else
         clear_gauge(*((Block16 *)(&values)));
-}
-
-void obj_escort(s8 object2)
-{
-    s32 object;
-    Vector place;
-
-    if (objects[object2].flags > 0) {
-        objects[object2].flags |= -0x8000;
-        objects[object2].hit_by |= 0x4000;
-        objects[object2].shape = 0;
-        objects[object2].radius = 32;
-        objects[object2].angle.y = -0x4000;
-        objects[object2].turn_order = 7;
-        objects[object2].model = 74;
-        objects[object2].life = 256;
-        escort_objects[objects[object2].argument] = object2;
-        objects[object2].work[0] = 0;
-    } else {
-        object = ship_object;
-        if (ship_object >= 0) {
-            slPushUnitMatrix();
-            slTranslate(objects[object].position.x, objects[object].position.y, objects[object].position.z);
-            rotate_matrix(objects[object].turn_order, &objects[object].angle);
-            if (objects[object2].argument)
-                slTranslate(0, 0, 0x800000);
-            else
-                slTranslate(0, 0, -0x800000);
-            slGetTranslate(&place);
-            slPopMatrix();
-            objects[object2].speed.x = place.x - objects[object2].position.x >> 5;
-            objects[object2].speed.y = place.y - objects[object2].position.y >> 5;
-            objects[object2].speed.z = place.z - objects[object2].position.z >> 5;
-            objects[object2].work[1] = slSin(objects[object2].work[0]) >> 4;
-            if (objects[object2].argument)
-                objects[object2].work[0] += 512;
-            else
-                objects[object2].work[0] -= 512;
-            objects[object2].angle.y = turn_angle(objects[object2].angle.y, objects[object].angle.y + objects[object2].work[1], 512);
-            objects[object2].angle.z = turn_angle(objects[object2].angle.z, objects[object].angle.z, 512);
-        }
-        objects[object2].position.x += objects[object2].speed.x;
-        objects[object2].position.y += objects[object2].speed.y;
-        objects[object2].position.z += objects[object2].speed.z;
-        if (!objects[object2].life || ship_object < 0) {
-            objects[object2].argument = 0;
-            scatter_object(object2);
-        }
-    }
 }
 
 void obj_ship_exhaust(s8 object)

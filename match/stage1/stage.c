@@ -3,12 +3,16 @@
 
 typedef struct Sprite { u8 pad[6]; u16 color; u8 pad2[22]; u16 depth; struct Sprite *next; } Sprite;
 extern Sprite **data_060FFC38;
-extern u8 data_06027294[], data_06091000[];
-extern s16 data_0605DEEE, data_06021FC4, data_0605EFB0[], ear[], demo, demo_pads[], pad_now_copy, frame_count;
+extern s16 data_0605DEEE, data_06021FC4, data_0605EFB0[], room, stage, ear[], demo, demo_pads[], pad_now_copy, frame_count;
+extern Player player;
+extern s8 object_destroyed[];
 extern Camera cameras[4];
-extern u16 camera, pad_before, pad_new, pad_new_copy, pad_now[], continue_step[];
-extern void memcpy(), slBack1ColSet(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
-extern s32 stop_color_fade(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slDispSprite(), fill_text(), text_locate();
+extern u16 camera, pad_before, pad_new, pad_new_copy, pad_now[], continue_step[], button_down, button_up, button_up_2, data_06023430;
+extern u16 data_06023432, data_0602356E[], data_060235E8[], button_down_2[];
+extern u8 data_06091000[];
+extern void slBack1ColSet(), start_masked_color_fade(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
+extern s32 stop_color_fade(), new_object(), start_color_fade(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slDispSprite(), fill_text();
+extern s32 text_locate();
 
 void fade_far_sprites(void)
 {
@@ -52,6 +56,51 @@ void stop_stage_fades(void)
         if (value >= 0)
             stop_color_fade(value);
         data_0605EFB0[i] = 0;
+    }
+}
+
+void init_stage_effects(void)
+{
+    switch (stage) {
+    case 0:
+        start_color_fade(5, 0x16F3, 0x16F3, 6, 0, 4);
+        break;
+    case 1:
+        start_masked_color_fade(1536, 0x1600, 144, 0, 8, 0x4000);
+        start_masked_color_fade(1792, 0x1700, 64, 128, 4, 96);
+        start_color_fade(5, 0x175B, 0x175B, 5, 0, 4);
+        break;
+    case 3:
+        start_color_fade(5, 0x1633, 0x1633, 4, 0, -4);
+        start_color_fade(5, 0x1643, 0x1643, 4, 0, -4);
+        start_color_fade(5, 0x1653, 0x1653, 4, 0, -4);
+        start_color_fade(5, 0x1663, 0x1663, 4, 0, -4);
+        start_color_fade(5, 0x1673, 0x1673, 4, 0, -4);
+        start_color_fade(5, 0x1683, 0x1683, 4, 0, -4);
+        start_color_fade(5, 0x16A2, 0x16A2, 8, 0, -6);
+        start_color_fade(5, 5810, 5810, 8, 0, -6);
+        start_color_fade(5, 0x16C2, 0x16C2, 3, 0, -8);
+        break;
+    case 4:
+        start_color_fade(5, 0x1727, 0x1727, 5, 0, 4);
+        start_color_fade(5, 0x175B, 0x175B, 5, 0, 6);
+        start_color_fade(4, 1582, 0x162E, 1, 0, 8);
+        break;
+    case 6:
+        start_color_fade(0, 6000, 6000, 16, 0, 0);
+        start_color_fade(5, 0x1712, 0x1712, 4, 0, -2);
+        start_masked_color_fade(1792, 0x1700, 16, 0, 8, 0x1400);
+        start_masked_color_fade(1872, 0x1750, 32, 0, 8, 0x1400);
+        start_color_fade(4, 1554, 5650, 1, 0, 12);
+        start_color_fade(4, 1653, 0x1675, 1, 0, 12);
+        start_color_fade(4, 1682, 0x1692, 1, 0, 12);
+        start_color_fade(5, 0x1632, 0x1632, 4, 0, 2);
+        new_object(8, &player.position, 0, -1);
+        new_object(9, &player.position, 0, -1);
+        room = 0;
+        object_destroyed[0] = 0;
+        object_destroyed[1] = 0;
+        break;
     }
 }
 
@@ -179,4 +228,28 @@ void draw_big_number(s16 *where, u8 *digits, u16 character)
         if (!i)
             value++;
     } while (i >= 0);
+}
+
+void read_stick(s16 *left_right, s16 *up_down)
+{
+    *left_right = (*up_down = 0);
+    if (!player.form) {
+        if (!(pad_now[0] & button_up_2))
+            *up_down = 1;
+        if (!(pad_now[0] & button_down_2[0]))
+            *up_down = -1;
+        if (!(pad_now[0] & data_06023430))
+            *left_right = -1;
+        if (!(pad_now[0] & data_060235E8[0]))
+            *left_right = 1;
+    } else {
+        if (!(pad_now[0] & button_up))
+            *up_down = 1;
+        if (!(pad_now[0] & button_down))
+            *up_down = -1;
+        if (!(pad_now[0] & data_06023432))
+            *left_right = -1;
+        if (!(pad_now[0] & data_0602356E[0]))
+            *left_right = 1;
+    }
 }

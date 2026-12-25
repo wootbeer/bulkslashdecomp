@@ -9,9 +9,10 @@ extern Object objects[112];
 extern u16 camera, pad_new;
 extern Player player;
 extern Target targets[16];
-extern s16 data_0605A64C, target_direction;
+extern s16 data_0605A64C, target_direction, stage;
 extern void run_spark(), slRotX(), slRotY(), slRotZ(), slScale(), slTranslate();
-extern s32 slPutPolygonS(), slPopMatrix(), slPushMatrix(), angles_between(), angles_to_vector();
+extern s32 slPutPolygonS(), slPopMatrix(), slPushMatrix(), angles_between(), angles_to_vector(), slMulFX(), get_ground_type();
+extern s16 slAtan();
 
 void spark_task(void)
 {
@@ -103,7 +104,7 @@ s32 new_spark_from(u8 index, Vector *place, s32 amount, u8 mode, u8 extra, u8 *t
     return first;
 }
 
-void new_spark(u8 kind, Vector *position, u16 argument, u8 the_end)
+s32 new_spark(u8 kind, Vector *position, u16 argument, u8 the_end)
 {
     new_spark_from(kind, position, argument, the_end, 0, data_0605EFA2, free_spark_count);
 }
@@ -136,7 +137,8 @@ void draw_model(s32 *model)
         slPutPolygonS(*model);
 }
 
-void draw_model_tree(s32 *model)
+void draw_model_tree(model)
+    s32 *model;
 {
     slPushMatrix();
     draw_model(model);
@@ -256,4 +258,82 @@ void spark_target_arrow(u8 spark, s32 spark2)
         data_0605A64C = -1;
         free_spark(spark);
     }
+}
+
+void spark_wake_maker(u8 spark)
+{
+    Vector d;
+    s16 n;
+    s32 stop;
+
+    if (sparks[spark].flags > 0)
+        sparks[spark].flags |= 0x8010;
+    if (sparks[spark].age & 1)
+        return;
+    stop = 0;
+    if (!player.form || player.transforming)
+        stop = 1;
+    if (stage != 5)
+        if ((u8)get_ground_type(&player.position) != 192)
+            stop = 1;
+        else if (player.position.y < -0x400000)
+            stop = 1;
+    if (stop)
+        return;
+    d.x = player.position.x - player.old_position.x;
+    d.z = player.position.z - player.old_position.z;
+    do {
+        if (slMulFX(d.x, d.x) + slMulFX(d.z, d.z) <= 0xFFFFF)
+            return;
+    } while (0);
+    sparks[spark].position.x = player.position.x;
+    sparks[spark].position.z = player.position.z;
+    n = new_spark(6, &sparks[spark].position, 0, 0);
+    if (n >= 0)
+        sparks[n].angle.y = slAtan(d.x, d.z);
+}
+
+void spark_wake(u8 spark)
+{
+    s16 pictures[8] = {37, 36, 36, 36, 36, 38, 36, 36};
+    Vector step;
+    s32 height;
+    s16 next;
+
+    next = sparks[spark].next;
+    if (sparks[spark].flags > 0) {
+        sparks[spark].flags |= 0x8000;
+        sparks[spark].unknown_23 = (sparks[next].unknown_23 = 6);
+        sparks[spark].angle.x = -0x4400;
+        sparks[next].angle.x = -0x3C00;
+        sparks[next].angle.y = sparks[spark].angle.y;
+        sparks[spark].angle.y -= 0x2000;
+        sparks[next].angle.y += 0x2000;
+        sparks[spark].unknown_24 = (sparks[next].unknown_24 = pictures[stage]);
+        sparks[spark].position.y = (sparks[next].position.y = 0);
+        height = player.position.y + 0x400000;
+        angles_to_vector(sparks[spark].angle.y + 0x4000, 0, height >> 1, &step);
+        sparks[spark].position.x += step.x;
+        sparks[spark].position.z += step.z;
+        angles_to_vector(sparks[next].angle.y + 0x4000, 0, height >> 1, &step);
+        sparks[next].position.x -= step.x;
+        sparks[next].position.z -= step.z;
+        height >>= 7;
+        height += 0x4000;
+        sparks[spark].scale.z = (sparks[next].scale.z = height);
+    }
+    angles_to_vector(sparks[spark].angle.y + 0x4000, 0, 0xC0000, &step);
+    sparks[spark].position.x += step.x;
+    sparks[spark].position.z += step.z;
+    angles_to_vector(sparks[next].angle.y + 0x4000, 0, 0xC0000, &step);
+    sparks[next].position.x -= step.x;
+    sparks[next].position.z -= step.z;
+    sparks[spark].angle.y += 0x400;
+    sparks[next].angle.y -= 0x400;
+    sparks[spark].angle.x += 0x400;
+    sparks[next].angle.x -= 0x400;
+    sparks[spark].scale.z += 0x4000;
+    sparks[next].scale.z = sparks[spark].scale.z;
+    if (sparks[spark].age > 7)
+        free_spark(spark);
 }

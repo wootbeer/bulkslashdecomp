@@ -1,19 +1,21 @@
 /* Player */
 #include "stage.h"
 
+typedef struct { s32 f0; s32 f4; s32 f8; s16 f12; s16 f14; s16 f16; u16 f18; s16 f20; s16 f22; } Of_player_warp;
 typedef struct { s16 f0; u8 pad0[14]; } Of_button_down_2;
 typedef struct { s8 * f0; u8 pad0[4]; } Of_data_0605963C;
-extern Of_button_down_2 button_down_2[];
 extern Player player;
-extern s16 button_up_2, data_06023430, data_060235E8[], button_b, navigator;
-extern u16 pad_now[], pad_new, data_06069E4E;
-extern PlayerShot player_shots[48];
+extern Of_player_warp player_warp;
+extern u8 data_060283EC[], free_player_shot_count[];
 extern s32 data_0605C978, data_0605EF48;
-extern u8 free_player_shot_count[];
+extern s16 stage, button_c, data_06023526, data_0602356C, button_up_2, data_06023430, data_060235E8[], button_b, navigator;
+extern PlayerShot player_shots[48];
+extern u16 pad_new, pad_now[], data_06069E4E;
+extern Of_button_down_2 button_down_2[];
 extern Of_data_0605963C data_0605963C[];
-extern s32 slAtan(), slSquart(), angles_between(), angles_to_vector(), new_player_effect(), sound_play_at(), new_player_shot(), slCos();
-extern s32 slMulFX(), slSin();
-extern void set_player_animation();
+extern s32 slAtan(), slSquart(), new_player_effect(), new_spark(), angles_to_vector(), slMulFX(), slSquartFX(), sound_play_at(), angles_between();
+extern s32 new_player_shot(), slCos(), slSin();
+extern void memcpy(), set_player_animation();
 
 void direction_to_angles(Vector *x_y_z, s16 *two_angles)
 {
@@ -22,6 +24,220 @@ void direction_to_angles(Vector *x_y_z, s16 *two_angles)
     *two_angles = slAtan(x_y_z->x, x_y_z->z);
     y2 = x_y_z->y;
     two_angles[1] = -slAtan(slSquart((s16)((u32)x_y_z->x >> 16) * (s16)((u32)x_y_z->x >> 16) + (s16)((u32)x_y_z->z >> 16) * (s16)((u32)x_y_z->z >> 16)) * 0x10000, y2);
+}
+
+void init_player(void)
+{
+    s16 values[7][4];
+
+    memcpy(values, data_060283EC, 56);
+    player.flags = -0x7FFF;
+    player.position.z = (player.hit = (player.unknown_04 = (player.unknown_06 = 0)));
+    player.position.y = 0;
+    player.position.x = 0;
+    player.old_position.z = 0;
+    player.old_position.y = 0;
+    player.old_position.x = 0;
+    player.pitch = (player.yaw = (player.roll = (player.tilt = 0)));
+    player.unknown_60 = 0;
+    player.radius = 0;
+    player.camera_height = 0;
+    player.form = 0;
+    player.on_ground = (player.in_air = 0);
+    player.state = 0;
+    player.unknown_9C = (player.sword_frames = (player.weapon_energy = 0));
+    player.charge = (player.charge_ended = 0);
+    player.transforming = 0;
+    player.wanted_speed.z = (player.unknown_A6 = 0);
+    player.wanted_speed.y = 0;
+    player.wanted_speed.x = 0;
+    player.unknown_38.y = (player.unknown_38.z = 0);
+    player.unknown_38.x = 0;
+    player.speed.z = 0;
+    player.speed.y = 0;
+    player.speed.x = 0;
+    player.push.x = (player.push.y = (player.push.z = 0));
+    player.unknown_50 = (player.unknown_54 = (player.kick_back = 0));
+    player.position.x = values[stage][0] * 0x10000;
+    player.position.y = values[stage][1] * 0x10000;
+    player.position.z = values[stage][2] * 0x10000;
+    player.yaw = values[stage][3];
+    player.pitch_turn = (player.yaw_turn = 0);
+    player.acceleration = 0;
+    player.speed_shown = (player.throttle = 0);
+    player.unknown_6C = 0;
+    player.sword_shot = 0;
+    player.points = 0;
+    player.energy_change = (player.unknown_96 = 0);
+    player.blink = (player.hidden = (player.hit_flash = 0));
+    player.homing_shots = 0;
+    player.model = (player.unknown_BE = (player.held_picture = (player.held_frames = 0)));
+    player.unknown_BC = 0x4000;
+    player.wanted_speed.y = data_0605EF48;
+    player.acceleration = data_0605C978;
+    if (!player.acceleration)
+        player.acceleration = 0x8000;
+    player.radius = 16;
+    player.camera_height = 0x2000;
+    player.unknown_D8[6] = 4;
+    player.throttle = 0x80000;
+    set_player_animation(0, 0);
+    player.sword_shot = -1;
+    player.unknown_CE = (player.unknown_CF = (player.unknown_D0 = (player.boss_turn_frames = 0)));
+    player.shot_wait = (player.unknown_D3 = (player.throttle_wait = (player.unknown_D5 = 0)));
+    player.next_form = (player.unknown_D8[0] = (player.unknown_D8[1] = (player.unknown_D8[2] = (player.unknown_D8[3] = (player.unknown_D8[4] = (player.unknown_D8[5] = (player.unknown_D8[6] = 0)))))));
+    player.unknown_D8[7] = (player.unknown_D8[8] = (player.unknown_D8[9] = (player.unknown_D8[10] = (player.unknown_D8[11] = (player.unknown_D8[12] = (player.destroyed = (player.shooting_frames = 0)))))));
+    new_player_effect(10, &player.position, 0, 0);
+    new_spark(5, &player.position, 0, 0);
+    player.jet_flame_shot = new_player_effect(9, &player.position, 0, 0);
+    player_warp.f0 = (player_warp.f4 = (player_warp.f8 = 0));
+    player_warp.f12 = (player_warp.f14 = (player_warp.f16 = 0));
+    player_warp.f18 = (player_warp.f22 = (player_warp.f20 = 0));
+}
+
+s32 player_jump(s16 which, s16 value, s16 *to, s16 *to2)
+{
+    Vector unused;
+    s16 n;
+    s32 result;
+
+    if (!player.in_air) {
+        if (player.animation != 13) {
+            set_player_animation(13, 0);
+            player.frame = -0x8000;
+        }
+        *to = 1;
+        if (value) {
+            if (value * player.unknown_D8[8] < 0)
+                player.unknown_D8[8] = (u32)player.unknown_D8[8] >> 2;
+            n = player.unknown_D8[8] + value * 64;
+            if (value > 0)
+                player.unknown_D8[8] = (n > 256) ? (256) : (n);
+            else
+                player.unknown_D8[8] = (n < -256) ? (-256) : (n);
+        } else if (player.unknown_D8[8] > 0)
+            player.unknown_D8[8] = (player.unknown_D8[8] - 32 >= 0) ? ((s16)(player.unknown_D8[8] - 32)) : (0);
+        else
+            player.unknown_D8[8] = (player.unknown_D8[8] + 32 <= 0) ? ((s16)(player.unknown_D8[8] + 32)) : (0);
+        player.camera_height -= player.unknown_D8[8];
+        if (player.camera_height < 0)
+            player.camera_height = 0;
+        else if (player.camera_height > 0x4000)
+            player.camera_height = 0x4000;
+        if (player.position.y > -0x400000) {
+            n = (player.position.y >> 9) + 0x2000;
+            if (player.camera_height < n)
+                player.camera_height = n;
+        }
+        player.tilt = -((0x2000 - player.camera_height) * 0x2AAA) >> 13;
+        player.unknown_38.x = (player.unknown_38.z = 0);
+        n = (0x1D80 - player.camera_height) / 1280;
+        if (player.frame != n) {
+            player.frame = n;
+            *to = -1;
+        }
+        result = 0;
+        if (which && !(*to2))
+            *to2 = -which * 288;
+    } else {
+        if (!player.jump) {
+            if (player.speed.y > 0) {
+                player.camera_height -= player.unknown_D8[6];
+                if (player.camera_height < 0)
+                    player.camera_height = 0;
+                if (player.unknown_D8[6] <= 1023)
+                    player.unknown_D8[6] <<= 1;
+            }
+            player.tilt = -((0x2000 - player.camera_height) * 0x2AAA) >> 13;
+            if (player.animation != 13) {
+                set_player_animation(13, 0);
+                player.frame = -0x8000;
+            }
+            *to = 1;
+            n = (0x1D80 - player.camera_height) / 1280;
+            if (player.frame != n) {
+                player.frame = n;
+                *to = -1;
+            }
+        } else if (player.speed.y < 0) {
+            if (player.animation != 17)
+                set_player_animation(17, 0);
+        } else if (player.animation != 18) {
+            set_player_animation(18, 0);
+            player.unknown_BE = 58;
+        }
+        player.unknown_38.x = which * 0x40000;
+        player.unknown_38.z = value * 0x40000;
+        player.unknown_06 = 0;
+        result = 2;
+    }
+    return result;
+}
+
+s32 player_fly(void)
+{
+    s16 lag;
+    s32 distance2, distance3, value;
+    Vector place, place2;
+
+    place2.x = slMulFX(player.speed.x, player.speed.x);
+    place2.y = slMulFX(player.speed.y, player.speed.y);
+    place2.z = slMulFX(player.speed.z, player.speed.z);
+    distance3 = (distance2 = slSquartFX(place2.z + (place2.x + place2.y)));
+    player.speed_shown = player.throttle / 1048;
+    if (player.speed_shown > 999)
+        player.speed_shown = 999;
+    if (!((u16)(pad_new & button_c))) {
+        player.throttle = (player.throttle + 0x40000) & 0xC0000;
+        if (!player.throttle)
+            player.throttle = 0x100000;
+        sound_play_at(15, &player.position);
+        player.throttle_wait = 8;
+        if (player.throttle > 0x40000 && player.jet_flame_shot >= 0)
+            player_shots[player.jet_flame_shot].work[0] = 1;
+    } else if (!((u16)(pad_now[0] & button_c)) && !player.throttle_wait)
+        player.throttle += 0x2000;
+    if (player.throttle_wait)
+        player.throttle_wait--;
+    if (player.throttle > 0x100000)
+        player.throttle = 0x40000;
+    angles_to_vector(0x4000 - player.yaw, player.pitch, player.throttle, &place);
+    distance3 = player.throttle - distance3;
+    if (distance3 < 0)
+        distance3 = -distance3;
+    place2.x = player.speed.x - place.x;
+    place2.x = slMulFX(place2.x, place2.x);
+    place2.y = player.speed.y - place.y;
+    place2.y = slMulFX(place2.y, place2.y);
+    place2.z = player.speed.z - place.z;
+    place2.z = slMulFX(place2.z, place2.z);
+    if (slSquartFX(place2.z + (place2.x + place2.y)) - distance3 <= 0x7FFF)
+        if (player.flight_lag > 2048)
+            player.flight_lag -= 1024;
+        else
+            player.flight_lag -= 128;
+    if (player.flight_lag)
+        player.flight_lag -= 32;
+    if (player.flight_lag < 0)
+        player.flight_lag = 0;
+    if (!((u16)(pad_now[0] & data_0602356C)))
+        value = -0xC000;
+    else
+        value = 0;
+    if (!((u16)(pad_now[0] & data_06023526)))
+        value += 0xC000;
+    angles_to_vector(-player.yaw, 0, value, &place2);
+    player.speed.x = (player.speed.x >> 4) * (player.flight_lag + 0x6000 >> 7) >> 4;
+    player.speed.y = (player.speed.y >> 4) * (player.flight_lag + 0x6000 >> 7) >> 4;
+    player.speed.z = (player.speed.z >> 4) * (player.flight_lag + 0x6000 >> 7) >> 4;
+    lag = 0x2000 - player.flight_lag;
+    place.x = ((place.x >> 4) + place2.x) * (s16)(lag >> 7) >> 4;
+    place.y = ((place.y >> 4) + place2.y) * (s16)(lag >> 7) >> 4;
+    place.z = ((place.z >> 4) + place2.z) * (s16)(lag >> 7) >> 4;
+    player.speed.x += place.x;
+    player.speed.y += place.y;
+    player.speed.z += place.z;
+    return distance2;
 }
 
 void player_tap_timer(void)
@@ -309,6 +525,46 @@ void rotate_by_yaw(Vector *place, Vector *place2)
     place2->y = 0;
     product2 = slMulFX(sine, place->x);
     place2->z = product2 + slMulFX(cosine, place->z);
+}
+
+s32 player_animation_step(void)
+{
+    s32 r, frame;
+
+    r = 0;
+    if (player.unknown_B2 < 0)
+        if (player.unknown_B2 < -1)
+            r = 0xFFFF;
+        else {
+            r = 1;
+            player.unknown_B2 = player.unknown_B4;
+        }
+    else if (--player.unknown_B2 <= 0) {
+        r = 1;
+        player.unknown_B2 = player.unknown_B4;
+        if (player.unknown_AA >= 0) {
+            if (player.frame >= 0)
+                player.frame++;
+            else
+                player.frame--;
+            if ((frame = player.frame) < 0)
+                frame = -frame;
+            if (frame >= player.frames)
+                if (player.unknown_AA > 0)
+                    r = 0xFFFF;
+                else
+                    player.frame = 0;
+        } else if (player.frame)
+            if (player.frame > 0)
+                player.frame--;
+            else
+                player.frame++;
+        else {
+            player.frame = 0;
+            r = 0xFFFF;
+        }
+    }
+    return r;
 }
 
 void player_picture_step(void)

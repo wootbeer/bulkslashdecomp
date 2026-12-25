@@ -2,11 +2,141 @@
 #include "stage.h"
 
 extern Object objects[112];
-extern s16 message_wanted, no_new_objects, stage, stage_ending, item_energy, item_weapon, items_made, items_taken;
+extern s16 message_wanted, no_new_objects, stage, stage_ending, navigator, demo, talk_request, item_energy, item_weapon, items_made, items_taken;
+extern u16 navigators_cleared_count;
+extern u8 navigators_cleared[];
 extern Player player;
-extern s32 check_map(), explode_object(), clear_shots(), free_objects_from_kind(), kill_all_objects(), music_fade_out(), music_fade_to();
-extern s32 new_object(), say_line(), start_color_fade(), stop_color_fade(), check_far(), free_object(), slMulFX(), slSin(), sound_play_at_2();
-extern s32 free_object_parts(), put_on_ground();
+extern s32 sound_play_at_2(), slRandom(), slMulFX(), free_object(), check_far(), angles_to_vector(), check_map(), explode_object(), clear_shots();
+extern s32 free_objects_from_kind(), kill_all_objects(), music_fade_out(), music_fade_to(), new_object(), say_line(), start_color_fade();
+extern s32 stop_color_fade(), slSin(), put_on_ground(), free_object_parts();
+
+void obj_explosion(u8 number)
+{
+    struct 
+{ s16 model; s16 color; s16 count; u16 sound; } kinds[5] = { { 0x200, 0x100, 9, 28}, { 0x209, 0x100, 8, 27}, { 0x211, 0x100, 8, 26}, { 0x219, 0x100, 8, 25}, { 0x2B0, 0x1B0, 4, 0}};
+    Vector vector;
+    s32 kind;
+    s16 swap, count;
+
+    if (check_far(&objects[number].position) < 0)
+        free_object(number);
+    if (objects[number].flags > 0) {
+        if (objects[number].argument & 0x70) {
+            objects[number].argument -= 0x10;
+            return;
+        }
+        objects[number].work[29] = objects[number].flags & 0x80;
+        objects[number].flags |= 0x8080;
+        objects[number].hit_by = 0;
+        objects[number].work[6] = objects[number].model;
+        kind = ((objects[number].argument & 0x7F00) >> 12) & 15;
+        objects[number].model = kinds[kind].model;
+        objects[number].work[7] = objects[number].frame;
+        objects[number].frame = 0;
+        objects[number].color = kinds[kind].color | 0x3800;
+        if (!(~objects[number].argument & 0x4000))
+            objects[number].sprite_flags |= 0x200;
+        else
+            objects[number].sprite_flags = slRandom() & 3;
+        if (objects[number].argument >= 0)
+            objects[number].sprite_scale = 0x20000;
+        if (kinds[kind].sound)
+            sound_play_at_2(kinds[kind].sound, &objects[number].position);
+        if (objects[number].argument & 4) {
+            objects[number].speed.x = objects[number].position.x;
+            objects[number].speed.y = objects[number].position.y;
+            objects[number].speed.z = objects[number].position.z;
+        }
+        objects[number].work[24] = kinds[kind].count;
+        swap = ((objects[number].argument & 0xF00) >> 8) + 1;
+        objects[number].work[25] = (objects[number].work[26] = swap);
+        objects[number].work[28] = 0;
+        if (objects[number].argument & 1) {
+            angles_to_vector(objects[number].work[0], objects[number].work[1], objects[number].work[2] << 16, &vector);
+            objects[number].work[16] = vector.x >> 11;
+            objects[number].work[17] = vector.y >> 11;
+            objects[number].work[18] = vector.z >> 11;
+            if (objects[number].argument & 4) {
+                angles_to_vector(objects[number].work[8], objects[number].work[9], objects[number].work[10] << 16, &vector);
+                objects[number].work[20] = vector.x >> 11;
+                objects[number].work[21] = vector.y >> 11;
+                objects[number].work[22] = vector.z >> 11;
+                swap = objects[number].work[16];
+                objects[number].work[16] = objects[number].work[20];
+                objects[number].work[20] = swap;
+                swap = objects[number].work[17];
+                objects[number].work[17] = objects[number].work[21];
+                objects[number].work[21] = swap;
+                swap = objects[number].work[18];
+                objects[number].work[18] = objects[number].work[22];
+                objects[number].work[22] = swap;
+            }
+        }
+        if (objects[number].argument & 2) {
+            objects[number].position.x += slMulFX(slRandom(), (objects[number].work[3] << 16) * 2) - (objects[number].work[3] << 16);
+            objects[number].position.y += slMulFX(slRandom(), (objects[number].work[4] << 16) * 2) - (objects[number].work[4] << 16);
+            objects[number].position.z += slMulFX(slRandom(), (objects[number].work[5] << 16) * 2) - (objects[number].work[5] << 16);
+            if (objects[number].argument & 4) {
+                objects[number].speed.x += slMulFX(slRandom(), (objects[number].work[11] << 16) * 2) - (objects[number].work[11] << 16);
+                objects[number].speed.y += slMulFX(slRandom(), (objects[number].work[12] << 16) * 2) - (objects[number].work[12] << 16);
+                objects[number].speed.z += slMulFX(slRandom(), (objects[number].work[13] << 16) * 2) - (objects[number].work[13] << 16);
+            }
+        }
+    } else {
+        if (objects[number].argument & 1 && !objects[number].work[28]) {
+            objects[number].position.x += objects[number].work[16] << 11;
+            objects[number].position.y += objects[number].work[17] << 11;
+            objects[number].position.z += objects[number].work[18] << 11;
+            if (objects[number].argument & 4) {
+                objects[number].speed.x += objects[number].work[20] << 11;
+                objects[number].speed.y += objects[number].work[21] << 11;
+                objects[number].speed.z += objects[number].work[22] << 11;
+            }
+        }
+        if (objects[number].argument & 4) {
+            vector.x = objects[number].position.x;
+            vector.y = objects[number].position.y;
+            vector.z = objects[number].position.z;
+            objects[number].position.x = objects[number].speed.x;
+            objects[number].position.y = objects[number].speed.y;
+            objects[number].position.z = objects[number].speed.z;
+            objects[number].speed.x = vector.x;
+            objects[number].speed.y = vector.y;
+            objects[number].speed.z = vector.z;
+        }
+        if (objects[number].argument & 8) {
+            swap = objects[number].model;
+            objects[number].model = objects[number].work[6];
+            objects[number].work[6] = swap;
+            swap = objects[number].frame;
+            objects[number].frame = objects[number].work[7];
+            objects[number].work[7] = swap;
+            if (!objects[number].work[28]) {
+                objects[number].flags &= ~0x80;
+                objects[number].flags |= objects[number].work[29];
+            } else
+                objects[number].flags |= 0x80;
+        }
+        count = objects[number].work[25]--;
+        if (!count) {
+            if (objects[number].argument & 8 && !objects[number].work[28])
+                objects[number].work[7]++;
+            else
+                objects[number].frame++;
+            objects[number].work[25] = objects[number].work[26];
+            objects[number].work[24]--;
+            if (!objects[number].work[24])
+                if ((s8)objects[number].argument < 0) {
+                    objects[number].flags &= 0x7FFF;
+                    objects[number].kind = 24;
+                    objects[number].argument = objects[number].work[14];
+                    objects[number].number |= 0x8000;
+                } else
+                    free_object(number);
+        }
+        objects[number].work[28] = ~objects[number].work[28];
+    }
+}
 
 void obj_falling(u8 object)
 {
@@ -63,6 +193,58 @@ void obj_boss_start(u8 object)
             }
             break;
         }
+    }
+}
+
+void obj_navigator(u8 number)
+{
+    s16 light = objects[number].after;
+
+    if (objects[number].flags > 0) {
+        if (!demo) {
+            if (navigator == stage || navigators_cleared[stage]) {
+                free_object_parts(number);
+                return;
+            }
+            if (stage == 6 && navigators_cleared_count != 6) {
+                free_object_parts(number);
+                return;
+            }
+        } else if (navigator == stage) {
+            free_object_parts(number);
+            return;
+        }
+        objects[number].flags |= 0x8780;
+        objects[number].hit_by |= 128;
+        if (stage != 6)
+            put_on_ground(number);
+        objects[number].position.y -= 0x180000;
+        objects[number].shape = 0;
+        objects[number].radius = 16;
+        objects[number].model = 649;
+        objects[number].color = 0x39A0;
+        objects[number].damage = 0;
+        objects[number].life = 1;
+        objects[light].flags |= 128;
+        objects[light].position.x = 0;
+        objects[light].position.y = -0x300000;
+        objects[light].position.z = 0;
+        objects[light].shape = 0;
+        objects[light].radius = 48;
+        objects[light].model = 659;
+        objects[light].color = 0x39A0;
+        objects[light].sprite_scale = 0x18000;
+        objects[number].work[1] = 0;
+        return;
+    }
+    if (check_far(&objects[number].position) < 0 || !objects[number].life)
+        free_object_parts(number);
+    objects[light].position.y = slMulFX(slSin(objects[number].work[1]), 0x40000) - 0x300000;
+    objects[number].work[1] += 1024;
+    if ((s8)objects[number].hit < 0) {
+        talk_request = 1;
+        objects[number].number = 0;
+        free_object_parts(number);
     }
 }
 
@@ -321,5 +503,62 @@ void obj_bomb_flash(s8 object)
         if (objects[object].sprite_scale <= 0)
             objects[object].flags = 0;
         break;
+    }
+}
+
+void obj_debris(s8 number)
+{
+    Vector unused;
+
+    if (objects[number].flags > 0) {
+        objects[number].flags |= 0x8040;
+        objects[number].shape = 0;
+        objects[number].radius = 512;
+        objects[number].turn_order = 7;
+        objects[number].angle.y = slRandom();
+        objects[number].angle.z = slRandom();
+        if (!objects[number].argument) {
+            objects[number].model = 22;
+            objects[number].scale.x = 0;
+            objects[number].work[31] = slRandom();
+            if (objects[number].work[31] & 1)
+                objects[number].work[2] = -1024;
+            else
+                objects[number].work[2] = 1024;
+            if (objects[number].work[31] & 2)
+                objects[number].work[3] = -1024;
+            else
+                objects[number].work[3] = 1024;
+            objects[number].work[1] = 64;
+        } else {
+            objects[number].model = 23;
+            angles_to_vector(objects[number].angle.y, objects[number].angle.z, 0x200000, &objects[number].speed);
+            objects[number].work[1] = 8;
+        }
+    } else {
+        if (!objects[number].argument) {
+            if (objects[number].scale.x < 0x20000)
+                objects[number].scale.x += 0x2000;
+            if (objects[number].work[31] & 1)
+                objects[number].work[2] += 16;
+            else
+                objects[number].work[2] -= 16;
+            if (objects[number].work[31] & 2)
+                objects[number].work[3] += 16;
+            else
+                objects[number].work[3] -= 16;
+            objects[number].angle.y += objects[number].work[2];
+            objects[number].angle.z += objects[number].work[3];
+        } else {
+            objects[number].position.x += objects[number].speed.x;
+            objects[number].position.y += objects[number].speed.y;
+            objects[number].position.z += objects[number].speed.z;
+        }
+        if (!objects[number].work[1]) {
+            objects[number].scale.z -= 0x4000;
+            if (objects[number].scale.z <= 0)
+                free_object_parts(number);
+        } else
+            objects[number].work[1]--;
     }
 }

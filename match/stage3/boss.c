@@ -2,20 +2,19 @@
 #include "stage.h"
 
 typedef struct { s32 x[4]; } Block16;
-typedef struct { s16 unknown_00[49]; Point aim; s16 unknown_64[6]; } ShotAim;
-typedef struct { u16 f0; } Of_strength;
-extern s32 explode_object(), new_object();
-extern s32 angles_to_vector(), check_far(), check_map(), distance_to_player(), get_angles_to_player(), slRandom(), turn_angle();
 extern Object objects[112];
 extern s16 boss_pose_angles[][27];
 extern FIXED boss_pose_places[][24];
-extern u8 WORK_RAM_LOW[];
 extern Shot shots[64];
 extern u16 strength;
 extern s32 clear_gauge(), draw_gauge(), slDivFX(), slMulFX(), new_object(), explode_object(), free_object_parts(), slAtan(), slSquart();
+extern s32 get_map_height(), angles_to_vector(), new_shot(), slRandom(), check_far(), check_map(), distance_to_player(), get_angles_to_player();
+extern s32 turn_angle();
 extern void cut_part();
 
-void draw_boss_gauge(s32 object, s32 value)
+void draw_boss_gauge(object, value)
+    s32 object;
+    s32 value;
 {
     struct 
 { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; u8 pad1[2]; s32 f12; } values;
@@ -31,7 +30,9 @@ void draw_boss_gauge(s32 object, s32 value)
         clear_gauge(*((Block16 *)(&values)));
 }
 
-void boss_set_pose(s32 object, s32 pose)
+void boss_set_pose(object, pose)
+    s32 object;
+    s32 pose;
 {
     FIXED *place;
     s16 *angle;
@@ -55,7 +56,8 @@ void boss_set_pose(s32 object, s32 pose)
     }
 }
 
-void boss_keep_pose(s32 object)
+void boss_keep_pose(object)
+    s32 object;
 {
     s32 i;
 
@@ -103,7 +105,8 @@ void boss_blend_pose(s32 object, s32 pose, s32 part)
     }
 }
 
-void boss_pose_task(s32 number)
+void boss_pose_task(number)
+    s32 number;
 {
     if ((objects[number].work[16] | objects[number].work[17]) >= 0) {
         if (!objects[number].work[17])
@@ -127,10 +130,33 @@ void boss_pose_task(s32 number)
     }
 }
 
-void boss_clear_pose(s32 number)
+void boss_clear_pose(number)
+    s32 number;
 {
     objects[number].work[17] = (objects[number].work[18] = 0);
     objects[number].work[20] = (objects[number].work[21] = -1);
+}
+
+void step_two_angles(ANGLE *angles, ANGLE *wanted, s16 limit)
+{
+    s32 turn;
+
+    turn = wanted[0];
+    turn = (s16)(turn - angles[0]);
+    if (turn >= 0)
+        angles[0] += (turn > limit) ? (limit) : (turn);
+    else
+        angles[0] += (turn < -limit) ? (-limit) : (turn);
+    turn = wanted[1] - angles[1];
+    if (turn >= 0) {
+        angles[1] += (turn > limit) ? (limit) : (turn);
+        if (angles[1] > 0x2000)
+            angles[1] = 0x2000;
+    } else {
+        angles[1] += (turn < -limit) ? (-limit) : (turn);
+        if (angles[1] < -0x2000)
+            angles[1] = -0x2000;
+    }
 }
 
 void boss_fire_part(s32 part, s32 side, s32 step)
@@ -155,7 +181,9 @@ void boss_fire_part(s32 part, s32 side, s32 step)
         }
 }
 
-s32 boss_lose_part(s32 object, s32 part)
+s32 boss_lose_part(object, part)
+    s32 object;
+    s32 part;
 {
     s16 turns[3][4] = {{3, 0, 0, 512}, {1, 256, 0, 0}, {1, -256, 0, 0}};
     s32 side;
@@ -230,6 +258,165 @@ void obj_boss_falling_part(u8 object)
         objects[object].position.x += objects[object].speed.x;
         objects[object].position.y += objects[object].speed.y;
         objects[object].position.z += objects[object].speed.z;
+    }
+}
+
+void obj_boss_pillars(u8 object)
+{
+    s16 part, value, height;
+    s32 scale, size;
+    Vector place;
+
+    if (objects[object].flags >= 0) {
+        objects[object].flags |= 0x8000;
+        value = 0;
+        part = object;
+        do {
+            objects[part].matrix_flags |= 0x8080;
+            objects[part].hit_by |= 0x8080;
+            objects[part].turn_order = 2;
+            objects[part].shape = 1;
+            objects[part].life = -1;
+            objects[part].damage = 256;
+            objects[part].position.y = 0;
+            objects[part].radius = 96;
+            objects[part].height = 0;
+            objects[part].model = 105;
+            objects[part].scale.y = 1024;
+            objects[part].scale.x = (objects[part].scale.z = 0x20000);
+            objects[part].angle.y = (objects[part].work[0] = value);
+            value += 0x2000;
+        } while ((part = objects[part].after) >= 0);
+        objects[object].speed.x = objects[object].position.x;
+        objects[object].speed.y = objects[object].position.y;
+        objects[object].speed.z = objects[object].position.z;
+    }
+    part = object;
+    switch (objects[object].step) {
+    case 0:
+        scale = objects[part].scale.y;
+        if (scale <= 0x1FFFF)
+            scale += 0x1000;
+        size = slMulFX(0xE00000, scale);
+        do {
+            objects[part].scale.y = scale;
+            objects[part].height = (u32)size >> 16;
+            objects[part].offset.y = size;
+        } while ((part = objects[part].after) >= 0);
+        if (objects[object].age > 64) {
+            objects[object].step++;
+            objects[object].age = 0;
+        }
+        break;
+    case 1:
+        scale = objects[object].scale.x - 0x1000;
+        size = slMulFX(0x300000, scale);
+        do {
+            objects[part].scale.x = (objects[part].scale.z = scale);
+            objects[part].radius = (u32)size >> 16;
+        } while ((part = objects[part].after) >= 0);
+        if (scale <= 1023)
+            objects[object].age = 0xFFFF;
+        break;
+    }
+    objects[object].work[1] += 8;
+    part = object;
+    do {
+        objects[part].work[0] += 512;
+        angles_to_vector(objects[part].work[0], 0, objects[object].work[1] << 16, &place);
+        objects[part].position.x = objects[object].speed.x + place.x;
+        objects[part].position.z = objects[object].speed.z + place.z;
+        objects[part].angle.y += 0x1000;
+        height = get_map_height(&objects[part].position);
+        scale = (height & 0x7F00) >> 4;
+        scale += (height & 127) << 4;
+        scale <<= 16;
+        objects[part].position.y = -(scale + objects[part].offset.y);
+    } while ((part = objects[part].after) >= 0);
+    if (objects[object].age == 0xFFFF)
+        free_object_parts(object);
+    if (!objects[object].life)
+        free_object_parts(object);
+}
+
+void obj_boss_pod(u8 object)
+{
+    Vector unused;
+    s32 i, angle;
+
+    if (objects[object].flags >= 0) {
+        objects[object].flags |= 0x8040;
+        objects[object].hit_by |= 0x8000;
+        objects[object].turn_order = 13;
+        objects[object].shape = 0;
+        objects[object].life = 192;
+        objects[object].points = 30;
+        objects[object].radius = 32;
+        objects[object].height = 120;
+        objects[object].model = 111;
+        objects[object].unknown_7A = 0;
+    }
+    if (!objects[object].life)
+        objects[object].work[15] = 1;
+    switch (objects[object].step) {
+    case 0:
+        if (!objects[object].unknown_7A) {
+            objects[object].age = 0;
+            objects[object].unknown_7A++;
+        }
+        i = objects[object].work[0];
+        objects[object].position.x = objects[i].matrix.place.x;
+        objects[object].position.y = objects[i].matrix.place.y;
+        objects[object].position.z = objects[i].matrix.place.z;
+        i = objects[i].root;
+        objects[object].angle.y = objects[i].angle.y;
+        objects[object].angle.z = objects[i].angle.z;
+        if (objects[object].age > objects[object].argument) {
+            objects[object].step++;
+            objects[object].unknown_7A = 0;
+        }
+        break;
+    case 1:
+        if (!objects[object].unknown_7A) {
+            objects[object].age = 0;
+            objects[object].unknown_7A++;
+        }
+        angles_to_vector(objects[object].angle.y, objects[object].angle.z, 0x100000, &objects[object].speed);
+        if (objects[object].angle.z <= 0x3FFF) {
+            objects[object].angle.z += 256;
+            if (objects[object].angle.z > 0x4000)
+                objects[object].angle.z = 0x4000;
+        }
+        if (objects[object].work[1])
+            i = 256;
+        else
+            i = -256;
+        objects[object].angle.y += i;
+        objects[object].position.x += objects[object].speed.x;
+        objects[object].position.y += objects[object].speed.y;
+        objects[object].position.z += objects[object].speed.z;
+        if (objects[object].age > 40) {
+            objects[object].step++;
+            objects[object].unknown_7A = 0;
+        }
+        break;
+    case 2:
+        if (!objects[object].unknown_7A) {
+            objects[object].age = 0;
+            objects[object].unknown_7A++;
+        }
+        objects[object].angle.x += 0x1000;
+        if (!(objects[object].age & 7)) {
+            angle = slRandom();
+            new_shot(1, &objects[object].position, 0x1808, angle, slRandom());
+        }
+        if (objects[object].age > 128)
+            objects[object].work[15] = 1;
+        break;
+    }
+    if (objects[object].work[15]) {
+        objects[object].argument = 256;
+        explode_object(object);
     }
 }
 
