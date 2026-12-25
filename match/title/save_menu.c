@@ -3,12 +3,12 @@
 
 typedef struct { s8 f0[8]; } Of_save_levels;
 /* 13 of 276 words differ of 350 bytes,  */
-extern u16 menu_pad_now, save_pad_before;
 extern s16 menu_choice, current_save, data_060FFD50, data_060FFD52, data_060FFD54, data_060FFD56, save_message_shown;
 extern u8 data_0602B054[], data_0602FE10[], data_0602FE24[], data_0602FE5C[], data_0602FE7C[], data_0602FEAC[];
 extern s32 data_060FFD30, data_060FFD34, data_060FFD40, data_060FFD44, save_scores[];
 extern s8 save_levels[][8];
 extern SaveFile save_files[];
+extern u16 menu_pad_now, save_pad_before;
 extern s32 clear_screens(), color_fade_task(), draw_kanji_text(), fill_text(), send_palettes(), slDynamicFrame(), slScrAutoDisp(), text_at();
 extern s32 start_color_offset_fade(), menu_frame(), find_saves(), load_game(), save_game(), save_menu_step(), set_current_save();
 extern void draw_save_menu(), read_all_saves(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slMapNbg0(), slMapNbg1(), slPageNbg0(), slPageNbg1();

@@ -2,9 +2,8 @@
 #include "menu.h"
 
 typedef struct { s16 status; u16 device, unknown_4, unknown_6; } SaveFile;
-extern u16 menu_pad_now, save_pad_before;
-extern s16 save_message_shown, menu_pad_now, menu_frames, gallery_count, current_save, menu_choice;
-extern u16 menu_pad_new;
+extern s16 save_message_shown, menu_frames, current_save, menu_choice;
+extern u16 menu_pad_now, menu_pad_new, save_pad_before;
 extern SaveFile save_files[];
 extern s32 sound_play(), save_game(), reset_save(), read_menu_pad(), load_game();
 extern void show_save_message(), hide_save_message(), draw_save_frame();
@@ -44,7 +43,7 @@ s32 save_menu_step(void)
             save_message_shown = 0;
         }
     }
-    pad = menu_pad_now;
+    pad = *((s16 *)(&menu_pad_now));
     pressed = menu_pad_new;
     *((s16 *)(&save_pad_before)) = pad;
     if (save_message_shown) {

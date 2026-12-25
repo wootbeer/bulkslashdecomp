@@ -1,20 +1,16 @@
 /* Voice task more */
 #include "game.h"
 
-typedef struct { s32 f0; s32 f4; s32 f8; s32 f12; } Of_voice_list;
-typedef struct { s32 f0; s32 f4; } Of_data_06021A50;
 typedef struct { s32 start, sectors, size, samples; } Voice;
 typedef struct { s32 volume, pan; } SoundMap;
-extern s16 sound_map, voice_playing, voice_reading, voice_starting, voice_step;
-extern u16 data_06023B34, voice_number;
-extern s32 voice_file, voice_left, voice_samples, voice_samples_played;
 extern void *volatile voice_pcm;
 extern void *PCM_CreateMemHandle();
 extern Voice voice_list[];
 extern SoundMap data_06021A50[];
-extern s32 data_06023F20[];
+extern s32 data_06023F20[], voice_file, voice_left, voice_samples, voice_samples_played;
 extern s8 data_060FFC12;
-extern s16 voice_wait;
+extern s16 sound_map, voice_playing, voice_reading, voice_starting, voice_step, voice_wait;
+extern u16 data_06023B34, voice_number;
 extern u32 voice_bytes_read;
 extern s32 GFS_Fread(), GFS_NwCdRead(), GFS_NwExecOne(), GFS_NwFread(), GFS_NwStop(), GFS_Seek(), PCM_GetPlayStatus(), PCM_GetTime();
 extern void GFS_NwGetStat(), PCM_DestroyMemHandle(), PCM_NotifyWriteSize(), PCM_SetVolume(), PCM_Start(), PCM_Stop(), voice_pcm_task();

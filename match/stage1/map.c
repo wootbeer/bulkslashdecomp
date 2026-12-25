@@ -20,7 +20,8 @@ extern void load_map_square(), follow_map(), slLoadMatrix(), slTranslate(), slCu
 extern void slLoadTranslate(), slLookR(), slRotX(), slScale(), slScrMatConv(), slScrMatSet(), slUnitMatrix(), sl16MapRA();
 extern s32 slAtan(), slSquart(), slConvert3Dto2D(), slCos(), slMulFX(), place_objects_around();
 
-s32 get_ground_type(Vector *at)
+s32 get_ground_type(at)
+    Vector *at;
 {
     s8 *types = (s8 *) 0x26C000;
     s32 x, z;
@@ -36,7 +37,8 @@ s32 get_ground_type(Vector *at)
     return data_0605C9C4;
 }
 
-s32 check_off_map(Vector *position)
+s32 check_off_map(position)
+    Vector *position;
 {
     s32 result;
 

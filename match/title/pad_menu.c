@@ -3,8 +3,6 @@
 
 extern s16 menu_choice, data_06036760[], data_06036780[], data_060FFD50, data_060FFD52, data_060FFD54, data_060FFD56, pad_type, menu_pad_new;
 extern s16 menu_frames;
-extern u8 data_06028074[], data_0602807C[], data_06028084[], data_0602808C[], data_06028094[], data_0602809C[], data_060280A4[], data_060280B4[];
-extern u8 data_060280C0[], data_060280C8[], data_060280D0[], data_060280D8[], data_060280E0[];
 extern s32 data_060FFD30, data_060FFD34, data_060FFD40, data_060FFD44;
 extern s32 clear_screens(), color_fade_task(), draw_kanji_text(), fill_text(), new_part(), send_palettes(), slDynamicFrame(), slScrAutoDisp();
 extern s32 start_color_fade(), sound_play(), read_menu_pad(), cd_music_fade_out(), cd_music_stop(), menu_frame(), start_color_offset_fade();

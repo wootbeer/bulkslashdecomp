@@ -1,7 +1,7 @@
 /* Kanji */
 #include "menu.h"
 
-extern u8 WORK_RAM_LOW[];
+
 
 void kanji_place(s32 *to, s32 *to2)
 {

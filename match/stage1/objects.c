@@ -15,7 +15,7 @@ extern Of_data_0605A42C data_0605A42C[];
 extern s32 rotate_matrix(), slGetMatrix(), slPopMatrix(), slPushMatrix(), slDivFX(), slSquart(), slMulFX(), add_object_parts(), slRandom();
 extern s32 get_map_height(), slAtan(), slSquartFX(), slCos(), slSin(), slCalcPoint(), slPushUnitMatrix();
 extern void slGetTranslate(), slLoadMatrix(), slLoadTranslate(), slMultiMatrix(), slTranslate(), slUnitAngle(), slUnitMatrix();
-extern void direction_to_player(), slRotY();
+extern void direction_to_player(), slRotY(), place_objects();
 
 void init_objects(void)
 {
@@ -929,5 +929,19 @@ void flyby_task(void)
         }
         data_0605F79A++;
         break;
+    }
+}
+
+void place_objects_around(void)
+{
+    s32 x, z, i, j;
+
+    if (!no_new_objects) {
+        x = (s16)(((player.position.x >> 16) & 0xFE00) / 512) & 31;
+        z = (s16)(((player.position.z >> 16) & 0xFE00) / 512) & 31;
+        for (j = -2; j <= 2; j++) {
+            for (i = -2; i <= 2; i++)
+                place_objects((u16)((x + i) & 31), (u16)((z + j) & 31));
+        }
     }
 }

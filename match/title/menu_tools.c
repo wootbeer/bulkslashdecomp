@@ -2,10 +2,9 @@
 #include "menu.h"
 
 extern u16 menu_pad_history[]; extern s16 menu_pad_history_at; extern u16 menu_pad_new; extern u8 pads_connected; typedef struct { u8 id, x; u16 data; u8 y[4]; } PadData; extern PadData *pads;
-extern void slRotX(), slRotY(), slRotZ();
 extern s16 data_060FFCE2, data_060FFD90, data_060FFD92, data_060FFDAC, data_060FFDD0, menu_frames;
 extern s32 clear_color_fades(), color_fade_task(), init_parts(), send_palettes(), draw_parts(), part_task(), sound_task(), voice_task_2();
-extern void clear_menu_pad(), set_window_1(), set_window_2(), slSynch();
+extern void clear_menu_pad(), set_window_1(), set_window_2(), slSynch(), slRotX(), slRotY(), slRotZ();
 
 void clear_screens(void)
 {

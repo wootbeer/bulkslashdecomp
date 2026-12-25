@@ -3,20 +3,20 @@
 
 typedef struct { s16 character, line, lines, stop, unknown_8, unknown_A, wait; } StaffRoll;
 typedef struct { s16 unknown_0, unknown_2, choice; } Menu;
-extern u8 data_060B0000[], VDP2_CRAM[], VDP2_VRAM[], data_06028EC4[], staff_roll_lengths[], staff_roll_columns[], WORK_RAM_LOW[], data_060279B8[];
+extern u8 data_060B0000[], VDP2_CRAM[], VDP2_VRAM[], data_06028EC4[], staff_roll_lengths[], staff_roll_columns[], WORK_RAM_LOW[];
 extern u8 navigators_cleared[];
 extern s8 data_060FFC12, data_06014F83;
 extern s32 data_060FFC3C, data_060FFD30, data_060FFD34, data_060FFC68;
 extern s16 ending_result, next_program, staff_roll_wait[], data_06014F88[], data_06014F82, navigator, navigator_level, data_060AEA96, menu_frames;
-extern s16 stage, data_06014F84, data_06014F86, data_06014F8C, data_06014F80[];
+extern s16 stage, data_06014F84, data_06014F86, data_06014F8C;
 extern StaffRoll data_06014F7C;
 extern Part parts[64];
 extern u16 stages_cleared;
 extern s32 ending_loop(), clear_screens(), draw_staff_kanji(), fill_text(), slScrAutoDisp(), cd_music_fade_out(), cd_music_stop();
 extern s32 cd_music_task(), draw_movie(), menu_frame(), cd_music_play(), play_ending_movie(), soft_reset_asked(), start_color_offset_fade();
 extern s32 slMulFX(), slCos(), slSin();
-extern void free(), slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slPriority(), slScrTransparent(), slSynch();
-extern void slTVOff(), draw_kanji(), staff_roll_line(), slTVOn(), memcpy();
+extern void slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slPriority(), slScrTransparent(), slSynch(), slTVOff();
+extern void draw_kanji(), staff_roll_line(), slTVOn();
 
 void run_ending(void)
 {

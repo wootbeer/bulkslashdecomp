@@ -1,9 +1,6 @@
 /* Voice task */
 #include "game.h"
 
-typedef struct { s32 f0; s32 f4; s32 f8; s32 f12; } Of_voice_list;
-typedef struct { s32 f0; u8 pad0[168]; s32 f172; } Of_data_060B8000;
-typedef struct { s32 x[2]; } Block8;
 typedef struct { s32 start, size, samples, unknown_C; } Voice;
 extern s32 volatile voice_pcm;
 extern Voice voice_list[];

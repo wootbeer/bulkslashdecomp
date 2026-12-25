@@ -1,15 +1,15 @@
 /* Parts */
 #include "menu.h"
 
-typedef struct { s32 x[3]; } Block12;
-extern s16 data_06039020[], data_060FFC70;
+typedef struct { u16 picture, flags, color, gouraud, mode; } Sprite;
+extern s16 data_06039020[], data_060366D0[], data_060FFC70;
 extern Part parts[64];
 extern u8 free_part_count;
 extern s8 free_parts[], part_counts[];
 extern s32 part_routines[];
 extern void slUnitMatrix(), slUnitAngle(), slTranslate(), slMultiMatrix(), slLoadTranslate(), slLoadMatrix(), slGetTranslate(), slGetMatrix();
-extern void draw_part();
-extern s32 slPushMatrix(), slPopMatrix(), rotate_matrix(), slWindow();
+extern void slScale(), slDispSprite();
+extern s32 slPushMatrix(), slPopMatrix(), rotate_matrix(), slPutSprite(), slPutPolygonS(), slConvert3Dto2D(), slWindow();
 
 void set_window_1(s16 left, s16 top, s16 right, s16 bottom, s16 middle_x, s16 y)
 {
@@ -238,6 +238,63 @@ s32 new_part_of(u8 kind, Vector *place, u16 argument, u8 from_end, u8 count)
             free_parts[i] = free_parts[at++];
     }
     return first;
+}
+
+void draw_part(s8 number)
+{
+    FIXED place[12];
+    s32 on_screen[2];
+    s32 *models;
+    s32 *p;
+    Sprite sprite;
+    s32 model, shape;
+
+    while (number >= 0) {
+        if (parts[number].hidden >= 0) {
+            slUnitMatrix(0);
+            if ((s8)parts[number].flags < 0) {
+                place[0] = parts[number].matrix.place.x + parts[number].offset.x;
+                place[1] = parts[number].matrix.place.y + parts[number].offset.y;
+                place[2] = parts[number].matrix.place.z + parts[number].offset.z;
+                place[3] = parts[number].sprite_scale;
+                sprite.picture = parts[number].model + parts[number].frame;
+                sprite.flags = ((parts[number].sprite_flags & 4) << 6) | 0x1080;
+                sprite.color = parts[number].color;
+                sprite.gouraud = 0;
+                sprite.mode = data_060366D0[((u16)parts[number].sprite_flags >> 8) & 15] | ((parts[number].sprite_flags & 3) << 4) | 2;
+                switch (parts[number].draw_flags & 0x300) {
+                case 0:
+                    slPutSprite(place, &sprite, parts[number].sprite_angle);
+                    break;
+                case 0x100:
+                    place[2] = slConvert3Dto2D(place, on_screen);
+                    place[0] = on_screen[0] << 16;
+                    place[1] = on_screen[1] << 16;
+                    slDispSprite(place, &sprite, parts[number].sprite_angle);
+                    break;
+                case 0x200:
+                    place[3] = -place[3];
+                    slDispSprite(place, &sprite, parts[number].sprite_angle);
+                    break;
+                case 0x300:
+                    slDispSprite(place, &sprite, parts[number].sprite_angle);
+                    break;
+                }
+            } else {
+                slMultiMatrix(&parts[number].matrix);
+                slTranslate(parts[number].offset.x, parts[number].offset.y, parts[number].offset.z);
+                slScale(parts[number].scale.x, parts[number].scale.y, parts[number].scale.z);
+                model = parts[number].model + parts[number].frame;
+                p = &((s32 *)0x06056000)[model];
+                if (parts[number].flags & 0x800)
+                    shape = ((s32 *)0x06056000)[model];
+                else
+                    shape = *p;
+                slPutPolygonS(shape);
+            }
+        }
+        number = parts[number].after;
+    }
 }
 
 void draw_parts(void)
