@@ -56,6 +56,7 @@ u32 slPopMatrix(void)
 {
     if (r8s(DEPTH) <= 0)
         return 0;
+    objects_drawn();
     w8u(DEPTH, r8u(DEPTH) - 1u);
     w32u(SGL + 28, MATRIX - 48);
     return 1;

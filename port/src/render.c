@@ -22,12 +22,15 @@ typedef struct {
 
 static SDL_GPUDevice *gpu;
 static SDL_Window *window;
-static SDL_GPUGraphicsPipeline *quad_pipeline, *shadow_pipeline, *screen_pipeline, *copy_pipeline;
+static SDL_GPUGraphicsPipeline *quad_pipeline, *shadow_pipeline, *screen_pipeline, *smaller_pipeline, *menu_pipeline, *copy_pipeline;
 static SDL_GPUBuffer *vdp1_buffer, *vdp2_buffer, *rest_buffer, *vertex_buffer;
 static SDL_GPUTransferBuffer *upload;
-static SDL_GPUTexture *targets[3], *output;
+static SDL_GPUTexture *targets[3], *drawn, *output, *menu_texture;     /* drawn: with `sampling` dots for each of output's */
 static SDL_GPUSampler *sampler;
-static int width, height;               /* of the pictures */
+static int width, height, sampling;     /* width and height: of the output */
+static int alone_width, alone_height;   /* without a window */
+static int fresh;                       /* the game made something new since the last picture */
+static float part;                      /* the way from the frame before to this one, 0 to 1 */
 static Vertex *vertices;
 static int vertex_count, vertex_room, buffer_room;
 static Batch *batches;
@@ -118,7 +121,7 @@ static void make_quad_pipelines(void)
     SDL_ReleaseGPUShader(gpu, f);
 }
 
-static SDL_GPUGraphicsPipeline *screen_wide(SDL_GPUShader *f, SDL_GPUTextureFormat format)
+static SDL_GPUGraphicsPipeline *screen_wide(SDL_GPUShader *f, SDL_GPUTextureFormat format, int over)
 {
     SDL_GPUGraphicsPipelineCreateInfo info;
     SDL_GPUColorTargetDescription to;
@@ -128,6 +131,14 @@ static SDL_GPUGraphicsPipeline *screen_wide(SDL_GPUShader *f, SDL_GPUTextureForm
     SDL_zero(info);
     SDL_zero(to);
     to.format = format;
+    if (over) {                             /* what is there shows through it */
+        to.blend_state.enable_blend = true;
+        to.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+        to.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        to.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        to.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        to.blend_state.color_blend_op = to.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    }
     info.vertex_shader = v;
     info.fragment_shader = f;
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
@@ -139,21 +150,25 @@ static SDL_GPUGraphicsPipeline *screen_wide(SDL_GPUShader *f, SDL_GPUTextureForm
     return made;
 }
 
-int render_init(SDL_Window *w)
+int render_init(SDL_Window *w, int without_x, int without_y)
 {
     SDL_GPUSamplerCreateInfo nearest;
     SDL_GPUTransferBufferCreateInfo t;
 
     window = w;
+    alone_width = without_x;
+    alone_height = without_y;
     gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV, false, NULL);
     if (!gpu)
         return 0;
     if (window && !SDL_ClaimWindowForGPUDevice(gpu, window))
         return 0;
     make_quad_pipelines();
-    screen_pipeline = screen_wide(SHADER(vdp2_frag, 1, 3, 3, 1), output_format);
+    screen_pipeline = screen_wide(SHADER(vdp2_frag, 1, 3, 3, 1), output_format, 0);
+    smaller_pipeline = screen_wide(SHADER(smaller_frag, 1, 1, 0, 1), output_format, 0);
+    menu_pipeline = screen_wide(SHADER(copy_frag, 1, 1, 0, 0), output_format, 1);
     if (window)
-        copy_pipeline = screen_wide(SHADER(copy_frag, 1, 1, 0, 0), SDL_GetGPUSwapchainTextureFormat(gpu, window));
+        copy_pipeline = screen_wide(SHADER(copy_frag, 1, 1, 0, 0), SDL_GetGPUSwapchainTextureFormat(gpu, window), 0);
     SDL_zero(nearest);
     nearest.address_mode_u = nearest.address_mode_v = nearest.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     sampler = check(SDL_CreateGPUSampler(gpu, &nearest), "The graphics card can't draw this");
@@ -167,7 +182,7 @@ int render_init(SDL_Window *w)
     return 1;
 }
 
-static SDL_GPUTexture *picture(SDL_GPUTextureFormat format)
+static SDL_GPUTexture *picture(SDL_GPUTextureFormat format, int times)
 {
     SDL_GPUTextureCreateInfo info;
 
@@ -175,26 +190,31 @@ static SDL_GPUTexture *picture(SDL_GPUTextureFormat format)
     info.type = SDL_GPU_TEXTURETYPE_2D;
     info.format = format;
     info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    info.width = (Uint32)width;
-    info.height = (Uint32)height;
+    info.width = (Uint32)(width * times);
+    info.height = (Uint32)(height * times);
     info.layer_count_or_depth = info.num_levels = 1;
     return check(SDL_CreateGPUTexture(gpu, &info), "Not enough video memory");
 }
 
 static void set_size(int w, int h)
 {
-    int i;
+    int i, times = settings.sampling;
 
-    if (w < 1 || h < 1 || (w == width && h == height))
+    while (times > 1 && (w * times > 16384 || h * times > 16384))
+        times--;
+    if (w < 1 || h < 1 || (w == width && h == height && times == sampling))
         return;
     width = w;
     height = h;
+    sampling = times;
     for (i = 0; i < 3; i++) {
         SDL_ReleaseGPUTexture(gpu, targets[i]);
-        targets[i] = picture(formats[i]);
+        targets[i] = picture(formats[i], times);
     }
     SDL_ReleaseGPUTexture(gpu, output);
-    output = picture(output_format);
+    SDL_ReleaseGPUTexture(gpu, drawn);
+    output = picture(output_format, 1);
+    drawn = times > 1 ? picture(output_format, times) : NULL;
 }
 
 /* ---- the sprites and polygons ---- */
@@ -255,12 +275,16 @@ static void spread(const Quad *q, float by[4])
         by[i] = low > 0 && high < low * 64 ? (float)(high / fabs(v[i])) : 1;
 }
 
+/* How many of VDP1's dots a picture has across: a stage's is wider */
+static float across(void) { return (float)(screen_width + 2 * wide_extra()); }
+
 static void add_quad(const Quad *q, int kind)
 {
     static const int order[6] = { 0, 1, 2, 0, 2, 3 };
     static const float us[4] = { 0, 1, 1, 0 }, vs[4] = { 0, 0, 1, 1 };
     Vertex four[4], *to;
     float by[4];
+    const float aside = (float)wide_extra() * (q->radar ? 1 + panels_out() : 1);
     int i, j;
 
     if (!(q->w[0] > 0) && !(q->w[1] > 0) && !(q->w[2] > 0) && !(q->w[3] > 0))
@@ -269,7 +293,7 @@ static void add_quad(const Quad *q, int kind)
     for (i = 0; i < 4; i++) {
         Vertex *v = &four[i];
         const u16 shade = q->mode & 4 ? r16u(0x05C00000u + q->gouraud * 8u + (u32)i * 2) : 0x4210;
-        v->place[0] = q->x[i] * 2 / (float)screen_width - q->w[i];
+        v->place[0] = (q->x[i] + aside * q->w[i]) * 2 / across() - q->w[i];
         v->place[1] = q->w[i] - q->y[i] * 2 / (float)screen_height;
         v->place[2] = q->w[i] - q->front;
         v->place[3] = q->w[i];
@@ -320,8 +344,19 @@ static void make_vertices(void)
 
     vertex_count = batch_count = 0;
     for (i = 0; i < quad_count; i++) {
+        Quad half;
         const Quad *q = &quads[i];
         const int kind = q->control & 15;
+        if (part < 1 && q->thing >= 0) {
+            int j;
+            half = *q;
+            for (j = 0; j < 4; j++) {
+                half.x[j] = q->before_x[j] + (q->x[j] - q->before_x[j]) * part;
+                half.y[j] = q->before_y[j] + (q->y[j] - q->before_y[j]) * part;
+                half.w[j] = q->before_w[j] + (q->w[j] - q->before_w[j]) * part;
+            }
+            q = &half;
+        }
         if (kind == 5 || kind == 7) {
             add_line(q, 0, 1);
             add_line(q, 1, 2);
@@ -369,12 +404,14 @@ static void send_all(SDL_GPUCommandBuffer *commands)
     SDL_GPUTransferBuffer *more = NULL;
     SDL_GPUCopyPass *pass;
     const Uint32 size = (Uint32)vertex_count * sizeof(Vertex);
-    Uint8 *p = check(SDL_MapGPUTransferBuffer(gpu, upload, true), "Video memory can't be written");
 
-    memcpy(p, at(0x05C00000u), VRAM);
-    memcpy(p + VRAM, at(0x05E00000u), VRAM);
-    fill_rest((Uint32 *)(void *)(p + VRAM * 2));
-    SDL_UnmapGPUTransferBuffer(gpu, upload);
+    if (fresh) {
+        Uint8 *p = check(SDL_MapGPUTransferBuffer(gpu, upload, true), "Video memory can't be written");
+        memcpy(p, at(0x05C00000u), VRAM);
+        memcpy(p + VRAM, at(0x05E00000u), VRAM);
+        fill_rest((Uint32 *)(void *)(p + VRAM * 2));
+        SDL_UnmapGPUTransferBuffer(gpu, upload);
+    }
     if (vertex_count) {
         SDL_GPUTransferBufferCreateInfo t;
         SDL_zero(t);
@@ -390,9 +427,11 @@ static void send_all(SDL_GPUCommandBuffer *commands)
         }
     }
     pass = SDL_BeginGPUCopyPass(commands);
-    send(pass, upload, 0, vdp1_buffer, VRAM);
-    send(pass, upload, VRAM, vdp2_buffer, VRAM);
-    send(pass, upload, VRAM * 2, rest_buffer, REST * 4);
+    if (fresh) {
+        send(pass, upload, 0, vdp1_buffer, VRAM);
+        send(pass, upload, VRAM, vdp2_buffer, VRAM);
+        send(pass, upload, VRAM * 2, rest_buffer, REST * 4);
+    }
     if (more)
         send(pass, more, 0, vertex_buffer, size);
     SDL_EndGPUCopyPass(pass);
@@ -402,13 +441,15 @@ static void send_all(SDL_GPUCommandBuffer *commands)
 static SDL_Rect scissor_of(const Window *w)
 {
     SDL_Rect r;
-    const float x = (float)width / (float)screen_width, y = (float)height / (float)screen_height;
-    int right = (int)lroundf((float)(w->right + 1) * x), bottom = (int)lroundf((float)(w->bottom + 1) * y);
+    const int wide = width * sampling, high = height * sampling;
+    const float x = (float)wide / across(), y = (float)high / (float)screen_height, aside = (float)wide_extra();
+    const int all = w->left <= 0 && w->right >= screen_width - 1;           /* then the sides belong to it too */
+    const float left = all ? 0 : (float)w->left + aside, right = all ? across() : (float)(w->right + 1) + aside;
 
-    r.x = SDL_clamp((int)lroundf((float)w->left * x), 0, width);
-    r.y = SDL_clamp((int)lroundf((float)w->top * y), 0, height);
-    r.w = SDL_clamp(right, r.x, width) - r.x;
-    r.h = SDL_clamp(bottom, r.y, height) - r.y;
+    r.x = SDL_clamp((int)lroundf(left * x), 0, wide);
+    r.y = SDL_clamp((int)lroundf((float)w->top * y), 0, high);
+    r.w = SDL_clamp((int)lroundf(right * x), r.x, wide) - r.x;
+    r.h = SDL_clamp((int)lroundf((float)(w->bottom + 1) * y), r.y, high) - r.y;
     return r;
 }
 
@@ -424,7 +465,7 @@ static void vdp2_size(float *w, float *h)
 
 static void draw_all(SDL_GPUCommandBuffer *commands)
 {
-    struct { float size[4]; Uint32 options[4]; } frame;
+    struct { float size[4]; Uint32 options[4]; float sides[4]; Turning turning[2]; } frame;
     SDL_GPUBuffer *buffers[3];
     SDL_GPUColorTargetInfo to[3];
     SDL_GPUTextureSamplerBinding from[3];
@@ -436,11 +477,15 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     buffers[2] = rest_buffer;
     SDL_zeroa(to);
     SDL_zero(frame);
-    frame.size[0] = (float)screen_width;
+    frame.size[0] = across();
     frame.size[1] = (float)screen_height;
-    frame.size[2] = (float)width / (float)screen_width;
-    frame.size[3] = (float)height / (float)screen_height;
+    frame.size[2] = (float)(width * sampling) / across();
+    frame.size[3] = (float)(height * sampling) / (float)screen_height;
     frame.options[0] = (Uint32)settings.smooth_mesh;
+    frame.options[1] = (Uint32)settings.smooth_textures;
+    frame.sides[0] = (float)wide_extra();
+    frame.sides[1] = panels_out();
+    turning_screens(frame.turning, part);
     SDL_PushGPUFragmentUniformData(commands, 0, &frame, sizeof frame);
     for (i = 0; i < 3; i++) {
         to[i].texture = targets[i];
@@ -469,8 +514,9 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     SDL_EndGPURenderPass(pass);
 
     vdp2_size(&frame.size[0], &frame.size[1]);
+    frame.size[0] += 2 * frame.sides[0];
     SDL_PushGPUFragmentUniformData(commands, 0, &frame, sizeof frame);
-    to[0].texture = output;
+    to[0].texture = drawn ? drawn : output;
     pass = SDL_BeginGPURenderPass(commands, to, 1, NULL);
     SDL_BindGPUGraphicsPipeline(pass, screen_pipeline);
     for (i = 0; i < 3; i++) {
@@ -483,19 +529,109 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     SDL_EndGPURenderPass(pass);
 }
 
-/* The largest 4:3 picture in w by h */
+/* Many dots into one, and the menu over it */
+static void finish(SDL_GPUCommandBuffer *commands)
+{
+    SDL_GPUColorTargetInfo to;
+    SDL_GPUTextureSamplerBinding from = { drawn, sampler };
+    SDL_GPURenderPass *pass;
+
+    SDL_zero(to);
+    to.texture = output;
+    to.store_op = SDL_GPU_STOREOP_STORE;
+    if (drawn) {
+        const Sint32 times[4] = { sampling, 0, 0, 0 };
+        to.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        SDL_PushGPUFragmentUniformData(commands, 0, times, sizeof times);
+        pass = SDL_BeginGPURenderPass(commands, &to, 1, NULL);
+        SDL_BindGPUGraphicsPipeline(pass, smaller_pipeline);
+        SDL_BindGPUFragmentSamplers(pass, 0, &from, 1);
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        SDL_EndGPURenderPass(pass);
+    }
+    if (menu_shown()) {
+        const float w = (float)SDL_min(width, height * 4 / 3);
+        const SDL_GPUViewport v = { ((float)width - w) / 2, 0, w, (float)height, 0, 1 };
+        from.texture = menu_texture;
+        to.load_op = SDL_GPU_LOADOP_LOAD;
+        pass = SDL_BeginGPURenderPass(commands, &to, 1, NULL);
+        SDL_BindGPUGraphicsPipeline(pass, menu_pipeline);
+        SDL_SetGPUViewport(pass, &v);
+        SDL_BindGPUFragmentSamplers(pass, 0, &from, 1);
+        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        SDL_EndGPURenderPass(pass);
+    }
+}
+
+static void send_menu(SDL_GPUCommandBuffer *commands)
+{
+    const SDL_Surface *s = menu_picture();
+    SDL_GPUTransferBufferCreateInfo t;
+    SDL_GPUTransferBuffer *b;
+    SDL_GPUTextureTransferInfo from;
+    SDL_GPUTextureRegion to;
+    SDL_GPUCopyPass *pass;
+    Uint8 *p;
+    int y;
+
+    if (!menu_texture) {
+        SDL_GPUTextureCreateInfo info;
+        SDL_zero(info);
+        info.type = SDL_GPU_TEXTURETYPE_2D;
+        info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+        info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        info.width = (Uint32)s->w;
+        info.height = (Uint32)s->h;
+        info.layer_count_or_depth = info.num_levels = 1;
+        menu_texture = check(SDL_CreateGPUTexture(gpu, &info), "Not enough video memory");
+    }
+    SDL_zero(t);
+    SDL_zero(from);
+    SDL_zero(to);
+    t.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
+    t.size = (Uint32)(s->w * s->h * 4);
+    b = check(SDL_CreateGPUTransferBuffer(gpu, &t), "Not enough video memory");
+    p = check(SDL_MapGPUTransferBuffer(gpu, b, false), "Video memory can't be written");
+    for (y = 0; y < s->h; y++)
+        memcpy(p + y * s->w * 4, (const Uint8 *)s->pixels + y * s->pitch, (size_t)s->w * 4);
+    SDL_UnmapGPUTransferBuffer(gpu, b);
+    from.transfer_buffer = b;
+    to.texture = menu_texture;
+    to.w = (Uint32)s->w;
+    to.h = (Uint32)s->h;
+    to.d = 1;
+    pass = SDL_BeginGPUCopyPass(commands);
+    SDL_UploadToGPUTexture(pass, &from, &to, true);
+    SDL_EndGPUCopyPass(pass);
+    SDL_ReleaseGPUTransferBuffer(gpu, b);
+}
+
+/* A picture is 4:3, but a stage's may be as wide as the window, up to 64:27 */
+float picture_shape(void)
+{
+    int w = alone_width, h = alone_height;
+
+    if (window)
+        SDL_GetWindowSizeInPixels(window, &w, &h);
+    return settings.wide && h > 0 ? SDL_clamp((float)w / (float)h, 4.0f / 3, 64.0f / 27) : 4.0f / 3;
+}
+
+/* The largest picture in w by h */
 static SDL_Rect picture_in(int w, int h)
 {
+    const float shape = across() / (float)screen_width * 4 / 3;
     SDL_Rect r;
 
-    r.w = w * 3 > h * 4 ? h * 4 / 3 : w;
-    r.h = w * 3 > h * 4 ? h : w * 3 / 4;
+    r.w = SDL_min(w, (int)lroundf((float)h * shape));
+    r.h = SDL_min(h, (int)lroundf((float)w / shape));
+    if (w - r.w < 6)                /* the dots beside it are whole ones: no thin black edge */
+        r.w = w;
     r.x = (w - r.w) / 2;
     r.y = (h - r.h) / 2;
     return r;
 }
 
-void render_frame(void)
+void render_frame(float to_now)
 {
     SDL_GPUCommandBuffer *commands = check(SDL_AcquireGPUCommandBuffer(gpu), "The graphics card doesn't answer");
     SDL_GPUTexture *screen = NULL;
@@ -508,11 +644,16 @@ void render_frame(void)
         SDL_SubmitGPUCommandBuffer(commands);
         return;
     }
-    r = window ? picture_in((int)w, (int)h) : picture_in(320 * settings.scale, 240 * settings.scale);
+    r = window ? picture_in((int)w, (int)h) : picture_in(alone_width, alone_height);
     set_size(r.w, r.h);
+    part = motion_cut() ? 1 : to_now;
     make_vertices();
     send_all(commands);
+    fresh = 0;
+    if (menu_shown())
+        send_menu(commands);
     draw_all(commands);
+    finish(commands);
     if (screen) {
         SDL_GPUColorTargetInfo to;
         SDL_GPUTextureSamplerBinding from = { output, sampler };
@@ -585,3 +726,5 @@ void render_end(void)
     SDL_DestroyGPUDevice(gpu);
     gpu = NULL;
 }
+
+void render_new(void) { fresh = 1; }

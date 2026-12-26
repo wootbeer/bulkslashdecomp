@@ -53,6 +53,9 @@ typedef struct {
     u16 control, mode, color, picture, size, gouraud;
     u8 window;
     u32 depth, group, number;                       /* what they are sorted by */
+    int thing;                                      /* what it is a part of (motion.c), or -1 */
+    u8 flat, radar;                                 /* a picture on the screen; one that goes with the radar */
+    float before_x[4], before_y[4], before_w[4];    /* where it was a frame ago */
 } Quad;
 typedef struct {
     s16 left, top, right, bottom;
@@ -61,6 +64,30 @@ extern Quad *quads;                                 /* in the order to draw them
 extern int quad_count;
 extern Window windows[2];
 extern int screen_width, screen_height;             /* in VDP1's dots */
+
+/* motion.c: pictures between the game's own */
+int moving_model(const float place[3][4], float distance, float middle_x, float middle_y);
+int moving_sprite(u32 command, const float at[3], u8 *kind);     /* its place on the screen, its depth */
+void motion_find(void);                             /* where all of it was in the frame before */
+void motion_next(void);
+int motion_cut(void);                               /* nothing leads from the last frame to this one */
+void motion_commands(void);                         /* SGL's commands are done with */
+typedef struct {
+    float at[24];                                   /* VDP2's rotation parameters, as numbers */
+} Turning;
+void turning_screens(Turning two[2], float part);
+
+/* wide.c: more to see than on the Saturn */
+extern int stage_number;                            /* 0 to 6 while a stage is played, or -1 */
+u32 stage_place(int which);
+enum { VIEW_MATRIX, CAMERAS, CAMERA, VIEW_DISTANCE, FAR_FADE, MAP_PARTS, BUILDING_SIZES, BUILDING_HIDDEN, TALK_SCENE,
+       SECOND_BATTLE, STAGE };
+void wide_frame(void);                              /* once for each of the game's frames */
+int wide_extra(void);                               /* how many of VDP1's dots more on each side */
+float panels_out(void);                             /* 0 to 1: how far the panels have moved to the sides */
+void objects_drawn(void);
+int map_is_ours(void);                              /* the game draws its map now, but ours is shown */
+int farther(void);                                  /* how much farther one sees, in the game's units */
 
 /* gfs.c */
 int file_read(int id, u32 offset, void *to, u32 size);      /* any bytes of a file */
@@ -73,6 +100,7 @@ int sound_open(void);
 int sound_record(const char *path);
 void sound_close(void);
 void sound_frame(int blanks);                       /* the sound that goes with a picture */
+void sound_pause(int on);
 void music_play(u32 sector, u32 count);             /* CD audio */
 void music_stop(void);
 

@@ -37,6 +37,7 @@ void set_overlay(const char *file)
 {
     int i;
 
+    stage_number = -1;
     for (i = 1; i < program_count - 1; i++)
         if (!strcmp(programs[i].file, file))
             overlay = &programs[i];

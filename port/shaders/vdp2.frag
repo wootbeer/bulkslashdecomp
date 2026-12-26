@@ -9,8 +9,10 @@ layout(set = 2, binding = 0) uniform sampler2D sprite_color;
 layout(set = 2, binding = 1) uniform sampler2D sprite_kind;
 layout(set = 2, binding = 2) uniform sampler2D sprite_cover;
 layout(set = 3, binding = 0) uniform Frame {
-    vec4 size;                              /* of the screen in VDP2's dots, then in VDP1's */
-    uvec4 options;
+    vec4 size;                              /* of the picture in VDP2's dots */
+    uvec4 options;                          /* y: smooth textures */
+    vec4 sides;                             /* dots more on each side; how far the panels are there, 0 to 1 */
+    vec4 turning[12];                       /* two rotation parameter tables, 24 numbers each (motion.c) */
 };
 
 struct Dot { vec3 color; uint number; bool there; bool special; bool rgb; };
@@ -271,25 +273,22 @@ void scroll_screen(uint n, vec2 screen)
 float table_fixed(uint a, uint bits) { return float(int(vdp2_32(a) << (32u - bits)) >> int(32u - bits) >> 6) / 1024.0; }
 
 /* A rotation parameter table: where a place on the screen is on the turning screen */
-vec2 turned(uint t, uint number, vec2 p, out bool gone)
+#define T(i) turning[number * 6u + (i >> 2u)][i & 3u]
+vec2 turned(uint number, vec2 p, out bool gone)
 {
     float line = p.y;
     uint coefficients = reg(0xB4u) >> (number * 8u) & 255u;
-    float x_start = table_fixed(t, 29u), y_start = table_fixed(t + 4u, 29u), z_start = table_fixed(t + 8u, 29u);
-    float dx_line = table_fixed(t + 12u, 19u), dy_line = table_fixed(t + 16u, 19u);
-    float dx = table_fixed(t + 20u, 19u), dy = table_fixed(t + 24u, 19u);
-    float a = table_fixed(t + 28u, 20u), b = table_fixed(t + 32u, 20u), c = table_fixed(t + 36u, 20u);
-    float d = table_fixed(t + 40u, 20u), e = table_fixed(t + 44u, 20u), f = table_fixed(t + 48u, 20u);
-    ivec3 eye = ivec3(int(vdp2_16(t + 52u) << 18) >> 18, int(vdp2_16(t + 54u) << 18) >> 18, int(vdp2_16(t + 56u) << 18) >> 18);
-    ivec3 middle = ivec3(int(vdp2_16(t + 60u) << 18) >> 18, int(vdp2_16(t + 62u) << 18) >> 18, int(vdp2_16(t + 64u) << 18) >> 18);
-    float move_x = table_fixed(t + 68u, 30u), move_y = table_fixed(t + 72u, 30u);
-    float kx = table_fixed(t + 76u, 24u), ky = table_fixed(t + 80u, 24u);
-    float xs = a * (x_start + dx_line * line - float(eye.x)) + b * (y_start + dy_line * line - float(eye.y)) + c * (z_start - float(eye.z));
-    float ys = d * (x_start + dx_line * line - float(eye.x)) + e * (y_start + dy_line * line - float(eye.y)) + f * (z_start - float(eye.z));
+    float x_start = T(0u), y_start = T(1u), z_start = T(2u), dx_line = T(3u), dy_line = T(4u), dx = T(5u), dy = T(6u);
+    float a = T(7u), b = T(8u), c = T(9u), d = T(10u), e = T(11u), f = T(12u);
+    vec3 eye = vec3(T(13u), T(14u), T(15u)), middle = vec3(T(16u), T(17u), T(18u));
+    float move_x = T(19u), move_y = T(20u), kx = T(21u), ky = T(22u);
+    uint t = ((((reg(0xBCu) & 7u) << 16 | reg(0xBEu)) << 1) & ~255u) + number * 128u;
+    float xs = a * (x_start + dx_line * line - eye.x) + b * (y_start + dy_line * line - eye.y) + c * (z_start - eye.z);
+    float ys = d * (x_start + dx_line * line - eye.x) + e * (y_start + dy_line * line - eye.y) + f * (z_start - eye.z);
     float step_x = a * dx + b * dy, step_y = d * dx + e * dy;
-    vec3 back = vec3(eye - middle);
-    float xp = a * back.x + b * back.y + c * back.z + float(middle.x) + move_x;
-    float yp = d * back.x + e * back.y + f * back.z + float(middle.y) + move_y;
+    vec3 back = eye - middle;
+    float xp = a * back.x + b * back.y + c * back.z + middle.x + move_x;
+    float yp = d * back.x + e * back.y + f * back.z + middle.y + move_y;
 
     gone = false;
     if ((coefficients & 1u) != 0u) {
@@ -324,43 +323,63 @@ vec2 turned(uint t, uint number, vec2 p, out bool gone)
     return vec2(kx * (xs + step_x * p.x) + xp, ky * (ys + step_y * p.x) + yp);
 }
 
+Dot turning_dot(ivec2 whole, uint number, uint character, out bool front)
+{
+    uint format = character >> 4 & 7u, planes = reg(0x3Au) >> (8u + number * 4u), over = planes >> 2 & 3u;
+    uint map_high = reg(0x3Eu) >> (number * 4u) & 7u, offset = (reg(0xE6u) & 7u) << 8;
+    bool see_through = (reg(0x20u) & 0x1000u) == 0u, flat_map = (character & 2u) != 0u;
+    ivec2 most = flat_map ? ivec2(512, (character & 4u) != 0u ? 512 : 256) :
+                 over == 3u ? ivec2(512) : ivec2(2048 << (planes & 1u), 2048 << (planes >> 1 & 1u));
+    Dot d;
+    front = false;
+    d.there = false;
+    if (over >= (flat_map ? 1u : 2u) && (whole.x < 0 || whole.y < 0 || whole.x >= most.x || whole.y >= most.y))
+        return d;
+    if (flat_map)
+        return bitmap(whole, format, character >> 2 & 1u, map_high, reg(0x2Eu), offset, see_through);
+    return cells(whole, format, (character & 1u) != 0u, reg(0x38u), planes & 3u, map_high, 0x50u + number * 16u, 4, 4, offset, see_through, front);
+}
+
 void turning_screen(vec2 screen)
 {
     uint on = reg(0x20u);
     if ((on & 16u) == 0u || hidden(reg(0xD4u) & 255u, screen))
         return;
     uint priority = reg(0xFCu) & 7u, which = reg(0xB0u) & 3u, character = reg(0x2Au) >> 8;
-    uint base = (((reg(0xBCu) & 7u) << 16 | reg(0xBEu)) << 1) & ~255u;
     uint number = which == 1u ? 1u : 0u;
     bool gone;
     vec2 p = mosaic(4u, screen), q;
     if (which == 3u && in_window(0u, screen) == ((reg(0xD6u) & 1u) == 0u))
         number = (reg(0xD6u) & 2u) != 0u ? 1u : 0u;
-    q = turned(base + number * 128u, number, p, gone);
+    q = turned(number, p, gone);
     if (gone && which == 2u) {
         number = 1u;
-        q = turned(base + 128u, 1u, p, gone);
+        q = turned(1u, p, gone);
     }
     if (gone)
         return;
-    uint format = character >> 4 & 7u, planes = reg(0x3Au) >> (8u + number * 4u), over = planes >> 2 & 3u;
-    uint map_high = reg(0x3Eu) >> (number * 4u) & 7u, offset = (reg(0xE6u) & 7u) << 8;
-    ivec2 whole = ivec2(floor(q));
-    bool see_through = (on & 0x1000u) == 0u, front = false;
+    bool front;
     Dot d;
-    if ((character & 2u) != 0u) {
-        ivec2 most = ivec2(512, (character & 4u) != 0u ? 512 : 256);
-        if (over != 0u && (whole.x < 0 || whole.y < 0 || whole.x >= most.x || whole.y >= most.y))
-            return;
-        d = bitmap(whole, format, character >> 2 & 1u, map_high, reg(0x2Eu), offset, see_through);
-    } else {
-        ivec2 most = ivec2(2048 << (planes & 1u), 2048 << (planes >> 1 & 1u));
-        if (over == 3u)
-            most = ivec2(512);
-        if (over >= 2u && (whole.x < 0 || whole.y < 0 || whole.x >= most.x || whole.y >= most.y))
-            return;
-        d = cells(whole, format, (character & 1u) != 0u, reg(0x38u), planes & 3u, map_high, 0x50u + number * 16u, 4, 4, offset, see_through, front);
-    }
+    if (options.y != 0u) {                  /* between four dots */
+        vec2 r = q - 0.5, f = fract(r);
+        ivec2 first = ivec2(floor(r));
+        vec3 sum = vec3(0);
+        float all = 0.0;
+        d = turning_dot(ivec2(floor(q)), number, character, front);
+        for (int i = 0; i < 4 && d.there; i++) {
+            ivec2 o = ivec2(i & 1, i >> 1);
+            float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+            bool unused;
+            Dot n = turning_dot(first + o, number, character, unused);
+            if (n.there) {
+                sum += n.color * w;
+                all += w;
+            }
+        }
+        if (all > 0.0)
+            d.color = sum / all;
+    } else
+        d = turning_dot(ivec2(floor(q)), number, character, front);
     if (!d.there)
         return;
     if ((reg(0xEAu) >> 8 & 3u) != 0u)
@@ -389,9 +408,29 @@ vec3 offset_color(vec3 c, bool on, bool second)
     return clamp(c + vec3(by) / 255.0, 0.0, 1.0);
 }
 
+/* A wide picture: a stage's panels and texts are for 320 dots. They stay in the middle, or the pieces at the left and
+ * the right move out as far as `sides.y` says (wide.c looks whether something is where they are cut) */
+bool panel_place(uint n, inout vec2 p)
+{
+    float out_by = sides.x * sides.y, left = n == 0u && p.y < 40.0 ? 0.0 : p.y < 176.0 ? 88.0 : 100.0, right = p.y < 192.0 ? 248.0 : 232.0;
+    if (sides.x == 0.0)
+        return true;
+    if (n == 0u && p.y >= 88.0 && p.y < 112.0) {   /* messages */
+        left = 0.0;
+        right = 1000.0;
+    }
+    if (left > 0.0 && p.x + out_by < left)
+        p.x += out_by;
+    else if (p.x - out_by >= right)
+        p.x -= out_by;
+    else if (p.x < left || p.x >= right)
+        return false;
+    return p.x >= 0.0 && p.x < 320.0;
+}
+
 void main()
 {
-    vec2 screen = at * size.xy;
+    vec2 screen = at * size.xy - vec2(sides.x, 0);
     uint calc = reg(0xECu);
     if ((reg(0u) & 0x8000u) == 0u) {
         color_out = vec4(0, 0, 0, 1);
@@ -414,8 +453,11 @@ void main()
     bool shade = false;
     uint shade_from = 0u;
     turning_screen(screen);
-    for (uint n = 0u; n < 4u; n++)
-        scroll_screen(n, screen);
+    for (uint n = 0u; n < 4u; n++) {
+        vec2 panels = screen;
+        if (panel_place(n, panels))
+            scroll_screen(n, panels);
+    }
 
     float cover = texture(sprite_cover, at).r;
     if (cover > 0.0 && !hidden(reg(0xD4u) >> 8, screen)) {

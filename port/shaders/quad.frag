@@ -39,38 +39,85 @@ void split(uint dot, out uint priority, out uint ratio, out uint number, out boo
     }
 }
 
+uint picture, mode, bank, format;
+int width, height;
+
+/* A dot of the picture; false: there is nothing */
+bool fetch(ivec2 p, out uint dot)
+{
+    uint at = uint(p.y * width + p.x);
+    bool see_through = (mode & 64u) == 0u, ends = (mode & 128u) == 0u;
+    if (format < 2u) {
+        uint b = vdp1_8(picture + (at >> 1)), n = (at & 1u) != 0u ? b & 15u : b >> 4;
+        dot = format == 0u ? (bank & 0xFFF0u) | n : vdp1_16((bank << 3) + n * 2u);
+        return !(n == 0u && see_through || n == 15u && ends);
+    }
+    if (format < 5u) {
+        uint n = vdp1_8(picture + at), mask = format == 2u ? 63u : format == 3u ? 127u : 255u;
+        dot = (bank & ~mask) | (n & mask);
+        return !(n == 0u && see_through || n == 255u && ends);
+    }
+    dot = vdp1_16(picture + at * 2u);
+    return !(dot == 0x7FFFu && ends || (dot & 0x8000u) == 0u && see_through);
+}
+
+/* The color of a dot, without VDP1's shade; false: there is none */
+bool plain(uint dot, out vec3 color)
+{
+    uint priority, ratio, number;
+    bool shadow;
+    if ((dot & 0x8000u) != 0u && (reg(0xE0u) & 32u) != 0u) {
+        color = rgb555(dot);
+        return true;
+    }
+    split(dot, priority, ratio, number, shadow);
+    color = color_of(number + ((reg(0xE4u) >> 4 & 7u) << 8));
+    return number != 0u && !shadow;
+}
+
 void main()
 {
-    uint picture = command.x >> 16 << 3, size = command.x & 0xFFFFu, mode = command.y >> 16, bank = command.y & 0xFFFFu;
-    uint kind = command.z & 15u, drawing = mode & 7u, format = mode >> 3 & 7u;
+    uint kind = command.z & 15u, drawing;
     uint dot;
-    bool textured = kind < 4u;
+    bool textured = kind < 4u, blended = false;
+    vec3 blend = vec3(0);
 
+    picture = command.x >> 16 << 3;
+    mode = command.y >> 16;
+    bank = command.y & 0xFFFFu;
+    drawing = mode & 7u;
+    format = mode >> 3 & 7u;
     if (textured) {
-        uint width = (size >> 8 & 63u) << 3, height = size & 255u;
-        vec2 uv = uvq.xy / uvq.z;
-        uint u = uint(clamp(uv.x * float(width), 0.0, float(width) - 0.01));
-        uint v = uint(clamp(uv.y * float(height), 0.0, float(height) - 0.01));
-        uint at = v * width + u;
-        bool see_through = (mode & 64u) == 0u, ends = (mode & 128u) == 0u;
-        if (width == 0u || height == 0u)
+        width = int(command.x >> 8 & 63u) << 3;
+        height = int(command.x & 255u);
+        if (width == 0 || height == 0)
             discard;
-        if (format < 2u) {
-            uint b = vdp1_8(picture + (at >> 1));
-            uint n = (at & 1u) != 0u ? b & 15u : b >> 4;
-            if (n == 0u && see_through || n == 15u && ends)
+        ivec2 most = ivec2(width - 1, height - 1);
+        vec2 p = uvq.xy / uvq.z * vec2(width, height);
+        if (options.y != 0u && drawing != 1u) {         /* between four dots */
+            vec2 q = p - 0.5, f = fract(q);
+            ivec2 first = ivec2(floor(q));
+            float all = 0.0, heaviest = 0.0;
+            for (int i = 0; i < 4; i++) {
+                ivec2 o = ivec2(i & 1, i >> 1);
+                float w = (o.x == 1 ? f.x : 1.0 - f.x) * (o.y == 1 ? f.y : 1.0 - f.y);
+                uint d;
+                vec3 c;
+                if (!fetch(clamp(first + o, ivec2(0), most), d) || !plain(d, c))
+                    continue;
+                all += w;
+                blend += c * w;
+                if (w > heaviest) {
+                    heaviest = w;
+                    dot = d;
+                }
+            }
+            if (all < 0.5)
                 discard;
-            dot = format == 0u ? (bank & 0xFFF0u) | n : vdp1_16((bank << 3) + n * 2u);
-        } else if (format < 5u) {
-            uint n = vdp1_8(picture + at), mask = format == 2u ? 63u : format == 3u ? 127u : 255u;
-            if (n == 0u && see_through || n == 255u && ends)
-                discard;
-            dot = (bank & ~mask) | (n & mask);
-        } else {
-            dot = vdp1_16(picture + at * 2u);
-            if (dot == 0x7FFFu && ends || (dot & 0x8000u) == 0u && see_through)
-                discard;
-        }
+            blend /= all;
+            blended = true;
+        } else if (!fetch(clamp(ivec2(floor(p)), ivec2(0), most), dot))
+            discard;
     } else
         dot = bank;
 
@@ -86,14 +133,14 @@ void main()
     float weight = 1.0, cover = 1.0;
 
     if (rgb) {
-        color = rgb555(dot);
+        color = blended ? blend : rgb555(dot);
         if (drawing >= 4u)
             color = clamp(color + shade, 0.0, 1.0);
     } else {
         split(dot, priority, ratio, number, shadow);
         if (number == 0u && !shadow)
             discard;
-        color = color_of(number + ((reg(0xE4u) >> 4 & 7u) << 8));
+        color = blended ? blend : color_of(number + ((reg(0xE4u) >> 4 & 7u) << 8));
         if (number == 0u && shadow || number == (0x7FEu & ((1u << 11) - 1u)) && (control & 15u) < 2u)
             shadow = true;
     }

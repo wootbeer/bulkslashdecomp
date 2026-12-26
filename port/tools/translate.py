@@ -40,6 +40,16 @@ ALIAS = {'voice_task_2': 'voice_task', 'abs': 'game_abs'}       # the same routi
 SKIP = {'run_main'}
 STRINGS = 0x07D00000                          # the texts in the C go here
 
+# What draws is told who asked (src/motion.c), so that a thing is known again in the next frame: the place of the call,
+# and for these routines the variable that says which of many it is; for the others, which call of the frame it is.
+DRAWS = {'slPutPolygon': 0, 'slPutPolygonS': 0, 'slDispPolygon': 8, 'slPutSprite': 1, 'slDispSprite': 8}
+WHICH = {'draw_objects': '{n}', 'draw_shots': '{i}', 'draw_sparks': '{n}', 'draw_player_shots': '{n}', 'draw_weather': '{i}',
+         'draw_map': '{part} * 64 + {k}'}
+RADAR = {'draw_player_on_map', 'draw_map_targets'}
+# variables of the stages that src/wide.c and src/motion.c look at
+STAGE_PLACES = ('view_matrix cameras camera view_distance far_fade_distance map_parts building_sizes building_hidden '
+                'talk_scene second_battle stage').split()
+
 
 # ---------------------------------------------------------------- the preprocessor, as much as match/ needs
 
@@ -908,6 +918,7 @@ class Generator:
         self.used, self.called, self.guess, self.missing, self.texts, self.next, self.maps = set(), '', [], {}, {}, STRINGS, {}
         self.routines = {p: {} for p in modules.FILES}      # {address: (name, source program, file)}
         self.arity, self.lasts, self.moved = {}, [], set()
+        self.sites = {}
         self.choose()
 
     def lookup(self, program, name):
@@ -987,6 +998,17 @@ class Generator:
             return f'call_at(0x{self.lookup(r.source, name):08X}u' + ', 0u' * 8 + ')'
         label, count = self.target(r, name)
         self.called = label
+        who = self.who(r, name)
+        if name in ('slPutSprite', 'slDispSprite'):
+            return f'draw_sprite_by({who}, 0x{r.address(name):08X}u, ' + ', '.join((args + ['0u'] * 3)[:3]) + ')'
+        if name == 'slCheckOnScreen':
+            return f'on_screen(0x{r.address(name):08X}u, {int(r.name == "draw_objects")}, ' + ', '.join((args + ['0u'] * 2)[:2]) + ')'
+        if name in DRAWS:
+            return f'(drawn_by({who}), {label}({", ".join(args)}))'
+        if name == 'draw_model_tree' and r.name != name:
+            return f'(tree_by({who}), {label}({", ".join(args)}))'
+        if name == 'draw_map':
+            return f'(before_map(), {label}({", ".join((args + ["0u"] * count)[:count])}), draw_wide_map())'
         if count is None:
             a = self.lookup(r.source, label)
             if a is not None and r.program != r.source and not names_.resident(a):
@@ -998,6 +1020,16 @@ class Generator:
             return f'missing_{label}()'
         args = (args + ['0u'] * count)[:count]
         return f'{label}({", ".join(args)})'
+
+    def who(self, r, name):
+        """The place of a call, what kind of drawing it is, and which of many things it is for"""
+        if name not in DRAWS and name != 'draw_model_tree':
+            return ''
+        r.draws = getattr(r, 'draws', 0) + 1
+        site = self.sites.setdefault((r.name, 0 if r.name in WHICH else r.draws), len(self.sites) + 1)
+        kind = DRAWS.get(name, 0) | (2 if r.name in RADAR else 0) | (4 if r.name == 'draw_model_tree' else 0)
+        which = re.sub(r'\{(\w+)\}', lambda m: f'(u32){r.value(A.ID(m[1])).code}', WHICH.get(r.name, '-1'))
+        return f'{site}, {kind}, (int)({which})'
 
     def function_address(self, r, name):
         name = ALIAS.get(name, name)
@@ -1077,6 +1109,10 @@ class Generator:
         write(os.path.join(GEN, 'missing.h'), '\n'.join(f'u32 missing_{n}(void);' for n in sorted(self.missing)) + '\n')
         a = head[:1] + [f'#define A_{n} 0x{v:08X}u' for n, v in sorted({**self.hw, **self.by['main']}.items())]
         write(os.path.join(GEN, 'addresses.h'), '\n'.join(a) + '\n')
+        t = head[:1] + ['typedef struct { u32 ' + ', '.join(STAGE_PLACES) + '; } StagePlaces;', 'static const StagePlaces stage_places[7] = {']
+        for i in range(1, 8):
+            t.append('    { ' + ', '.join(f'0x{self.lookup(f"stage{i}", n):08X}u' for n in STAGE_PLACES) + ' },')
+        write(os.path.join(GEN, 'stages.h'), '\n'.join(t + ['};', f'/* the calls that draw, from 1 on; then the one in wide.c */', f'enum {{ DRAW_SITES = {len(self.sites) + 1} }};']) + '\n')
         print(f'{total} routines in {len(modules.FILES)} programs, {len(errors)} not translated, {len(self.from_disc)} library routines run from the disc, {len(self.missing)} missing')
         for e in errors:
             print(' ', e)

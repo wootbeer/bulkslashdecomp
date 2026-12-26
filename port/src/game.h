@@ -37,4 +37,13 @@ const Routine *routine_at(u32 address);
 /* A routine of Sega's libraries that src/ has no C for: run from the disc by sh2.c */
 u32 library(u32 address, int count, ...);
 
+/* What translate.py puts before calls that draw. site: which call it is; which: of how many things, or -1 */
+enum { IN_THE_WORLD = 1, ON_THE_RADAR = 2, OF_A_TREE = 4, FLAT = 8 };
+void drawn_by(int site, int kind, int which);
+void tree_by(int site, int kind, int which);
+u32 draw_sprite_by(int site, int kind, int which, u32 routine, u32 place, u32 attributes, u32 angle);
+u32 on_screen(u32 routine, int object, u32 place, u32 size);
+void before_map(void);
+u32 draw_wide_map(void);
+
 #endif

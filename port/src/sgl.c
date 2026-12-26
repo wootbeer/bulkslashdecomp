@@ -55,6 +55,7 @@ static Quad *new_quad(void)
     q = &quads[quad_count++];
     memset(q, 0, sizeof *q);
     q->window = (u8)view.window;
+    q->thing = -1;
     return q;
 }
 
@@ -135,6 +136,7 @@ static void draw_model(u32 points, u32 point_count, u32 polygons, u32 polygon_co
     s32 m[3][4];
     float f[3][4];
     const int nearest = (int)view.distance >> view.level;
+    int thing;
     u32 i, j, k;
 
     group++;
@@ -149,6 +151,7 @@ static void draw_model(u32 points, u32 point_count, u32 polygons, u32 polygon_co
             m[i][j] = r32s(matrix + i * 16 + j * 4);
             f[i][j] = (float)m[i][j] / 65536.0f;
         }
+    thing = moving_model(f, view.distance, view.middle_x, view.middle_y);
     for (i = 0; i < point_count; i++) {
         const float x = fixed(points + i * 12), y = fixed(points + i * 12 + 4), z = fixed(points + i * 12 + 8);
         out[i].x = f[0][0] * x + f[0][1] * y + f[0][2] * z + f[0][3];
@@ -211,6 +214,7 @@ static void draw_model(u32 points, u32 point_count, u32 polygons, u32 polygon_co
                         : depth < nearest || depth - nearest > view.limit)
             continue;
         q = new_quad();
+        q->thing = thing;
         q->front = view.distance / (float)(4 << view.level);
         q->control = r16u(look + 10);
         mode = r16u(look + 4);
@@ -256,8 +260,10 @@ static void draw_sprite(u32 c, int turned)
     const float sine = turned ? fixed(c + 28) : 0, cosine = turned ? fixed(c + 32) : 1;
     int place = direction >> 8 & 15, corner;
     const int depth = r16u(c + 6);
+    const float at[3] = { view.middle_x + fixed(c + 16), view.middle_y + fixed(c + 20), (float)depth };
     float left, top;
     Quad *q;
+    u8 kind;
 
     if (depth > view.limit)
         return;
@@ -266,6 +272,9 @@ static void draw_sprite(u32 c, int turned)
     left = -across[place & 3] * width;
     top = -across[place >> 2] * height;
     q = new_quad();
+    q->thing = moving_sprite(c, at, &kind);
+    q->flat = !(kind & IN_THE_WORLD);
+    q->radar = (kind & ON_THE_RADAR) != 0;
     q->control = (u16)((direction & 0x30) | 2);
     q->mode = r16u(c + 12);
     q->color = r16u(c + 14);
@@ -276,8 +285,8 @@ static void draw_sprite(u32 c, int turned)
     sort_by(q, depth, 0);
     for (corner = 0; corner < 4; corner++) {
         const float x = left + (corner == 1 || corner == 2 ? width : 0), y = top + (corner >= 2 ? height : 0);
-        q->x[corner] = view.middle_x + fixed(c + 16) + x * cosine - y * sine;
-        q->y[corner] = view.middle_y + fixed(c + 20) + x * sine + y * cosine;
+        q->x[corner] = at[0] + x * cosine - y * sine;
+        q->y[corner] = at[1] + x * sine + y * cosine;
         q->w[corner] = 1;
     }
 }
@@ -424,6 +433,7 @@ void sgl_drain(void)
         }
     }
     w32u(COMMAND_NEXT, COMMANDS);
+    motion_commands();
 }
 
 /* The first CPU's matrix, or a model's place as the second CPU gets it */
@@ -433,9 +443,12 @@ static u32 put_model(u32 p)
 
     w8u(SGL + 115, 1);
     w16u(SGL + 170, r16u(SGL + 170) + 1u);
-    if ((used & 0xFFFF) + vertices > (most & 0xFFFF) || (used >> 16) + polygons > most >> 16)
+    if ((used & 0xFFFF) + vertices <= (most & 0xFFFF) && (used >> 16) + polygons <= most >> 16)
+        w32u(SGL + 116, used + (polygons << 16) + vertices);
+    else if (!wide_extra() && !farther())       /* more than the Saturn could draw: it isn't seen */
         return 0;
-    w32u(SGL + 116, used + (polygons << 16) + vertices);
+    if (map_is_ours())
+        return 1;
     draw_model(r32u(p) & ~3u, vertices, r32u(p + 8) & ~3u, polygons, r32u(p + 16) & ~1u, r32u(SGL + 28));
     return 1;
 }
@@ -446,12 +459,49 @@ u32 slDispPolygon(u32 p, u32 step) { (void)step; return put_model(p); }
 
 /* ---- the frame ---- */
 
+/* The game's fade_far_sprites goes over SGL's sorted lists, one for each 256 of depth, and mixes what is far with what
+ * is behind it. Here it gets such lists of what was drawn so far, 40 bytes for each as on the Saturn. */
+static void fade_far(u32 routine)
+{
+    enum { LISTS = 0x07900000, FIRST = LISTS + 0x400, SIZE = 40, MOST = 0x8000 };
+    const u32 kept = r32u(SGL + 56);
+    int i, more, count;
+
+    sgl_drain();
+    more = farther();
+    count = quad_count < MOST ? quad_count : MOST;
+    zero(LISTS, 0x400);
+    for (i = 0; i < count; i++) {
+        const u32 s = FIRST + (u32)i * SIZE;
+        int depth = 0x7FFF - (int)quads[i].depth;
+        u32 list;
+        depth = quads[i].flat || depth < more ? 0 : depth - more;
+        if (depth > 0x7FF && stage_number >= 0 && depth >= (r16s(stage_place(FAR_FADE)) + 6) * 256)
+            depth = (r16s(stage_place(FAR_FADE)) + 6) * 256 - 1;    /* what the Saturn didn't show at all */
+        list = LISTS + (u32)(depth >> 8 & 255) * 4;
+        w16u(s + 6, quads[i].color);
+        w16u(s + 30, (u32)depth);
+        w32u(s + 32, r32u(list));
+        w32u(list, s);
+    }
+    w32u(SGL + 56, LISTS);
+    call_at(routine, 0, 0, 0, 0, 0, 0, 0, 0);
+    w32u(SGL + 56, kept);
+    for (i = 0; i < count; i++)
+        quads[i].color = r16u(FIRST + (u32)i * SIZE + 6);
+}
+
 /* A routine for the second CPU. It is done at once; it must not see the first one's matrices change */
 u32 slSlaveFunc(u32 routine, u32 argument)
 {
     u8 kept[20 * 48];
     const u32 matrix = r32u(SGL + 28), depth = r8u(SGL + 32);
+    const Routine *r = routine_at(routine);
 
+    if (r && strstr(r->name, "_fade_far_sprites")) {
+        fade_far(routine);
+        return 0;
+    }
     memcpy(kept, at(A_MatrixBuf), sizeof kept);
     call_at(routine, argument, 0, 0, 0, 0, 0, 0, 0);
     memcpy(at(A_MatrixBuf), kept, sizeof kept);
@@ -577,7 +627,10 @@ u32 slSynch(void)
         vertical_blank(i == blanks - 1);
     if (r32u(SGL + 972))
         call_at(r32u(SGL + 972), 0, 0, 0, 0, 0, 0, 0, 0);
+    wide_frame();
+    motion_find();
     frame_shown(blanks);
+    motion_next();
     read_pads();
 
     quad_count = 0;

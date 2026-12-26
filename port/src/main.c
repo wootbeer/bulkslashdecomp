@@ -6,12 +6,14 @@
 #include <SDL3/SDL_main.h>
 #include "../gen/addresses.h"
 
-Settings settings = { 0, 0, NULL, 3 };
-
 enum { RIGHT = 0x8000, LEFT = 0x4000, DOWN = 0x2000, UP = 0x1000, START = 0x0800, A = 0x0400, C = 0x0200, B = 0x0100,
        R = 0x0080, X = 0x0040, Y = 0x0020, Z = 0x0010, L = 0x0008 };
 
 static SDL_Window *window;
+static const char *shot;                    /* a picture of the last frame is written here */
+static int menu_at_end;
+static int was_menu;                        /* the button that closed it is not for the game */
+static float shot_part = 1;                 /* and it is only so far on the way from the frame before */
 static SDL_Gamepad *gamepad;
 static char *folder;
 static Uint64 next_frame;                   /* nanoseconds */
@@ -22,6 +24,7 @@ static jmp_buf out;
 #ifdef PILOT                                /* tests/pilot.c plays by itself */
 extern int pilot_stage, pilot_hit, pilot_every;
 extern const char *pilot_folder;
+static int hash_every, say_pictures;
 int pilot_frame(void);
 u16 pilot_buttons(void);
 #endif
@@ -116,6 +119,9 @@ u16 pad_buttons(void)
         if (SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 12000)
             pressed |= R;
     }
+    if (was_menu && pressed)
+        return 0xFFFF;
+    was_menu = 0;
     return (u16)~pressed;
 }
 
@@ -124,8 +130,13 @@ static void events(void)
     SDL_Event e;
 
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_EVENT_QUIT)
+        if (menu_event(&e))
+            continue;
+        if (e.type == SDL_EVENT_QUIT) {
+            if (menu_shown())
+                settings_write();
             quit_game();
+        }
         if (e.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad)
             gamepad = SDL_OpenGamepad(e.gdevice.which);
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED && gamepad && e.gdevice.which == SDL_GetGamepadID(gamepad)) {
@@ -134,52 +145,145 @@ static void events(void)
         }
         if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
             (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && e.key.mod & SDL_KMOD_ALT)))
-            SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
+            settings.full_screen ^= 1, settings_write();
+    }
+    if (window && settings.full_screen != ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0)) {
+        SDL_SetWindowFullscreen(window, settings.full_screen);
+        SDL_SyncWindow(window);
+        if (settings.full_screen != ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0))
+            settings.full_screen ^= 1;                  /* it can't be */
     }
 }
 
 /* ---- frames ---- */
 
-static void time_goes_on(int blanks)
+/* When the next frame is due, after so many blanks: 59.94 a second */
+static Uint64 due(int blanks)
 {
-    Uint64 now;
+    const Uint64 now = SDL_GetTicksNS();
 
-    sound_frame(blanks);
-    if (hurry)
-        return;
-    now = SDL_GetTicksNS();
-    next_frame += (Uint64)blanks * 1001000000ull / 60;      /* 59.94 a second */
+    next_frame += (Uint64)blanks * 1001000000ull / 60;
     if (next_frame + 100000000ull < now)                    /* far behind: don't rush after it */
         next_frame = now;
-    if (next_frame > now)
-        SDL_DelayPrecise(next_frame - now);
+    return next_frame;
+}
+
+static void wait_until(Uint64 time)
+{
+    const Uint64 now = SDL_GetTicksNS();
+
+    if (time > now)
+        SDL_DelayPrecise(time - now);
+}
+
+/* How long the monitor shows a picture */
+static Uint64 refresh_time(void)
+{
+    const SDL_DisplayMode *mode = window ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
+    const float rate = mode && mode->refresh_rate > 20 ? mode->refresh_rate : 60;
+
+    return (Uint64)(1e9f / rate);
+}
+
+/* Shows a frame for as long as it lasts, moving from the one before to it */
+static void show_moving(int blanks)
+{
+    static Uint64 clock;                    /* when the picture is seen; steadier than the time render_frame returns */
+    const Uint64 length = (Uint64)blanks * 1001000000ull / 60, refresh = refresh_time(), end = due(blanks), start = end - length;
+    const Uint64 even = (length + refresh / 2) / refresh;       /* so many pictures for each frame, if that comes out */
+    const int comes_out = SDL_abs((int)(length - even * refresh)) < (int)(length / 25);
+    Uint64 now = SDL_GetTicksNS(), till, count = 0;
+    float part;
+
+    do {
+        const Uint64 began = now;
+        clock += refresh;
+        if (clock > now + refresh || clock + refresh < now)
+            clock = now;
+        else
+            clock += (Uint64)((Sint64)(now - clock) / 8);
+        till = clock + refresh;             /* it is seen until then */
+        part = till + refresh / 8 >= end ? 1 : till <= start ? 0 : (float)(till - start) / (float)length;
+        if (comes_out)
+            part = ++count < even ? (float)count / (float)even : 1;
+#ifdef PILOT
+        if (say_pictures)
+            printf("picture of frame %d at %.3f, %.2f ms\n", shown, part, (double)SDL_GetTicksNS() / 1e6);
+#endif
+        render_frame(part);
+        now = SDL_GetTicksNS();
+        if (now < began + refresh / 2)      /* nothing waits for the monitor */
+            wait_until(SDL_min(began + refresh, end));
+        now = SDL_GetTicksNS();
+    } while (now + refresh / 2 < end);
+}
+
+/* The menu stops the game */
+static void menu(void)
+{
+    if (!menu_shown())
+        return;
+    sound_pause(1);
+    while (menu_shown()) {
+        const Uint64 end = SDL_GetTicksNS() + 16000000;
+        wide_frame();
+        render_frame(1);
+        wait_until(end);
+        events();
+    }
+    sound_pause(0);
+    next_frame = SDL_GetTicksNS();
+    was_menu = 1;
 }
 
 void frame_shown(int blanks)
 {
+    render_new();
     events();
+    menu();
 #ifdef PILOT
     if (pilot_frame()) {
         char path[1024];
         SDL_snprintf(path, sizeof path, "%s/%06d.bmp", pilot_folder, shown);
-        render_frame();
+        render_frame(1);
         render_save(path);
     }
 #endif
-    if (!hurry || shown == last || window)
-        render_frame();
-    if (shown++ == last) {
-        if (settings.shot && !render_save(settings.shot))
-            fail("%s can't be written", settings.shot);
+#ifdef PILOT
+    if (hash_every && shown % hash_every == 0) {            /* is the game the same with other settings? */
+        u32 h = 2166136261u, a;
+        for (a = 0x06022000u; a < 0x06094000u; a += 4)
+            h = (h ^ r32u(a)) * 16777619u;
+        printf("hash %d %08X\n", shown, (unsigned)h);
+    }
+#endif
+    if (shown == last) {
+        if (menu_at_end)
+            menu_open();
+        render_frame(shot_part);
+        if (shot && !render_save(shot))
+            fail("%s can't be written", shot);
         quit_game();
     }
-    time_goes_on(blanks);
+    shown++;
+    sound_frame(blanks);
+    if (hurry) {
+        if (window)
+            render_frame(1);
+    } else if (settings.smooth_motion && !motion_cut())
+        show_moving(blanks);
+    else {
+        render_frame(1);
+        wait_until(due(blanks));
+    }
 }
 
 void wait_blank(void)
 {
     events();
-    time_goes_on(1);
+    sound_frame(1);
+    if (!hurry)
+        wait_until(due(1));
 }
 
 static void load_main(void)
@@ -210,18 +314,32 @@ int main(int count, char **args)
 {
     const char *disc = NULL;
     char why[1200];
-    int i, no_window = 0;
+    int i, no_window = 0, scale = 3, original = 0;
 
     for (i = 1; i < count; i++) {
+        no_window |= !strcmp(args[i], "--no-window");
+        original |= !strcmp(args[i], "--original");
+    }
+    folder = SDL_GetPrefPath(NULL, "Bulk Slash");
+    settings_read();
+    if (no_window || original)
+        settings = as_on_the_saturn;
+    for (i = 1; i < count; i++) {
         const char *a = args[i], *next = i + 1 < count ? args[i + 1] : "";
-        if (!strcmp(a, "--smooth-mesh"))
-            settings.smooth_mesh = 1;
-        else if (!strcmp(a, "--no-window"))
-            no_window = 1;
+        if (!strcmp(a, "--no-window") || !strcmp(a, "--original"))
+            continue;
+        else if (!strcmp(a, "--modern"))
+            settings = modern;
+        else if (!strcmp(a, "--set"))
+            settings_set(next), i++;
+        else if (!strcmp(a, "--menu"))
+            menu_at_end = 1;
+        else if (!strcmp(a, "--part"))
+            shot_part = (float)SDL_atof(next), i++;
         else if (!strcmp(a, "--fast"))
             hurry = 1;
         else if (!strcmp(a, "--shot"))
-            settings.shot = next, i++;
+            shot = next, i++;
         else if (!strcmp(a, "--wav")) {
             if (!sound_record(next))
                 fail("%s can't be written", next);
@@ -229,7 +347,7 @@ int main(int count, char **args)
         } else if (!strcmp(a, "--frames"))
             last = atoi(next), i++;
         else if (!strcmp(a, "--scale"))
-            settings.scale = SDL_clamp(atoi(next), 1, 16), i++;
+            scale = SDL_clamp(atoi(next), 1, 16), i++;
 #ifdef PILOT
         else if (!strcmp(a, "--pilot"))
             pilot_stage = SDL_atoi(next) - 1, i++;
@@ -237,14 +355,19 @@ int main(int count, char **args)
             pilot_hit = SDL_atoi(next), i++;
         else if (!strcmp(a, "--pilot-every"))
             pilot_every = SDL_atoi(next), i++;
+        else if (!strcmp(a, "--say-pictures"))
+            say_pictures = 1;
+        else if (!strcmp(a, "--hash"))
+            hash_every = SDL_atoi(next), i++;
         else if (!strcmp(a, "--pilot-folder"))
             pilot_folder = next, i++;
 #endif
         else if (!strcmp(a, "--keys"))
             script = next, i++;
         else if (a[0] == '-') {
-            printf("bulkslash [--smooth-mesh] [--scale N] [--no-window] [--fast] [--frames N] [--shot FILE.bmp] [--wav FILE.wav]\n"
-                   "          [--keys FRAME:sabcxyzlr^v<>,...] DISC.bin|.cue|.iso\n");
+            printf("bulkslash [--original | --modern] [--set 'NAME VALUE'] [--scale N] DISC.cue|.bin|.iso\n"
+                   "for tests: [--no-window] [--fast] [--frames N] [--shot FILE.bmp] [--part 0.5] [--menu] [--wav FILE.wav]\n"
+                   "           [--keys FRAME:sabcxyzlr^v<>,...]\n");
             return a[1] != 'h' && strcmp(a, "--help");
         } else
             disc = a;
@@ -260,14 +383,13 @@ int main(int count, char **args)
         fail("Which disc? Drop the image of your Bulk Slash disc on this program, or name it: bulkslash DISC.cue");
     if (!disc_open(disc, why, sizeof why))
         fail("%s", why);
-    folder = SDL_GetPrefPath(NULL, "Bulk Slash");
     if (!no_window) {
-        window = SDL_CreateWindow("Bulk Slash", 320 * settings.scale, 240 * settings.scale,
+        window = SDL_CreateWindow("Bulk Slash   F1: settings", settings.wide ? 240 * scale * 16 / 9 : 320 * scale, 240 * scale,
                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (!window)
             fail("No window: %s", SDL_GetError());
     }
-    if (!render_init(window))
+    if (!render_init(window, settings.wide ? 240 * scale * 16 / 9 : 320 * scale, 240 * scale))
         fail("This needs a graphics card with Vulkan: %s", SDL_GetError());
     if (!no_window && !sound_open())
         fprintf(stderr, "bulkslash: no sound: %s\n", SDL_GetError());

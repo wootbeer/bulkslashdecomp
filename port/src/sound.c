@@ -240,6 +240,17 @@ int sound_open(void)
     return out && SDL_ResumeAudioStreamDevice(out);
 }
 
+/* While the game stands still */
+void sound_pause(int on)
+{
+    if (!out)
+        return;
+    if (on)
+        SDL_PauseAudioStreamDevice(out);
+    else
+        SDL_ResumeAudioStreamDevice(out);
+}
+
 /* All sound goes to a file too, for tests */
 int sound_record(const char *path)
 {
@@ -284,6 +295,7 @@ static void deliver(const s16 *s, int samples)
         return;
     /* the two clocks are never quite the same: up to half a percent faster or slower, which can't be heard */
     SDL_SetAudioStreamFrequencyRatio(out, 1 + SDL_clamp((float)(waiting - WANTED) / WANTED, -1.0f, 1.0f) * 0.005f);
+    SDL_SetAudioStreamGain(out, (float)(settings.volume * settings.volume) / 100);
     SDL_PutAudioStreamData(out, s, samples * 4);
 }
 
