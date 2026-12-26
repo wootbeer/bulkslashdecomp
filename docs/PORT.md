@@ -13,9 +13,14 @@ cmake --build build/port --config Release
 CMake uses an installed SDL3, or fetches 3.2.20. So far this was only built and run on Linux.
 
 ## Running
-`bulkslash DISC.cue` (or .bin, .iso). With a `.bin` alone there is no CD music: name the `.cue`.
+`bulkslash DISC.chd` (or .cue, .bin, .iso), Japanese or with the English patch 1.001: the same program plays both. With a
+`.bin` alone there is no CD music: name the `.cue`.
 
-Keys: arrows, Enter (Start), Z X C (A B C), A S D (X Y Z), Q W (L R); F11: full screen. Pads work too.
+Keys at first: arrows, Enter (Start), Z X C (A B C), A S D (X Y Z), Q W (L R); F11: full screen. Pads work too. All can be
+changed on the settings' page BUTTONS: each button of the Saturn's pad takes two keys, mouse buttons (with those at its
+sides) or turns of the wheel, and one button, trigger or right stick of a pad. Enter, then press it; Delete empties it.
+The page CONTROLS has the rumble (off at first), and what the right stick does: nothing, L and R, or what it does on
+Sega's Twin-Stick, for the English version's controller type D.
 F1 or the pad's Back button opens the settings; they are kept in `settings.txt` beside the saves.
 The window can have any size and shape, and comes back as it was left. `--size 1280x720` sets it.
 `--help` lists the options; `--no-window --fast --keys 200:s --frames 400 --shot a.bmp` is for tests.
@@ -23,6 +28,11 @@ The window can have any size and shape, and comes back as it was left. `--size 1
 ## How it works
 - `port/tools/translate.py` makes `port/gen/` (never committed) from `match/`. All variables stay at their Saturn
   addresses, high byte first, in one block of memory (`src/memory.h`); data comes from the player's disc at run time.
+- `src/english.c` has what the English patch changed in the code, and is asked when that disc is in. Its texts are read
+  where they are on the disc.
+- `src/chd.c` reads `.chd` images by itself. `tests/chd.c` compares all sectors with what `chdman` gives.
+- `src/input.c` has the keys, the mouse and the pad (`tests/input.c` tries it with a made-up pad), `src/rumble.c` the rumble:
+  hits, explosions, the sword, the charged bomb, jumps and changing, stronger when nearer.
 - `src/hle.h` lists the library routines that have C of our own. The other routines of Sega's libraries (99 of them)
   are run from the player's disc by a small SH-2, `src/sh2.c`. They are to be replaced one by one. The game's own code
   never runs that way.
@@ -88,10 +98,11 @@ In the pilot build, `--hash N` prints a sum of the game's variables every N fram
       it couldn't read; here it is kept as `.damaged`
 - [x] Sound effects, songs, voices and CD music (measured, not compared with a real Saturn by ear)
 - [x] Films: every picture is the same as ffmpeg's, sound and length are right
-- [ ] The English version, and `.chd` images
+- [x] The English version: menus, all four controller types, briefings, saves, all seven stages won, staff roll
+- [x] `.chd` images: LZMA, deflate, FLAC (all that `chdman` makes at first; not Zstandard)
 - [ ] Windows, Steam Deck, Android
 - [x] The modern features above, and a settings menu. Not tried yet: a real graphics card's speed, monitors over 60 Hz
-- [ ] Choosing keys and buttons, rumble
+- [x] Choosing keys, mouse and pad buttons; rumble. Tried with a made-up pad, not with a real one
 
 ## The pilot
 A build for tests that plays a stage by itself: it flies to each target and hits what the player's shots could hit.

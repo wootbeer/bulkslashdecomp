@@ -41,9 +41,19 @@ What the C has to be like:
 - A result kept in a local before it is stored in a global isn't the same as storing it and reading it back (`random`)
 
 ## The English patch
-Version 1.001 keeps every program's size and addresses. It changes texts, the font, the voices and films, and some code:
-in `1ST.BIN`, `set_buttons` (with its own table at `06004CD0`), `play_game` and `play_demo`. These three are the ones
-that `tools/cmatch.py --en` reports as different, since `match/` has the original's.
+Version 1.001 keeps every program's size and addresses. It changes texts, the font, the voices and films, and some code
+(in the port: `port/src/english.c`):
+- `1ST.BIN`: `set_buttons` is new, and starts at `06004CD0`; `play_game` and `play_demo` call it there. It knows a fourth
+  layout, D, made for Sega's Twin-Stick. Its tables: the buttons (`06004DAC`, 2 rows of 8 words), what moves and turns
+  (`06004DCC`, 4 rows of 8), and the buttons that call the navigator (`06004DAA`: X Y Z, or R for D). The patch
+  doesn't put the last one back when another layout is chosen after D; the port does.
+- `TITLE.ALL`: `part_pad_cursor`, `draw_pad_menu` and `pad_menu_step` for the fourth layout, and a new routine at
+  `06026550` that clears the texts and moves four of them.
+- All stages: `player_face_boss` and `map_task` use the word at `06004DAA` instead of 0x70, and the small map is always
+  shown (`big_map_shown` is always 1).
+
+Many texts are drawn with new letters in KANJI.FON, two to a cell. `tools/cmatch.py --en` reports the changed routines as
+different, since `match/` has the original's.
 
 ## Rankings
 `first_rankings` (`06004F24`): ten scores of 12 bytes: the score, a number, three letters. The game copies them to

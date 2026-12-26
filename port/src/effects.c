@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "main.h"
+#include "input.h"
 #include "scsp.h"
 #include "room.h"
 #include "../gen/addresses.h"
@@ -211,6 +212,7 @@ void effect_asked(u32 id, u32 place)
     int i;
 
     wanted_first = (int)(id & 31);
+    rumble_effect(id, place);
     if (!settings.more_effects || !ready || id >= EFFECTS || r16u(A_sound_map_change) || (place && r16u(A_effects_wait)))
         return;
     for (i = 0; i < MOST; i++)          /* the same twice at once is only one */

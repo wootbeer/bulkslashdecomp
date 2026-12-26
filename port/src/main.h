@@ -28,6 +28,8 @@ typedef struct {
     int echo, bass;                 /* 0 to 2 each: off, light, strong */
     int clear;                      /* finer steps between samples than the chip has */
     int night;                      /* quiet things louder, loud ones quieter */
+    int rumble;                     /* 0 to 2: off, light, strong */
+    int right_stick;                /* nothing, L and R, or the right one of Sega's Twin-Stick */
     int window_width, window_height;                /* 0: not set yet */
 } Settings;
 extern Settings settings;

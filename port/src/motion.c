@@ -437,6 +437,21 @@ float side_of(float x, float y, float z)
     return d[0];
 }
 
+float distance_of(float x, float y, float z)
+{
+    const Frame *f = before;
+    double far = 0;
+    int i;
+
+    if (!f->in_stage)
+        return 0;
+    for (i = 0; i < 3; i++) {
+        const double d = f->view[i][0] * (double)x + f->view[i][1] * (double)y + f->view[i][2] * (double)z + f->view[i][3];
+        far += d * d;
+    }
+    return (float)sqrt(far);
+}
+
 /* The camera as it is shown: part of the way from the frame before to the newest one. motion_next() was already called:
  * the newest is `before`, and `now` still has the one before that. */
 static void view_shown(Matrix to, float part)

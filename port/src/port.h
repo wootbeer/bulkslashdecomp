@@ -31,6 +31,7 @@ u32 host_call(u32 which, u32 a, u32 b, u32 c, u32 d);
 u16 pad_buttons(void);                              /* as the Saturn's: 0 is pressed */
 
 /* disc.c */
+FILE *open_file(const char *path);                  /* to read */
 int disc_open(const char *path, char *why, int size);
 int disc_read(u32 sector, void *to);                /* the 2048 bytes of a sector */
 int disc_read_raw(u32 sector, void *to);            /* all 2352; 0 if the image hasn't them */
@@ -79,6 +80,7 @@ typedef struct {
 } Turning;
 void turning_screens(Turning two[2], float part);
 void direction_of(float x, float y, float z, float to[3]);  /* right, up, forward, as the camera sees it; near: shorter than 1 */
+float distance_of(float x, float y, float z);        /* from the camera */
 float side_of(float x, float y, float z);            /* of a place in the world, seen by the camera: -1 left to 1 right */
 int camera_seen(float to[3][4], float was[3][4], float part);
 int ground_seen(float plane[4], float part);         /* the ground in the camera's space: its normal, how far along it */

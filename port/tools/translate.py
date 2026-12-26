@@ -467,7 +467,7 @@ class Routine:
 
     def x_Constant(self, n):
         if n.type == 'string':
-            return Value(f'0x{self.g.text(text_bytes(n.value)):08X}u', ('p', ('i', 1, True)))
+            return Value(f'0x{self.g.text(text_bytes(n.value), self):08X}u', ('p', ('i', 1, True)))
         if n.type == 'char':
             c = n.value[1:-1]
             v = text_bytes(f'"{c}"')[0]
@@ -920,6 +920,7 @@ class Generator:
         self.routines = {p: {} for p in modules.FILES}      # {address: (name, source program, file)}
         self.arity, self.lasts, self.moved = {}, [], set()
         self.sites = {}
+        self.on_disc = 0
         self.choose()
 
     def lookup(self, program, name):
@@ -971,7 +972,15 @@ class Generator:
     def label(self, p, name):
         return f'{p}_{name}'
 
-    def text(self, b):
+    def text(self, b, r):
+        """Where a text is: on the disc right before the routine that has it, so that it is the English one there"""
+        m = self.programs[r.program].m
+        at = m.data.rfind(b.rstrip(b'\0') + b'\0', 0, r.start - m.base)
+        while at >= 0 and at % 4:
+            at = m.data.rfind(b.rstrip(b'\0') + b'\0', 0, at + len(b) - 1)
+        if b.strip(b'\0') and at >= 0 and r.start - m.base - at < 0x800:
+            self.on_disc += 1
+            return m.base + at
         if b not in self.texts:
             self.texts[b] = self.next
             self.next = (self.next + len(b) + 4) & ~3
@@ -1049,7 +1058,7 @@ class Generator:
     def run(self):
         os.makedirs(GEN, exist_ok=True)
         errors, total = [], 0
-        head = ['/* Made by port/tools/translate.py from match/: change that, not this. */', '#include "game.h"', '']
+        head = ['/* Made by port/tools/translate.py from match/: change that, not this. */', '#include "game.h"', '#include "english.h"', '']
         tables, falls, outs = [], [], {}
         for p in modules.FILES:
             out, protos, entries = [], [], []
@@ -1060,8 +1069,10 @@ class Generator:
                     where = dict(zip(self.programs[q].uses[b], self.programs[p].uses[a]))
                     where[b] = a
                 r = Routine(self, f, f.functions[n], p, q, n, where)
+                r.start = a
                 try:
                     count, text = r.write()
+                    text = for_english(n, count, text)
                     if r.falls:
                         falls.append((len(out), a, n, p, q, f, where, r.returns != VOID))
                 except Error as e:
@@ -1078,21 +1089,22 @@ class Generator:
                 total += 1
             extra = f'#include "{p}.h"\n' + ('#include "main.h"\n' if p != 'main' else '')
             write(os.path.join(GEN, p + '.h'), '\n'.join(head[:1] + protos) + '\n')
-            outs[p] = '\n'.join(head[:2]) + '\n' + extra + '\n', out
+            outs[p] = '\n'.join(head[:3]) + '\n' + extra + '\n', out
             tables.append((p, entries))
         # a result that is used, of a routine that doesn't always give one: what its last call left there
         for i, a, n, p, q, f, where, gives in falls:
             if gives or self.label(p, n) in self.used:
                 r = Routine(self, f, f.functions[n], p, q, n, where)
+                r.start = a
                 r.last = True
-                text = r.write()[1]
+                text = for_english(n, self.arity[p, n], r.write()[1])
                 if '(last = ' not in text and ' last = call' not in text and self.label(p, n) in self.used:
                     print('  no result, but it is used:', self.label(p, n))
                 outs[p][1][i] = f'/* {a:08X} */\n{text}'
                 self.lasts.append(self.label(p, n))
         for p, (start, out) in outs.items():
             write(os.path.join(GEN, p + '.c'), start + '\n'.join(out))
-        t = head[:2] + [f'#include "{p}.h"' for p in modules.FILES] + ['']
+        t = head[:3] + [f'#include "{p}.h"' for p in modules.FILES] + ['']
         for p, entries in tables:
             t.append(f'static const Routine {p}_routines[] = {{')
             t += [f'    {{ 0x{a:08X}u, (void (*)(void)){n}, {c}, "{n}" }},' for a, n, c in entries] + ['};']
@@ -1105,9 +1117,10 @@ class Generator:
         t += ['};', f'const int program_count = {len(tables) + 1};', '', 'const Text texts[] = {']
         for b, a in self.texts.items():
             t.append(f'    {{ 0x{a:08X}u, {len(b)}, "' + ''.join(f'\\{c:03o}' for c in b) + '" },')
+        t += [] if self.texts else ['    { 0, 0, "" },']
         t += ['};', f'const int text_count = {len(self.texts)};', '']
         write(os.path.join(GEN, 'tables.c'), '\n'.join(t))
-        m = head[:2] + ['#include <stdio.h>', '']
+        m = head[:3] + ['#include <stdio.h>', '']
         for n in sorted(self.missing):
             m.append(f'u32 missing_{n}(void) {{ static int said; if (!said++) printf("not in the port yet: {n}\\n"); return 0; }}'
                      f'  /* {", ".join(sorted(self.missing[n]))} */')
@@ -1125,9 +1138,31 @@ class Generator:
         for g in self.guess[:20]:
             print('  address by its neighbour:', *g)
         print(' ', len(self.guess), 'by neighbour')
+        print(f'  texts: {self.on_disc} from the disc, {len(self.texts)} from the C')
         print('  results left by the last call:', len(self.lasts))
         print('  numbers that are addresses, moved:', ', '.join(f'{n} {v:08X}' for n, v in sorted(self.moved)))
         return bool(errors)
+
+
+# The English patch changed the code of these routines; src/english.c has what it does in their place.
+REWRITTEN = {'set_buttons', 'part_pad_cursor', 'draw_pad_menu', 'pad_menu_step'}
+# And in these only a number: the buttons that show the map, X, Y and Z (112), can be others.
+RADAR_BUTTONS = {'player_face_boss': 2, 'map_task': 2}
+
+
+def for_english(name, count, text):
+    if name in REWRITTEN:
+        args = ', '.join(f'a{i}' for i in range(count))
+        return text.replace('\n{\n', f'\n{{\n    if (english)\n        return english_{name}({args});\n', 1)
+    if name in RADAR_BUTTONS:
+        text, n = re.subn(r'\b112\b', 'radar_buttons()', text)
+        if n != RADAR_BUTTONS[name]:
+            raise SystemExit(f'{name}: 112 is there {n} times')
+    if name == 'map_task':
+        text, n = re.subn(r'\n( *)w32s\((0x[0-9A-F]+u), \(u32\)0\);\n( *)\}\n( *)else', r'\n\1w32s(\2, (u32)english);\n\3}\n\4else', text)
+        if n != 1:
+            raise SystemExit('map_task: big_map_shown')
+    return text
 
 
 def write(path, text):

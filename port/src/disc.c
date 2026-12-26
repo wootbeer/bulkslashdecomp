@@ -1,11 +1,9 @@
-/* The player's disc image: .bin or .iso (or a .cue that names one), or a .chd if built with libchdr */
+/* The player's disc image: .bin or .iso (or a .cue that names one), or a .chd */
 #include <stdio.h>
 #include <stdlib.h>
 #include <SDL3/SDL.h>
 #include "port.h"
-#ifdef HAVE_CHD
-#include <libchdr/chd.h>
-#endif
+#include "chd.h"
 
 #ifdef _WIN32
 #define SEEK _fseeki64
@@ -15,7 +13,7 @@
 #define TELL ftell
 #endif
 
-enum { RAW = 2352, DATA = 2048, CHD_FRAME = 2448 };
+enum { RAW = 2352, DATA = 2048 };
 
 DiscFile disc_files[64];
 int disc_file_count;
@@ -23,29 +21,27 @@ static struct {
     FILE *f;
     u32 first;                      /* the tracks' files follow each other */
 } images[8];
-static int image_count, step, skip;
+static int image_count, step, skip, chd;
 
-#ifdef HAVE_CHD
-static chd_file *chd;
-static u8 *hunk;
-static u32 hunk_bytes, hunk_now = ~0u;
+/* Its path is UTF-8, which fopen doesn't know on Windows */
+FILE *open_file(const char *path)
+{
+#ifdef _WIN32
+    wchar_t *wide = (wchar_t *)SDL_iconv_string("UTF-16LE", "UTF-8", path, SDL_strlen(path) + 1);
+    FILE *f = wide ? _wfopen(wide, L"rb") : NULL;
+    SDL_free(wide);
+    return f;
+#else
+    return fopen(path, "rb");
 #endif
+}
 
 static int read_part(u32 sector, int from, int size, void *to)
 {
     int i;
 
-#ifdef HAVE_CHD
-    if (chd) {
-        const u64 where = (u64)sector * CHD_FRAME;
-        const u32 h = (u32)(where / hunk_bytes);
-        if (h != hunk_now && chd_read(chd, h, hunk) != CHDERR_NONE)
-            return 0;
-        hunk_now = h;
-        memcpy(to, hunk + where % hunk_bytes + from, (size_t)size);
-        return 1;
-    }
-#endif
+    if (chd)
+        return chd_read(sector, from, size, to);
     i = image_count - 1;
     while (i > 0 && sector < images[i].first)
         i--;
@@ -79,7 +75,7 @@ static int add_image(const char *path)
         return 0;
     if (!image_count)
         next = 0;
-    images[image_count].f = fopen(path, "rb");
+    images[image_count].f = open_file(path);
     if (!images[image_count].f)
         return 0;
     images[image_count].first = next;
@@ -146,8 +142,10 @@ int disc_open(const char *path, char *why, int size)
 
     while (image_count)
         fclose(images[--image_count].f);
+    chd_close();
+    chd = 0;
     if (same(ending(path), ".cue")) {
-        FILE *f = fopen(path, "r");
+        FILE *f = open_file(path);
         const char *slash = strrchr(path, '/');
 #ifdef _WIN32
         if (strrchr(path, '\\') > slash)
@@ -174,21 +172,13 @@ int disc_open(const char *path, char *why, int size)
         step = RAW;
     } else
     if (same(ending(path), ".chd")) {
-#ifdef HAVE_CHD
-        const chd_header *h;
-        if (chd_open(path, CHD_OPEN_READ, 0, &chd) != CHDERR_NONE) {
-            chd = 0;
-            snprintf(why, (size_t)size, "%s can't be read", path);
+        const char *wrong = chd_open(path);
+        if (wrong) {
+            snprintf(why, (size_t)size, wrong, path);
             return 0;
         }
-        h = chd_get_header(chd);
-        hunk_bytes = h->hunkbytes;
-        hunk = malloc(hunk_bytes);
+        chd = 1;
         step = RAW;
-#else
-        snprintf(why, (size_t)size, "this build can't read .chd images");
-        return 0;
-#endif
     } else {
         if (!add_image(path)) {
             snprintf(why, (size_t)size, "%s can't be opened", path);

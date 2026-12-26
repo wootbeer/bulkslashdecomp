@@ -1,5 +1,6 @@
 /* The player's settings: a menu over the picture (F1, or the pad's Back button), kept in settings.txt beside the saves */
 #include "main.h"
+#include "input.h"
 
 const Settings as_on_the_saturn = { .sampling = 1, .volume = 10, .music_volume = 10, .effects_volume = 10, .voice_volume = 10 };
 const Settings modern = { .shape = 5, .panels_out = 1, .sampling = 2, .smooth_motion = 1, .far_view = 1, .smooth_mesh = 1,
@@ -21,9 +22,10 @@ static const char *const calm[] = { "Saturn", "Calm" };
 static const char *const many[] = { "Two", "All" };
 static const char *const darks[] = { "Off", "Light", "Medium", "Dark" };
 
-enum { SCREEN, PICTURE, EFFECTS, SOUND, VOLUME, PAGES, NOWHERE };
+enum { SCREEN, PICTURE, EFFECTS, SOUND, VOLUME, CONTROLS, ON_PAD, PAGES, NOWHERE };
+static const char *const sticks[] = { "Off", "L and R", "Twin-Stick" };
 static const char *const speakers[] = { "Stereo", "Automatic", "Headphones", "5.1", "7.1" };
-static const char *const pages[] = { "SCREEN", "PICTURE", "EFFECTS", "SOUND", "VOLUME" };
+static const char *const pages[] = { "SCREEN", "PICTURE", "EFFECTS", "SOUND", "VOLUME", "CONTROLS", "BUTTONS" };
 typedef struct {
     int page;
     const char *name, *key, *help;
@@ -64,11 +66,14 @@ static const Line lines[] = {
     { SOUND, "Deep bass", "bass", "Explosions and music", &settings.bass, 0, 2, strengths },
     { SOUND, "Clear sound", "clear", "Finer than the Saturn's chip", &settings.clear, 0, 1, off_on },
     { SOUND, "Night mode", "night", "Loud things quieter, others louder", &settings.night, 0, 1, off_on },
+    { CONTROLS, "Rumble", "rumble", "Hits, explosions, heavy weapons", &settings.rumble, 0, 2, strengths },
+    { CONTROLS, "Right stick", "right_stick", "Twin-Stick: for controller type D", &settings.right_stick, 0, 2, sticks },
     { NOWHERE, "", "window_width", "", &settings.window_width, 0, 16384, NULL },
     { NOWHERE, "", "window_height", "", &settings.window_height, 0, 16384, NULL },
 };
 enum { LINES = SDL_arraysize(lines), SATURN = 0, MODERN, BACK, LAST };
 static int shown, page, line;       /* line 0: the page; then its lines; then the last three */
+static int slot, asking;            /* on the page of the buttons: which of a button's places; what is pressed next goes there */
 static SDL_Surface *picture;
 static SDL_Renderer *pen;
 
@@ -76,6 +81,8 @@ static int lines_here(void)
 {
     int i, n = 0;
 
+    if (page == ON_PAD)
+        return BUTTONS + 1;             /* and all as at first */
     for (i = 0; i < LINES; i++)
         n += lines[i].page == page;
     return n;
@@ -99,12 +106,21 @@ void settings_set(const char *text)
     const char *p;
     int i;
 
-    for (p = text; p && *p; p = SDL_strchr(p, '\n') ? SDL_strchr(p, '\n') + 1 : NULL)
+    for (p = text; p && *p; p = SDL_strchr(p, '\n') ? SDL_strchr(p, '\n') + 1 : NULL) {
         for (i = 0; i < LINES; i++) {
             const size_t n = SDL_strlen(lines[i].key);
             if (!SDL_strncmp(p, lines[i].key, n) && p[n] == ' ')
                 *lines[i].value = SDL_clamp(SDL_atoi(p + n), lines[i].low, lines[i].high);
         }
+        for (i = 0; i < BUTTONS; i++) {     /* button_a 29 0 2002 */
+            const size_t n = SDL_strlen(button_keys[i]);
+            int b[SLOTS], k;
+            if (!SDL_strncmp(p, "button_", 7) && !SDL_strncmp(p + 7, button_keys[i], n) && p[7 + n] == ' ' &&
+                sscanf(p + 7 + n, "%d %d %d", &b[0], &b[1], &b[2]) == SLOTS)
+                for (k = 0; k < SLOTS; k++)
+                    bound[i][k] = b[k];
+        }
+    }
 }
 
 void settings_read(void)
@@ -112,6 +128,7 @@ void settings_read(void)
     char path[1024], *text;
 
     settings = as_on_the_saturn;
+    input_defaults();
     path_of(path, sizeof path);
     text = SDL_LoadFile(path, NULL);
     settings_set(text);
@@ -120,12 +137,15 @@ void settings_read(void)
 
 void settings_write(void)
 {
-    char path[1024], text[1024] = "";
+    char path[1024], text[4096] = "";
     size_t n = 0;
     int i;
 
     for (i = 0; i < LINES; i++)
         n += (size_t)SDL_snprintf(text + n, sizeof text - n, "%s %d\n", lines[i].key, *lines[i].value);
+    for (i = 0; i < BUTTONS; i++)
+        n += (size_t)SDL_snprintf(text + n, sizeof text - n, "button_%s %d %d %d\n", button_keys[i], bound[i][0], bound[i][1],
+                                  bound[i][2]);
     path_of(path, sizeof path);
     if (!SDL_SaveFile(path, text, n))
         fprintf(stderr, "bulkslash: the settings can't be kept: %s\n", SDL_GetError());
@@ -134,13 +154,16 @@ void settings_write(void)
 void settings_write_window(void)
 {
     const Settings now = settings;
+    int keys[BUTTONS][SLOTS];
 
+    SDL_memcpy(keys, bound, sizeof keys);
     settings_read();
     settings.window_width = now.window_width;
     settings.window_height = now.window_height;
     settings.full_screen = now.full_screen;
     settings_write();
     settings = now;
+    SDL_memcpy(bound, keys, sizeof keys);
 }
 
 int menu_shown(void) { return shown; }
@@ -148,7 +171,7 @@ int menu_shown(void) { return shown; }
 void menu_open(void)
 {
     shown = 1;
-    line = 0;
+    line = asking = 0;
 }
 
 static void close(void)
@@ -167,6 +190,8 @@ static void preset(const Settings *s)
     settings.effects_volume = was.effects_volume;
     settings.voice_volume = was.voice_volume;
     settings.night = was.night;
+    settings.rumble = was.rumble;
+    settings.right_stick = was.right_stick;
     settings.full_screen = was.full_screen;
     settings.window_width = was.window_width;
     settings.window_height = was.window_height;
@@ -178,6 +203,8 @@ static void change(int by)
 
     if (!line)
         page = (page + by + PAGES) % PAGES;
+    else if (page == ON_PAD)
+        slot = (slot + by + SLOTS) % SLOTS;
     else if (l) {
         const int count = l->high - l->low + 1;
         *l->value = l->words ? l->low + (*l->value - l->low + by + count) % count : SDL_clamp(*l->value + by, l->low, l->high);
@@ -188,7 +215,11 @@ static void press(void)
 {
     const int last = line - lines_here() - 1;
 
-    if (last < 0)
+    if (page == ON_PAD && line == BUTTONS + 1)
+        input_defaults();
+    else if (page == ON_PAD && line)
+        asking = 1;
+    else if (last < 0)
         change(1);
     else if (last == BACK)
         close();
@@ -196,10 +227,37 @@ static void press(void)
         preset(last == SATURN ? &as_on_the_saturn : &modern);
 }
 
+/* The key, mouse button or button of the pad that was asked for. Those of the menu itself stay what they are, and so do
+ * F11 for the full screen and Escape, which here means: nothing. */
+static int answer(const SDL_Event *e)
+{
+    int pad, code;
+
+    if (e->type == SDL_EVENT_QUIT)
+        return 0;
+    if (e->type == SDL_EVENT_KEY_DOWN && (e->key.scancode == SDL_SCANCODE_ESCAPE || e->key.scancode == SDL_SCANCODE_F1)) {
+        asking = 0;
+        return 1;
+    }
+    code = input_code(e, &pad);
+    if (!code || code == SDL_SCANCODE_F11 || pad != (slot == PAD_SLOT))
+        return e->type == SDL_EVENT_KEY_DOWN && code != SDL_SCANCODE_F11;
+    if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e->gbutton.button == SDL_GAMEPAD_BUTTON_BACK) {
+        asking = 0;
+        return 1;
+    }
+    input_bind(line - 1, slot, code);
+    asking = 0;
+    return 1;
+}
+
 int menu_event(const SDL_Event *e)
 {
-    const int count = 1 + lines_here() + LAST;
-    int up = 0, down = 0, left = 0, right = 0, yes = 0, no = 0, open = 0;
+    const int count = 1 + lines_here() + (page == ON_PAD ? 0 : LAST);
+    int up = 0, down = 0, left = 0, right = 0, yes = 0, no = 0, open = 0, clear = 0;
+
+    if (shown && asking)
+        return answer(e);
 
     if (e->type == SDL_EVENT_KEY_DOWN) {
         const SDL_Scancode k = e->key.scancode;
@@ -210,6 +268,7 @@ int menu_event(const SDL_Event *e)
         right = k == SDL_SCANCODE_RIGHT;
         yes = (k == SDL_SCANCODE_RETURN || k == SDL_SCANCODE_Z || k == SDL_SCANCODE_SPACE) && !e->key.repeat;
         no = k == SDL_SCANCODE_ESCAPE;
+        clear = k == SDL_SCANCODE_DELETE || k == SDL_SCANCODE_BACKSPACE;
     } else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         const int b = e->gbutton.button;
         open = b == SDL_GAMEPAD_BUTTON_BACK;
@@ -219,6 +278,7 @@ int menu_event(const SDL_Event *e)
         right = b == SDL_GAMEPAD_BUTTON_DPAD_RIGHT;
         yes = b == SDL_GAMEPAD_BUTTON_SOUTH || b == SDL_GAMEPAD_BUTTON_START;
         no = b == SDL_GAMEPAD_BUTTON_EAST;
+        clear = b == SDL_GAMEPAD_BUTTON_WEST;
     } else
         return 0;
     if (!shown) {
@@ -234,6 +294,8 @@ int menu_event(const SDL_Event *e)
         change(left ? -1 : 1);
     else if (yes)
         press();
+    else if (clear && page == ON_PAD && line && line <= BUTTONS)
+        input_bind(line - 1, slot, 0);
     return 1;
 }
 
@@ -246,6 +308,29 @@ static void write(float x, float y, int bright, const char *text)
     else
         SDL_SetRenderDrawColor(pen, 200, 220, 240, 255);
     SDL_RenderDebugText(pen, x, y, text);
+}
+
+/* The page of the buttons fills the menu: it has no room for the last three lines */
+static void write_buttons(void)
+{
+    static const char *const heads[SLOTS] = { "Key", "/ mouse", "Pad" };
+    const int here = line - 1;
+    int i, k;
+
+    for (k = 0; k < SLOTS; k++)
+        write((float)(100 + 68 * k), 60, 0, heads[k]);
+    for (i = 0; i < BUTTONS; i++) {
+        const float y = (float)(70 + 9 * i);
+        write(40, y, i == here, button_names[i]);
+        for (k = 0; k < SLOTS; k++) {
+            const int at = i == here && k == slot;
+            write((float)(100 + 68 * k), y, at, at && asking ? "press..." : input_name(bound[i][k]));
+        }
+    }
+    write(40, 70 + 9 * BUTTONS, here == BUTTONS, "All as at first");
+    write(30, (float)(line ? 70 + 9 * here : 48), 1, ">");
+    write(36, 203, 0, !line ? "Left and right: another page" : here == BUTTONS ? "Enter: these buttons again"
+        : asking ? slot == PAD_SLOT ? "A button of the pad, or Escape" : "Key, mouse, wheel, or Escape" : button_helps[here]);
 }
 
 SDL_Surface *menu_picture(void)
@@ -274,6 +359,11 @@ SDL_Surface *menu_picture(void)
     write(40, 48, line == 0, text);
     SDL_snprintf(text, sizeof text, "%d of %d", page + 1, PAGES);
     write(216, 48, 0, text);
+    if (page == ON_PAD) {
+        write_buttons();
+        SDL_RenderPresent(pen);
+        return picture;
+    }
     for (i = 0; i < LINES; i++) {
         const Line *l = &lines[i];
         const float y = (float)(62 + n * 11);

@@ -3,6 +3,8 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include "main.h"
+#include "input.h"
+#include "english.h"
 #include <SDL3/SDL_main.h>
 #include "../gen/addresses.h"
 
@@ -14,7 +16,6 @@ static const char *shot;                    /* a picture of the last frame is wr
 static int menu_at_end;
 static int was_menu;                        /* the button that closed it is not for the game */
 static float shot_part = 1;                 /* and it is only so far on the way from the frame before */
-static SDL_Gamepad *gamepad;
 static char *folder;
 static Uint64 next_frame;                   /* nanoseconds */
 static int shown, last = -1, hurry;         /* hurry: without waiting */
@@ -25,6 +26,7 @@ static jmp_buf out;
 extern int pilot_stage, pilot_hit, pilot_every;
 extern const char *pilot_folder;
 static int hash_every, say_pictures;
+int say_rumble;
 int pilot_frame(void);
 u16 pilot_buttons(void);
 #endif
@@ -86,39 +88,11 @@ static u16 scripted(void)
 
 u16 pad_buttons(void)
 {
-    static const struct { SDL_Scancode key; u16 bit; } keys[] = {
-        { SDL_SCANCODE_UP, UP }, { SDL_SCANCODE_DOWN, DOWN }, { SDL_SCANCODE_LEFT, LEFT }, { SDL_SCANCODE_RIGHT, RIGHT },
-        { SDL_SCANCODE_RETURN, START }, { SDL_SCANCODE_Z, A }, { SDL_SCANCODE_X, B }, { SDL_SCANCODE_C, C },
-        { SDL_SCANCODE_A, X }, { SDL_SCANCODE_S, Y }, { SDL_SCANCODE_D, Z }, { SDL_SCANCODE_Q, L }, { SDL_SCANCODE_W, R },
-    };
-    static const struct { SDL_GamepadButton button; u16 bit; } buttons[] = {
-        { SDL_GAMEPAD_BUTTON_DPAD_UP, UP }, { SDL_GAMEPAD_BUTTON_DPAD_DOWN, DOWN }, { SDL_GAMEPAD_BUTTON_DPAD_LEFT, LEFT },
-        { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, RIGHT }, { SDL_GAMEPAD_BUTTON_START, START }, { SDL_GAMEPAD_BUTTON_WEST, A },
-        { SDL_GAMEPAD_BUTTON_SOUTH, B }, { SDL_GAMEPAD_BUTTON_EAST, C }, { SDL_GAMEPAD_BUTTON_NORTH, Y },
-        { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, X }, { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, Z },
-    };
-    const bool *down = SDL_GetKeyboardState(NULL);
-    u16 pressed = scripted();
-    size_t i;
+    u16 pressed = scripted() | input_buttons();
 
 #ifdef PILOT
     pressed |= pilot_buttons();
 #endif
-    for (i = 0; i < SDL_arraysize(keys); i++)
-        if (down[keys[i].key])
-            pressed |= keys[i].bit;
-    if (gamepad) {
-        const int x = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY);
-        for (i = 0; i < SDL_arraysize(buttons); i++)
-            if (SDL_GetGamepadButton(gamepad, buttons[i].button))
-                pressed |= buttons[i].bit;
-        pressed |= x < -16000 ? LEFT : x > 16000 ? RIGHT : 0;
-        pressed |= y < -16000 ? UP : y > 16000 ? DOWN : 0;
-        if (SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 12000)
-            pressed |= L;
-        if (SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 12000)
-            pressed |= R;
-    }
     if (was_menu && pressed)
         return 0xFFFF;
     was_menu = 0;
@@ -130,6 +104,7 @@ static void events(void)
     SDL_Event e;
 
     while (SDL_PollEvent(&e)) {
+        input_event(&e);
         if (menu_event(&e))
             continue;
         if (e.type == SDL_EVENT_QUIT) {
@@ -144,12 +119,6 @@ static void events(void)
         if (e.type == SDL_EVENT_AUDIO_DEVICE_ADDED || e.type == SDL_EVENT_AUDIO_DEVICE_REMOVED ||
             e.type == SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED)
             sound_devices();
-        if (e.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad)
-            gamepad = SDL_OpenGamepad(e.gdevice.which);
-        if (e.type == SDL_EVENT_GAMEPAD_REMOVED && gamepad && e.gdevice.which == SDL_GetGamepadID(gamepad)) {
-            SDL_CloseGamepad(gamepad);
-            gamepad = NULL;
-        }
         if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
             (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && e.key.mod & SDL_KMOD_ALT)))
             settings.full_screen ^= 1, settings_write_window();
@@ -248,6 +217,7 @@ static void menu(void)
 void frame_shown(int blanks)
 {
     render_new();
+    rumble_frame();
     events();
     menu();
 #ifdef PILOT
@@ -309,6 +279,7 @@ static void load_main(void)
                     fail("The disc image is damaged");
                 memcpy(at(where), d, 2048);
             }
+    english_look();
     /* the BIOS's tables: interrupts and clocks are of no use here */
     for (i = 0; i < SDL_arraysize(bios); i++)
         w32u(bios[i], HOST_CALLS);
@@ -370,6 +341,8 @@ int main(int count, char **args)
             pilot_every = SDL_atoi(next), i++;
         else if (!strcmp(a, "--say-pictures"))
             say_pictures = 1;
+        else if (!strcmp(a, "--say-rumble"))
+            say_rumble = 1;
         else if (!strcmp(a, "--hash"))
             hash_every = SDL_atoi(next), i++;
         else if (!strcmp(a, "--pilot-folder"))
@@ -420,6 +393,7 @@ int main(int count, char **args)
         call_at(A_main, 0, 0, 0, 0, 0, 0, 0, 0);
     sound_close();
     render_end();
+    input_close();
     SDL_Quit();
     return 0;
 }
