@@ -78,6 +78,7 @@ typedef struct {
     float at[24];                                   /* VDP2's rotation parameters, as numbers */
 } Turning;
 void turning_screens(Turning two[2], float part);
+float side_of(float x, float y, float z);            /* of a place in the world, seen by the camera: -1 left to 1 right */
 int ground_seen(float plane[4], float part);         /* the ground in the camera's space: its normal, how far along it */
 
 /* wide.c: more to see than on the Saturn */
@@ -110,5 +111,13 @@ void music_stop(void);
 
 /* backup.c */
 u32 backup_call(u32 which, u32 a, u32 b, u32 c, u32 d);
+
+/* effects.c */
+void effect_sent(u32 channel, u32 id, u32 volume);
+void effect_sent_from(u32 channel, u32 pan);
+void effects_forget(void);
+void effects_stop(void);
+int effects_are_ours(void);                         /* the driver's are silent */
+void effects_frame(float *to, int samples);
 
 #endif

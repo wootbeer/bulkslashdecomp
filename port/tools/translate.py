@@ -1008,6 +1008,10 @@ class Generator:
             return f'(drawn_by({who}), {label}({", ".join(args)}))'
         if name == 'draw_model_tree' and r.name != name:
             return f'(tree_by({who}), {label}({", ".join(args)}))'
+        if name in ('sound_play', 'sound_play_2'):
+            return f'(effect_asked({args[0]}, 0u), {label}({args[0]}))'
+        if name in ('sound_play_at', 'sound_play_at_2'):
+            return f'(effect_asked({args[0]}, {args[1]}), {label}({args[0]}, {args[1]}))'
         if name == 'draw_map':
             return f'(before_map(), {label}({", ".join((args + ["0u"] * count)[:count])}), draw_wide_map())'
         if count is None:

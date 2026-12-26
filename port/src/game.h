@@ -46,4 +46,6 @@ u32 on_screen(u32 routine, int object, u32 place, u32 size);
 void before_map(void);
 u32 draw_wide_map(void);
 
+void effect_asked(u32 id, u32 place);               /* effects.c: a sound effect is wanted; place: 0, or where */
+
 #endif

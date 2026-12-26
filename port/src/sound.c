@@ -77,6 +77,7 @@ u32 SND_Init(u32 init)
     bytes = (bytes + 3) & ~3u;
     copy(SOUND_RAM + r32u(SOUND_RAM + r32u(SOUND_RAM + 0x400) + 8), r32u(init + 8), bytes);
     next_command = 0;
+    effects_forget();
     scsp_power(1);
     let_it_run(SCSP_RATE / 50);
     return 0;
@@ -86,6 +87,7 @@ u32 SND_ChgMap(u32 map)
 {
     int i, wait;
 
+    effects_forget();
     for (i = 0; i < 2; i++) {               /* twice, as Sega's does */
         if (COMMAND(0x08, (u8)map))
             return 1;
@@ -95,15 +97,35 @@ u32 SND_ChgMap(u32 map)
     return 0;
 }
 
-u32 SND_OffAllSound(void) { return command(0x0D, 0, NULL); }
+static u8 volumes[8];                       /* that the game asked for */
+static int is_effect(u32 slot) { return (slot & 255) == 6 || (slot & 255) == 7; }
+
+u32 SND_OffAllSound(void) { effects_stop(); return command(0x0D, 0, NULL); }
 u32 SND_StopDsp(void) { return command(0x0C, 0, NULL); }
 u32 SND_SetTlVl(u32 volume) { return COMMAND(0x82, (u8)volume); }
-u32 SND_StartSeq(u32 slot, u32 bank, u32 song, u32 priority) { return COMMAND(0x01, (u8)slot, (u8)bank, (u8)song, (u8)priority); }
+u32 SND_StartSeq(u32 slot, u32 bank, u32 song, u32 priority)
+{
+    if (is_effect(slot) && !(u8)bank)
+        effect_sent((u8)slot, (u8)song, volumes[slot & 7]);
+    return COMMAND(0x01, (u8)slot, (u8)bank, (u8)song, (u8)priority);
+}
 u32 SND_StopSeq(u32 slot) { return COMMAND(0x02, (u8)slot); }
 u32 SND_PauseSeq(u32 slot) { return COMMAND(0x03, (u8)slot); }
 u32 SND_ContSeq(u32 slot) { return COMMAND(0x04, (u8)slot); }
-u32 SND_SetSeqVl(u32 slot, u32 volume, u32 rate) { return COMMAND(0x05, (u8)slot, (u8)volume, (u8)rate); }
-u32 SND_SetSeqPan(u32 slot, u32 by_midi, u32 pan) { return COMMAND(0x0E, (u8)slot, (u8)(by_midi | pan)); }
+u32 SND_SetSeqVl(u32 slot, u32 volume, u32 rate)
+{
+    if (is_effect(slot)) {
+        volumes[slot & 7] = (u8)volume;
+        if (effects_are_ours())
+            volume = 1;                     /* 0 is as loud as 127 for the driver */
+    }
+    return COMMAND(0x05, (u8)slot, (u8)volume, (u8)rate);
+}
+u32 SND_SetSeqPan(u32 slot, u32 by_midi, u32 pan)
+{
+    effect_sent_from((u8)slot, (u8)(by_midi | pan));
+    return COMMAND(0x0E, (u8)slot, (u8)(by_midi | pan));
+}
 u32 SND_SetCdDaLev(u32 left, u32 right) { return COMMAND(0x80, (u8)(left << 5), (u8)(right << 5)); }
 u32 SND_SetCdDaPan(u32 left, u32 right) { return COMMAND(0x81, driver_pan(left), driver_pan(right)); }
 
@@ -172,21 +194,21 @@ u32 PCM_Task(u32 h) { (void)h; return 0; }
 u32 PCM_GetPlayStatus(u32 h) { (void)h; return (u32)pcm.state; }
 u32 PCM_GetTime(u32 h) { (void)h; return pcm.at; }
 
+static float part_of(int volume) { return (float)(volume * volume) / 100; }
+
 static s32 pcm_sample(u32 n) { return n < pcm.count ? r8s(pcm.ring + (pcm.first + n) % pcm.ring_size) * 256 : 0; }
 
-static void add_voice(s16 *to, int samples)
+static void add_voice(float *to, int samples)
 {
-    const float level = pcm.volume ? ldexpf(scsp_level(), pcm.volume - 7) : 0;
+    const float level = pcm.volume ? ldexpf(scsp_level(), pcm.volume - 7) * part_of(settings.voice_volume) : 0;
     int i, k;
 
     for (i = 0; i < samples && pcm.state == PLAYING; i++) {
         s32 s = pcm_sample(pcm.at);
         if (pcm.half)
             s = (s + pcm_sample(pcm.at + 1)) / 2;
-        for (k = 0; k < 2; k++) {
-            const s32 v = to[i * 2 + k] + (s32)((float)s * level);
-            to[i * 2 + k] = (s16)SDL_clamp(v, -32768, 32767);
-        }
+        for (k = 0; k < 2; k++)
+            to[i * 2 + k] += (float)s * level;
         pcm.at += (u32)pcm.half;
         pcm.half ^= 1;
         if (pcm.at >= pcm.count)
@@ -299,11 +321,53 @@ static void deliver(const s16 *s, int samples)
     SDL_PutAudioStreamData(out, s, samples * 4);
 }
 
+/* No sample over the most there is: a little before a loud place all gets quieter, and slowly louder again.
+ * night: quiet things louder, loud ones quieter */
+static void finish(const float *from, s16 *to, int samples)
+{
+    enum { AHEAD = 128 };
+    static float waiting[AHEAD * 2], level = 1, target = 1, step, loud, night = 1;
+    static int at, hold;
+    int i;
+
+    for (i = 0; i < samples; i++) {
+        const float l = from[i * 2] / 32768, r = from[i * 2 + 1] / 32768;
+        const float most = SDL_max(fabsf(l), fabsf(r));
+        float want;
+        if (settings.night) {
+            loud += (most - loud) * (most > loud ? 0.002f : 0.00004f);
+            want = SDL_clamp(powf(SDL_max(loud, 0.004f) / 0.25f, -0.5f), 0.4f, 3.0f);
+            night += (want - night) * 0.002f;
+        } else
+            night = 1;
+        want = most * night > 0.98f ? 0.98f / (most * night) : 1;
+        if (want < target) {                    /* there when that sample comes out */
+            target = want;
+            step = SDL_max(step, (level - target) / (AHEAD - 1));
+        }
+        if (want <= target * 1.0001f)
+            hold = AHEAD + 1;
+        if (hold > 0)
+            hold--;
+        else {
+            target += (1 - target) * 0.0002f;
+            step = 0;
+        }
+        level = level > target ? SDL_max(target, level - step) : target;
+        to[i * 2] = (s16)(SDL_clamp(waiting[at * 2] * level, -1.0f, 1.0f) * 32767);
+        to[i * 2 + 1] = (s16)(SDL_clamp(waiting[at * 2 + 1] * level, -1.0f, 1.0f) * 32767);
+        waiting[at * 2] = l * night;
+        waiting[at * 2 + 1] = r * night;
+        at = (at + 1) % AHEAD;
+    }
+}
+
 void sound_frame(int blanks)
 {
     static s16 s[1024 * 2], cd[1024 * 2];
+    static float all[1024 * 2];
     static double rest;
-    int samples;
+    int samples, i;
 
     while (blanks-- > 0) {
         rest += SCSP_RATE * 1.001 / 60;
@@ -311,8 +375,15 @@ void sound_frame(int blanks)
         rest -= samples;
         read_music(cd, samples);
         scsp_run(s, samples, cd);
-        add_voice(s, samples);
+        for (i = 0; i < samples * 2; i++)
+            all[i] = (float)s[i] * part_of(settings.music_volume);
+        memset(s, 0, sizeof s);
         movie_sound(s, samples);
+        for (i = 0; i < samples * 2; i++)
+            all[i] += (float)s[i];
+        add_voice(all, samples);
+        effects_frame(all, samples);
+        finish(all, s, samples);
         deliver(s, samples);
     }
 }

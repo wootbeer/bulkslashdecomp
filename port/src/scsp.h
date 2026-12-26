@@ -14,4 +14,10 @@ void scsp_run(s16 *out, int samples, const s16 *cd);
 float scsp_level(void);                                 /* 0 to 1: the volume of all */
 int scsp_playing(void);                                 /* how many voices sound, for tests */
 
+/* Another chip, as this one is now. The calls above are then for the one in use; 0: the first again */
+typedef struct Chip Chip;
+Chip *scsp_copy(void);
+void scsp_restore(Chip *to, const Chip *from);
+void scsp_use(Chip *c, u32 its_ram);
+
 #endif

@@ -19,7 +19,9 @@ typedef struct {
     int brightness, contrast, gamma, saturation;    /* -5 to 5 */
     int scan_lines;                 /* 0 to 3 */
     int glow, explosion_light, corners;             /* 0 to 2 each: off, light, strong */
-    int volume;                     /* 0 to 10 */
+    int volume, music_volume, effects_volume, voice_volume;     /* 0 to 10 */
+    int more_effects;               /* all sound effects that the game asks for, not only two */
+    int night;                      /* quiet things louder, loud ones quieter */
     int window_width, window_height;                /* 0: not set yet */
 } Settings;
 extern Settings settings;

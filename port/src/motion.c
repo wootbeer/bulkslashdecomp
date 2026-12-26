@@ -412,6 +412,19 @@ void turning_screens(Turning two[2], float part)
 
 /* ---- */
 
+float side_of(float x, float y, float z)
+{
+    const Frame *f = before;
+    double to[3];
+    int i;
+
+    if (!f->in_stage)
+        return 0;
+    for (i = 0; i < 3; i++)
+        to[i] = f->view[i][0] * (double)x + f->view[i][1] * (double)y + f->view[i][2] * (double)z + f->view[i][3];
+    return (float)(to[0] / sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2] + 64 * 64));      /* near: from everywhere */
+}
+
 /* The stages with a ground at the height 0 */
 int ground_seen(float plane[4], float part)
 {
