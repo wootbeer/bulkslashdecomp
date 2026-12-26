@@ -1,4 +1,5 @@
 /* The player's settings: a menu over the picture (F1, or the pad's Back button), kept in settings.txt beside the saves */
+#include <string.h>
 #include "main.h"
 #include "input.h"
 
@@ -121,6 +122,110 @@ void settings_set(const char *text)
                     bound[i][k] = b[k];
         }
     }
+}
+
+static int value_of(const Line *l, const char *text, int *value)
+{
+    char *end, word[40];
+    long v;
+    int i;
+
+    for (i = 0; l->words && i <= l->high - l->low; i++) {
+        SDL_snprintf(word, sizeof word, "%s lines", text);          /* 720 is 720 lines */
+        if (same_word(text, l->words[i]) || same_word(word, l->words[i]) ||
+            (same_word(text, "window") && !strcmp(l->words[i], "The window's"))) {
+            *value = l->low + i;
+            return 1;
+        }
+    }
+    v = SDL_strtol(text, &end, 10);
+    if (end == text || *end || v < l->low || v > l->high)
+        return 0;
+    *value = (int)v;
+    return 1;
+}
+
+/* Z,Mouse 4,West: two keys or mouse buttons and one of the pad, in any order */
+static void set_button(int button, const char *text)
+{
+    char name[64];
+    int k, keys = 0, codes[SLOTS] = { 0 };
+
+    while (*text) {
+        const size_t n = strcspn(text + (*text == ','), ",") + (*text == ',');      /* a comma can be a key too */
+        int code;
+        SDL_strlcpy(name, text, SDL_min(n + 1, sizeof name));
+        code = input_code_of(name);
+        if (code < 0)
+            fail("--button-%s: there is no key or button %s", button_keys[button], name);
+        if (code >= 2000)
+            codes[PAD_SLOT] = code;
+        else if (code && keys < PAD_SLOT)
+            codes[keys++] = code;
+        text += n;
+        text += *text == ',';
+    }
+    for (k = 0; k < SLOTS; k++)
+        input_bind(button, k, codes[k]);
+}
+
+int settings_option(const char *name, const char *value)
+{
+    char words[400] = "";
+    int i, k;
+
+    for (i = 0; i < BUTTONS; i++)
+        if (!SDL_strncasecmp(name, "button", 6) && same_word(name + 6, button_keys[i])) {
+            set_button(i, value);
+            return 2;
+        }
+    for (i = 0; i < LINES; i++) {
+        const Line *l = &lines[i];
+        if (l->page == NOWHERE || !same_word(name, l->key))
+            continue;
+        if (value_of(l, value, l->value))
+            return 2;
+        if (l->words == off_on) {       /* --full-screen alone */
+            *l->value = 1;
+            return 1;
+        }
+        for (k = 0; l->words && k <= l->high - l->low; k++)
+            SDL_snprintf(words + SDL_strlen(words), sizeof words - SDL_strlen(words), "%s%s", k ? ", " : "", l->words[k]);
+        if (!l->words)
+            SDL_snprintf(words, sizeof words, "%d to %d", l->low, l->high);
+        fail("--%s can't be \"%s\", only: %s", name, value, words);
+    }
+    return 0;
+}
+
+void settings_help(void)
+{
+    int i, k, last = -1;
+
+    for (i = 0; i < LINES; i++) {
+        const Line *l = &lines[i];
+        char name[40], *c;
+        if (l->page == NOWHERE)
+            continue;
+        if (l->page != last)
+            printf("\n%s\n", pages[last = l->page]);
+        SDL_strlcpy(name, l->key, sizeof name);
+        for (c = name; *c; c++)
+            if (*c == '_')
+                *c = '-';
+        printf("  --%-18s ", name);
+        for (k = 0; l->words && k <= l->high - l->low; k++)
+            printf("%s%s", k ? " | " : "", strcmp(l->words[k], "The window's") ? l->words[k] : "Window");
+        if (!l->words)
+            printf("%d to %d", l->low, l->high);
+        printf("\n");
+    }
+    printf("\nBUTTONS: --button-NAME KEY,KEY,PAD   for example --button-a \"Z,Mouse 4,West\"; none: nothing\n  names:");
+    for (i = 0; i < BUTTONS; i++)
+        printf(" %s", button_keys[i]);
+    printf("\n  mouse: Mouse L, Mouse M, Mouse R, Mouse 4, Mouse 5, Wheel up, Wheel dn\n"
+           "  pad: South, East, West, North, LB, RB, LT, RT, Start, L stick, R stick, D up, D down, D left, D right,\n"
+           "       R up, R down, R left, R right (the right stick), Paddle 1 to Paddle 4\n");
 }
 
 void settings_read(void)

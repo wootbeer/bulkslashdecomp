@@ -297,6 +297,97 @@ static void load_main(void)
 
 /* ---- which disc ---- */
 
+/* The folder of the program, or NULL */
+static const char *program_folder(void) { return SDL_GetBasePath(); }
+
+static int can_write(const char *in)
+{
+    char path[2100];
+    int ok;
+
+    SDL_snprintf(path, sizeof path, "%stry.tmp", in);
+    ok = SDL_SaveFile(path, "", 0);
+    if (ok)
+        SDL_RemovePath(path);
+    return ok;
+}
+
+/* Saves and settings are in the folder data beside the program, so that all can be moved together. Where nothing can be
+ * written there, they are where the system wants them. What an older version kept there is copied once. */
+static void find_folder(const char *wanted)
+{
+    const char *here = program_folder();
+    char path[2048], from[2100], to[2100], *old;
+    SDL_PathInfo info;
+    char **names;
+    int i, count = 0;
+
+    if (wanted) {
+        const size_t n = SDL_strlen(wanted);
+        SDL_CreateDirectory(wanted);
+        SDL_asprintf(&folder, "%s%s", wanted, n && (wanted[n - 1] == '/' || wanted[n - 1] == '\\') ? "" : "/");
+        if (!can_write(folder))
+            fail("Nothing can be written in %s", wanted);
+        return;
+    }
+    SDL_snprintf(path, sizeof path, "%sdata/", here ? here : "");
+    if (here && SDL_GetPathInfo(path, NULL) && can_write(path)) {
+        folder = SDL_strdup(path);
+        return;
+    }
+    if (!here || !SDL_CreateDirectory(path) || !can_write(path)) {
+        folder = SDL_GetPrefPath(NULL, "Bulk Slash");
+        return;
+    }
+    folder = SDL_strdup(path);
+    old = SDL_GetPrefPath(NULL, "Bulk Slash");
+    names = old ? SDL_GlobDirectory(old, "*", 0, &count) : NULL;
+    for (i = 0; i < count; i++) {
+        SDL_snprintf(from, sizeof from, "%s%s", old, names[i]);
+        SDL_snprintf(to, sizeof to, "%s%s", folder, names[i]);
+        if (SDL_GetPathInfo(from, &info) && info.type == SDL_PATHTYPE_FILE)
+            SDL_CopyFile(from, to);
+    }
+    SDL_free(names);
+    SDL_free(old);
+}
+
+/* An image that lies beside the program */
+static int disc_beside(char *path, size_t size)
+{
+    static const char *const kinds[] = { "*.chd", "*.cue", "*.iso", "*.bin" };
+    const char *here = program_folder();
+    char why[1200];
+    int i, k, count, found = 0;
+
+    for (k = 0; here && !found && k < (int)SDL_arraysize(kinds); k++) {
+        char **names = SDL_GlobDirectory(here, kinds[k], SDL_GLOB_CASEINSENSITIVE, &count);
+        for (i = 0; names && !found && i < count; i++) {
+            if (SDL_strpbrk(names[i], "/\\"))           /* not in its folders */
+                continue;
+            SDL_snprintf(path, size, "%s%s", here, names[i]);
+            found = disc_open(path, why, sizeof why);
+        }
+        SDL_free(names);
+    }
+    return found;
+}
+
+/* Beside the program or below it, only the way from there is kept: a USB stick has another letter elsewhere */
+static void keep_disc(const char *kept, const char *disc)
+{
+    const int whole = disc[0] == '/' || disc[0] == '\\' || (disc[0] && disc[1] == ':');
+    const char *here = program_folder();
+    const size_t n = here ? SDL_strlen(here) : 0;
+    char *from = whole ? NULL : SDL_GetCurrentDirectory();
+    char all[4096];
+
+    SDL_snprintf(all, sizeof all, "%s%s", from ? from : "", disc);
+    disc = n && !SDL_strncmp(all, here, n) ? all + n : all;
+    SDL_SaveFile(kept, disc, SDL_strlen(disc));
+    SDL_free(from);
+}
+
 static void disc_kept(char *path, size_t size) { SDL_snprintf(path, size, "%sdisc.txt", save_folder()); }
 
 static void SDLCALL disc_chosen(void *to, const char *const *files, int filter)
@@ -337,12 +428,19 @@ static int find_disc(const char *disc)
 
     disc_kept(path, sizeof path);
     if (!disc && !no_window) {
+        char there[4096];
+        int found;
         before = SDL_LoadFile(path, NULL);
-        if (before && disc_open(before, why, sizeof why)) {
-            SDL_free(before);
+        SDL_snprintf(there, sizeof there, "%s%s", before && (before[0] == '/' || before[0] == '\\' || (before[0] &&
+                     before[1] == ':')) ? "" : program_folder() ? program_folder() : "", before ? before : "");
+        found = before && *before && disc_open(there, why, sizeof why);
+        SDL_free(before);
+        if (found)
+            return 1;
+        if (disc_beside(there, sizeof there)) {
+            keep_disc(path, there);
             return 1;
         }
-        SDL_free(before);
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Bulk Slash", "Please choose the image of your Bulk Slash disc: "
             "Japanese or English, .chd, .cue, .iso or .bin.\n\nIt is remembered. To change it later, drop another one on "
             "this program.", NULL);
@@ -359,20 +457,28 @@ static int find_disc(const char *disc)
         fail("Which disc? bulkslash DISC.chd");
     else if (!disc_open(disc, why, sizeof why))
         fail("%s", why);
-    if (!no_window) {
-        const int whole = disc[0] == '/' || disc[0] == '\\' || (disc[0] && disc[1] == ':');
-        char *here = whole ? NULL : SDL_GetCurrentDirectory();
-        char all[4096];
-        SDL_snprintf(all, sizeof all, "%s%s", here ? here : "", disc);
-        SDL_SaveFile(path, all, SDL_strlen(all));
-        SDL_free(here);
-    }
+    if (!no_window)
+        keep_disc(path, disc);
     return 1;
+}
+
+static void help(void)
+{
+    printf("bulkslash [OPTIONS] [DISC.chd|.cue|.iso|.bin]\n\n"
+           "  --original | --modern  everything as on the Saturn, or everything modern; options after it change it further\n"
+           "  --size 1280x720        the window's size; --scale N: so many times the Saturn's\n"
+           "  --data FOLDER          where saves and settings are, instead of the folder data beside the program\n"
+           "  --help\n\n"
+           "These are the lines of the settings (F1), only for this time. Closing that menu keeps them.\n");
+    settings_help();
+    printf("\nFor tests: [--no-window] [--fast] [--frames N] [--shot FILE.bmp] [--part 0.5] [--menu] [--wav FILE.wav]\n"
+           "           [--keys FRAME:sabcxyzlr^v<>,...] [--set 'NAME VALUE']\n");
+    fflush(stdout);
 }
 
 int main(int count, char **args)
 {
-    const char *disc = NULL;
+    const char *disc = NULL, *data = NULL;
     int i, scale = 3, original = 0, wide = 0, high = 0, sized = 0;
 
 #ifdef _WIN32
@@ -384,8 +490,17 @@ int main(int count, char **args)
     for (i = 1; i < count; i++) {
         no_window |= !strcmp(args[i], "--no-window");
         original |= !strcmp(args[i], "--original");
+        if (!strcmp(args[i], "--help") || !strcmp(args[i], "-h")) {
+            help();
+            return 0;
+        }
+        if (!strcmp(args[i], "--data")) {
+            data = args[i + 1];
+            if (!data)
+                fail("--data: which folder?");
+        }
     }
-    folder = SDL_GetPrefPath(NULL, "Bulk Slash");
+    find_folder(data);
     settings_read();
     if (no_window || original)
         settings = as_on_the_saturn;
@@ -395,6 +510,8 @@ int main(int count, char **args)
             continue;
         else if (!strcmp(a, "--modern"))
             settings = modern;
+        else if (!strcmp(a, "--data"))
+            i++;
         else if (!strcmp(a, "--set"))
             settings_set(next), i++;
         else if (!strcmp(a, "--menu"))
@@ -436,10 +553,10 @@ int main(int count, char **args)
         else if (!strcmp(a, "--keys"))
             script = next, i++;
         else if (a[0] == '-') {
-            printf("bulkslash [--original | --modern] [--set 'NAME VALUE'] [--scale N | --size 1280x720] [DISC.chd|.cue|.bin|.iso]\n"
-                   "for tests: [--no-window] [--fast] [--frames N] [--shot FILE.bmp] [--part 0.5] [--menu] [--wav FILE.wav]\n"
-                   "           [--keys FRAME:sabcxyzlr^v<>,...]\n");
-            return a[1] != 'h' && strcmp(a, "--help");
+            const int used = a[1] == '-' ? settings_option(a + 2, next) : 0;
+            if (!used)
+                fail("There is no option %s. --help lists them", a);
+            i += used - 1;
         } else
             disc = a;
     }

@@ -41,6 +41,8 @@ const char *save_folder(void);      /* with a / at its end */
 void settings_read(void);
 void settings_write(void);
 void settings_write_window(void);     /* only its size and full screen: the rest may be from the command line */
+int settings_option(const char *name, const char *value);       /* --NAME VALUE; how many of both were used, 0: no such name */
+void settings_help(void);
 void settings_set(const char *text);  /* lines of NAME VALUE */
 int menu_event(const SDL_Event *e); /* 1: it was for the menu */
 int menu_shown(void);

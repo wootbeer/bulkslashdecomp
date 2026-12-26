@@ -21,8 +21,15 @@ meant to build with Visual Studio too, but that wasn't tried.
 ## Running
 `bulkslash DISC.chd` (or .cue, .bin, .iso), Japanese or with the English patch 1.001: the same program plays both. With a
 `.bin` alone there is no CD music: name the `.cue`.
-Without a name, it asks for the image and remembers it; drop another one on the program to change it. Saves, settings and
-`disc.txt` are in `%APPDATA%\Bulk Slash` on Windows, `~/.local/share/Bulk Slash` on Linux.
+Without a name, it takes an image that lies beside the program, or asks for one, and remembers it; drop another one on the
+program to change it.
+
+It is portable: saves, settings and `disc.txt` are in the folder `data` beside the program, and an image beside the program is
+found again wherever the folder is moved. `--data FOLDER` puts them elsewhere. Where nothing can be written beside the
+program, they are in `%APPDATA%\Bulk Slash` or `~/.local/share/Bulk Slash`; what is there is copied to `data` once.
+
+Every line of the settings menu is an option too, only for that time: `--shape 16:9 --resolution 1440 --glow strong
+--rumble light --button-a "Z,Mouse 4,West"`. `--original` and `--modern` set everything; options after them change it further.
 
 Keys at first: arrows, Enter (Start), Z X C (A B C), A S D (X Y Z), Q W (L R); F11: full screen. Pads work too. All can be
 changed on the settings' page BUTTONS: each button of the Saturn's pad takes two keys, mouse buttons (with those at its
@@ -31,7 +38,7 @@ The page CONTROLS has the rumble (off at first), and what the right stick does: 
 Sega's Twin-Stick, for the English version's controller type D.
 F1 or the pad's Back button opens the settings; they are kept in `settings.txt` beside the saves.
 The window can have any size and shape, and comes back as it was left. `--size 1280x720` sets it.
-`--help` lists the options; `--no-window --fast --keys 200:s --frames 400 --shot a.bmp` is for tests.
+`--help` lists the options with their values; `--no-window --fast --keys 200:s --frames 400 --shot a.bmp` is for tests.
 
 ## How it works
 - `port/tools/translate.py` makes `port/gen/` (never committed) from `match/`. All variables stay at their Saturn

@@ -182,6 +182,39 @@ const char *input_name(int code)
     return code - AXIS < (int)SDL_arraysize(axes) ? axes[code - AXIS] : "?";
 }
 
+/* Capitals, spaces and the like don't matter */
+int same_word(const char *a, const char *b)
+{
+    for (;; a++, b++) {
+        while (*a == ' ' || *a == '-' || *a == '_')
+            a++;
+        while (*b == ' ' || *b == '-' || *b == '_')
+            b++;
+        if (SDL_tolower((unsigned char)*a) != SDL_tolower((unsigned char)*b))
+            return 0;
+        if (!*a)
+            return 1;
+    }
+}
+
+int input_code_of(const char *name)
+{
+    int code;
+
+    if (!*name || same_word(name, "none"))
+        return 0;
+    code = (int)SDL_GetScancodeFromName(name);
+    if (code)
+        return code;
+    for (code = 1; code < CODES; code++) {
+        if (code == SDL_SCANCODE_COUNT)
+            code = MOUSE + 1;
+        if (same_word(input_name(code), name))
+            return code;
+    }
+    return -1;
+}
+
 void input_rumble(float low, float high, int milliseconds)
 {
     if (gamepad)
