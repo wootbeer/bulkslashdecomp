@@ -1,12 +1,10 @@
 /* The saves. The game calls the BIOS's backup routines through a table; here each save is a file, NAME.bup, in the
  * player's folder: the 40 bytes that describe it, then its data. */
-#include <stdio.h>
-#include <stdlib.h>
 #include "port.h"
 #include "main.h"
 
 enum { INIT, SELECT, FORMAT, STAT, WRITE, READ, DELETE, DIR, VERIFY, GET_DATE, SET_DATE };
-enum { NOT_FOUND = 5, NO_MATCH = 7, NOT_CONNECTED = 1, HEAD = 40, MOST = 0x8000 };
+enum { NOT_FOUND = 5, NO_MATCH = 7, BROKEN = 8, NOT_CONNECTED = 1, HEAD = 40, MOST = 0x8000 };
 
 static u8 data[HEAD + MOST];
 
@@ -20,29 +18,32 @@ static void path_of(char *path, int size, u32 name)
         n[i] = (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ? c : '_';
     }
     n[i] = 0;
-    snprintf(path, (size_t)size, "%s%s.bup", save_folder(), n);
+    SDL_snprintf(path, (size_t)size, "%s%s.bup", save_folder(), n);
 }
 
+/* How long its data is; -1: there is none; -2: it is not all there */
 static int read_save(u32 name)
 {
     char path[1024];
-    FILE *f;
-    int n;
+    size_t size;
+    void *all;
+    u32 n;
 
     path_of(path, sizeof path, name);
-    f = fopen(path, "rb");
-    if (!f)
+    all = SDL_LoadFile(path, &size);
+    if (!all)
         return -1;
-    n = (int)fread(data, 1, sizeof data, f) - HEAD;
-    fclose(f);
-    return n;
+    memset(data, 0, sizeof data);
+    memcpy(data, all, SDL_min(size, sizeof data));
+    SDL_free(all);
+    n = (u32)data[28] << 24 | (u32)data[29] << 16 | (u32)data[30] << 8 | data[31];
+    return size < HEAD || n > MOST || size - HEAD < n ? -2 : (int)n;
 }
 
 u32 backup_call(u32 which, u32 a, u32 b, u32 c, u32 d)
 {
     char path[1024], other[1030];
-    FILE *f;
-    int n, i;
+    int n;
 
     if (which == INIT) {                    /* library, work, settings: one device with one part */
         zero(c, 12);
@@ -63,24 +64,19 @@ u32 backup_call(u32 which, u32 a, u32 b, u32 c, u32 d)
         return 0;
     case WRITE:                             /* what describes it, data, 1: not over another */
         n = (int)r32u(b + 28);
-        if (n > MOST)
+        if (n < 0 || n > MOST)
             return NOT_CONNECTED;
         path_of(path, sizeof path, b);
-        if (d && read_save(b) >= 0)
+        if (d && read_save(b) != -1)
             return 6;
-        snprintf(other, sizeof other, "%s.new", path);
-        f = fopen(other, "wb");
-        if (!f)
-            return NOT_CONNECTED;
-        i = fwrite(at(b), 1, HEAD, f) == HEAD && fwrite(at(c), 1, (size_t)n, f) == (size_t)n;
-        if (fclose(f) || !i)
-            return NOT_CONNECTED;
-        remove(path);
-        return rename(other, path) ? NOT_CONNECTED : 0;
+        memcpy(data, at(b), HEAD);
+        memcpy(data + HEAD, at(c), (size_t)n);
+        SDL_snprintf(other, sizeof other, "%s.new", path);       /* the old one stays until the new one is all there */
+        return SDL_SaveFile(other, data, HEAD + (size_t)n) && SDL_RenamePath(other, path) ? 0 : NOT_CONNECTED;
     case READ:
         n = read_save(b);
         if (n < 0)
-            return NOT_FOUND;
+            return n == -1 ? NOT_FOUND : BROKEN;
         memcpy(at(c), data + HEAD, (size_t)n);
         return 0;
     case VERIFY:
@@ -88,10 +84,11 @@ u32 backup_call(u32 which, u32 a, u32 b, u32 c, u32 d)
         return n < 0 ? NOT_FOUND : memcmp(at(c), data + HEAD, (size_t)n) ? NO_MATCH : 0;
     case DELETE:
         path_of(path, sizeof path, b);
-        return remove(path) ? NOT_FOUND : 0;
+        SDL_snprintf(other, sizeof other, "%s.damaged", path);   /* the game only deletes what it can't read */
+        return SDL_RenamePath(path, other) ? 0 : NOT_FOUND;
     case DIR:                               /* name, how many it may give, where */
         n = read_save(b);
-        if (n < 0)
+        if (n == -1)
             return 0;
         memcpy(at(d), data, 36);
         return 1;

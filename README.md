@@ -16,7 +16,7 @@ There is nothing to download yet, only to build. What is left is in [docs/PLAN.m
       ([match/](match)). Sega's libraries stay as they are
 - [x] The port: all seven stages from the title to the ending, with sound and films, and modern graphics and sound that are
       off at first (see [docs/PORT.md](docs/PORT.md))
-- [ ] A Windows build; the English version, `.chd` images and the save menus in the port
+- [ ] A Windows build; the English version and `.chd` images in the port
 
 ## Game Files
 Put your disc image in `gamefiles/`: `.chd`, `.bin` (track 1) or `.iso`. The project is made from the original Japanese disc;

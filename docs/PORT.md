@@ -83,7 +83,9 @@ In the pilot build, `--hash N` prints a sum of the game's variables every N fram
 ## State
 - [x] Title, menu, stage select, briefing, demos; all seven stages, won with their bosses by the pilot (below)
 - [x] Ending, staff roll, the navigators' films, ranking
-- [ ] Saves: the game writes one and finds it again; the save menus are not tried yet
+- [x] Saves: the four places of the game's own menu (CONFIG, BACKUP SELECT) are the files `BUL_SLA__0N.bup` beside the
+      settings. Tried: new ones, choosing, coming back after a restart, a full disk, damaged files. The Saturn deleted what
+      it couldn't read; here it is kept as `.damaged`
 - [x] Sound effects, songs, voices and CD music (measured, not compared with a real Saturn by ear)
 - [x] Films: every picture is the same as ffmpeg's, sound and length are right
 - [ ] The English version, and `.chd` images
