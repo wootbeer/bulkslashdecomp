@@ -5,7 +5,7 @@ typedef struct { s16 choice, before; } Menu;
 extern s16 navigator, saved_words[21], ranking_result;
 extern Menu menu_state;
 extern s32 best_score, VDP2_SCXIN0, VDP2_SCYIN0;
-extern u8 data_0602728C[];
+extern u8 bvd_file_name[];
 extern s32 clear_screens(), close_stage(), color_fade_task(), load_overlay(), send_palettes(), slDynamicFrame(), slScrAutoDisp();
 extern s32 start_color_fade();
 extern void read_section_again(), slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slScrMosSize(), slScrMosaicOn();
@@ -35,7 +35,7 @@ void init_prize(void)
     if (navigator >= 0) {
         slScrAutoDisp(0x10000);
         slSynch();
-        load_overlay(data_0602728C, -1);
+        load_overlay(bvd_file_name, -1);
         read_section_again((navigator * 3 + picture) * 3);
         read_section_again((navigator * 3 + picture) * 3 + 1);
         read_section_again((navigator * 3 + picture) * 3 + 2);
@@ -44,7 +44,7 @@ void init_prize(void)
     } else {
         slScrAutoDisp(0x10000);
         slSynch();
-        load_overlay(data_0602728C, -1);
+        load_overlay(bvd_file_name, -1);
         read_section_again(63);
         read_section_again(64);
         read_section_again(65);

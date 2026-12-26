@@ -2,7 +2,7 @@
 #include "stage.h"
 
 extern s16 view_distance, far_fade_distance, room, room_shown, stage;
-extern u8 data_06034648[], data_06034588[], building_hidden[];
+extern u8 building_hidden[];
 extern void sl16MapRA(), memcpy(), load_map_around();
 extern s32 place_objects_around();
 

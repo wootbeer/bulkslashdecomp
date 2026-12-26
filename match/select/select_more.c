@@ -4,7 +4,6 @@
 typedef struct { s16 step, move, choice, part, silent, time, frame, wait, typing, type_frames, type_at, type_column, type_row, type_color, briefing_frame, briefing_wait; } SelectMenu;
 extern s16 stage, menu_frames;
 extern s32 slCos(), slSin(), slMulFX();
-extern s16 data_06014F7E;
 extern Part parts[64];
 extern s8 stage_low;
 extern u8 stage_cleared[];

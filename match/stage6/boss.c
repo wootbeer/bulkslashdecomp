@@ -12,7 +12,7 @@ extern Object objects[112];
 extern s16 boss6_poses[][21][6];
 extern Player player;
 extern Vector boss6_trail_points[];
-extern Model boss6_trail_model, *data_060941FC;
+extern Model boss6_trail_model, *boss6_trail_models;
 extern s32 boss6_trail_attributes[][3];
 extern Shot shots[64];
 extern u32 slSquart();
@@ -141,7 +141,7 @@ void obj_boss6_sword_trail(s8 object)
         objects[object].shape = 0;
         objects[object].radius = 256;
         objects[object].model = 127;
-        data_060941FC = &boss6_trail_model;
+        boss6_trail_models = &boss6_trail_model;
         objects[object].hidden = -1;
         objects[object].work[0] = 9;
         objects[object].work[2] = 16;
