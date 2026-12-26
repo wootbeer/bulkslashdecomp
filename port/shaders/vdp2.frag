@@ -1,22 +1,22 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
-#define FIRST_BUFFER 3
+#define FIRST_BUFFER 2
 #include "saturn.glsl"
 /* VDP2: the scroll screens, the turning screen, and VDP1's picture among them by priority */
 layout(location = 0) in vec2 at;
 layout(location = 0) out vec4 color_out;
 layout(location = 1) out vec4 scene_out;    /* what shines; how much of the dot is no panel */
+layout(location = 2) out vec4 world_out;    /* the picture without the panels; how much of it is water */
 layout(set = 2, binding = 0) uniform sampler2D sprite_color;
 layout(set = 2, binding = 1) uniform sampler2D sprite_kind;
-layout(set = 2, binding = 2) uniform sampler2D sprite_cover;
 layout(set = 3, binding = 0) uniform Frame {
     vec4 size;                              /* of the picture in VDP2's dots */
-    uvec4 options;                          /* y: smooth textures */
+    uvec4 options;                          /* y: smooth textures, z: calm ground, w: the stage from 1 on */
     vec4 sides;                             /* dots more at each side, how far the panels are there, 0 to 1; dots more above and below; glow */
     vec4 turning[12];                       /* two rotation parameter tables, 24 numbers each (motion.c) */
 };
 
-struct Dot { vec3 color; uint number; bool there; bool special; bool rgb; };
+struct Dot { vec3 color; uint tile; uint number; bool there; bool special; bool rgb; };
 
 float signed_fixed(uint high, uint low, uint bits)
 {
@@ -30,6 +30,7 @@ Dot texel(uint base, uint index, uint format, uint palette, uint offset, bool se
     Dot d;
     uint n;
     d.rgb = false;
+    d.tile = 0u;
     d.special = false;
     d.number = 0u;
     if (format == 0u) {
@@ -116,6 +117,7 @@ Dot cells(ivec2 p, uint format, bool two, uint pattern, uint plane_size, uint ma
     uint cell = two ? (inside.y >> 3) * 2u + (inside.x >> 3) : 0u;
     Dot d = texel(name * 32u + cell * cell_bytes, (inside.y & 7u) * 8u + (inside.x & 7u), format, palette, offset, see_through);
     d.special = special_color;
+    d.tile = palette << 16 | name;
     return d;
 }
 
@@ -177,7 +179,7 @@ vec2 mosaic(uint bit, vec2 p)
     return p;
 }
 
-struct Layer { vec3 color; uint priority; float ratio; bool mixes; bool offset; bool second; float cover; float scene; vec3 shine; };
+struct Layer { vec3 color; uint priority; float ratio; bool mixes; bool offset; bool second; float cover; float scene; vec3 shine; float water; };
 Layer best[4];
 int count = 0;
 
@@ -271,6 +273,7 @@ void scroll_screen(uint n, vec2 screen)
     l.cover = 1.0;
     l.scene = n < 2u ? 0.0 : 1.0;
     l.shine = vec3(0);
+    l.water = 0.0;
     add(l);
 }
 
@@ -344,6 +347,17 @@ Dot turning_dot(ivec2 whole, uint number, uint character, out bool front)
     return cells(whole, format, (character & 1u) != 0u, reg(0x38u), planes & 3u, map_high, 0x50u + number * 16u, 4, 4, offset, see_through, front);
 }
 
+/* The game doesn't mark water: these are the pieces of the ground's map that show it */
+float water_at(Dot d)
+{
+    uint palette = d.tile >> 16, name = d.tile & 0xFFFFu;
+    if (options.w == 1u)
+        return palette == 112u || palette >= 119u && palette <= 121u ? 1.0 : 0.0;
+    if (options.w == 6u)
+        return palette == 114u && name >= 416u ? smoothstep(0.2, 0.35, d.color.b - d.color.r) : 0.0;
+    return 0.0;
+}
+
 void turning_screen(vec2 screen)
 {
     uint on = reg(0x20u);
@@ -364,7 +378,33 @@ void turning_screen(vec2 screen)
         return;
     bool front;
     Dot d;
-    if (options.y != 0u) {                  /* between four dots */
+    vec2 aside = vec2(0), below = vec2(0);  /* how far it goes on the turning screen for one dot here */
+    if (options.z != 0u) {
+        vec2 one = size.xy / vec2(textureSize(sprite_color, 0));
+        bool off_a, off_b;
+        aside = turned(number, p + vec2(one.x, 0), off_a) - q;
+        below = turned(number, p + vec2(0, one.y), off_b) - q;
+        if (off_a) aside = vec2(0);
+        if (off_b) below = vec2(0);
+    }
+    float most = max(length(aside), length(below));
+    if (most > 1.0) {                       /* far away: many of its dots for one */
+        ivec2 n = ivec2(clamp(ceil(vec2(length(aside), length(below))), vec2(1), vec2(5)));
+        vec3 sum = vec3(0);
+        float all = 0.0;
+        d = turning_dot(ivec2(floor(q)), number, character, front);
+        for (int i = 0; i < n.x * n.y && d.there; i++) {
+            vec2 o = (vec2(i % n.x, i / n.x) + 0.5) / vec2(n) - 0.5;
+            bool unused;
+            Dot e = turning_dot(ivec2(floor(q + aside * o.x + below * o.y)), number, character, unused);
+            if (e.there) {
+                sum += e.color;
+                all += 1.0;
+            }
+        }
+        if (all > 0.0)
+            d.color = sum / all;
+    } else if (options.y != 0u) {                  /* between four dots */
         vec2 r = q - 0.5, f = fract(r);
         ivec2 first = ivec2(floor(r));
         vec3 sum = vec3(0);
@@ -402,6 +442,7 @@ void turning_screen(vec2 screen)
     l.cover = 1.0;
     l.scene = 1.0;
     l.shine = vec3(0);
+    l.water = number == 0u ? water_at(d) : 0.0;
     add(l);
 }
 
@@ -450,7 +491,7 @@ void main()
     uint calc = reg(0xECu);
     if ((reg(0u) & 0x8000u) == 0u) {
         color_out = vec4(0, 0, 0, 1);
-        scene_out = vec4(0);
+        scene_out = world_out = vec4(0);
         return;
     }
 
@@ -468,6 +509,7 @@ void main()
     back.cover = 1.0;
     back.scene = 1.0;
     back.shine = vec3(0);
+    back.water = 0.0;
 
     bool shade = false;
     uint shade_from = 0u;
@@ -478,7 +520,7 @@ void main()
             scroll_screen(n, panels);
     }
 
-    float cover = texture(sprite_cover, at).r;
+    float cover = texture(sprite_kind, at).a;
     if (cover > 0.0 && !hidden(reg(0xD4u) >> 8, screen)) {
         vec4 c = texture(sprite_color, at), k = texture(sprite_kind, at);
         uint flags = uint(k.z * 32.0 + 0.5), priority = uint(k.x * 8.0 + 0.5), control = reg(0xE0u);
@@ -494,6 +536,7 @@ void main()
         l.cover = cover;
         l.scene = (flags & 24u) == 8u ? 0.0 : 1.0;
         l.shine = vec3(0);
+        l.water = 0.0;
         float bright = max(l.color.r, max(l.color.g, l.color.b));
         if ((flags & 16u) != 0u)
             l.shine = l.color * smoothstep(0.35, 0.9, bright) * ((flags & 8u) != 0u ? 0.25 : 1.0);
@@ -508,10 +551,10 @@ void main()
     add(back);
 
     vec3 color = vec3(0);
-    vec4 scene = vec4(0);
-    float left = 1.0;
+    vec4 scene = vec4(0), world = vec4(0);
+    float left = 1.0, world_left = 1.0;
     bool by_second = (calc & 0x200u) != 0u, sum = (calc & 0x100u) != 0u;
-    for (int i = 0; i < count && left > 0.001; i++) {
+    for (int i = 0; i < count && max(left, world_left) > 0.001; i++) {
         vec3 c = best[i].color;
         vec4 s = vec4(best[i].shine, best[i].scene);
         if (best[i].mixes && i + 1 < count) {
@@ -525,10 +568,15 @@ void main()
         c = offset_color(c, best[i].offset, best[i].second);
         if (shade && best[i].priority < shade_from)
             c *= 0.5;
+        if (best[i].scene > 0.5) {
+            world += vec4(c, best[i].water) * world_left * best[i].cover;
+            world_left *= 1.0 - best[i].cover;
+        }
         color += c * left * best[i].cover;
         scene += s * left * best[i].cover;
         left *= 1.0 - best[i].cover;
     }
     color_out = vec4(color, 1);
     scene_out = scene;
+    world_out = world;
 }

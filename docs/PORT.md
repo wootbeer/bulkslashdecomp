@@ -38,7 +38,7 @@ The window can have any size and shape, and comes back as it was left. `--size 1
 
 ## Modern features
 All are off at first. "Everything modern" in the settings, or `--modern`, turns them on, except what is a matter of taste
-(smooth textures, colors, scan lines, night mode); "Everything as on the Saturn", or `--original`, turns them off again.
+(smooth textures, motion blur, colors, scan lines, night mode); "Everything as on the Saturn", or `--original`, turns them off again.
 
 - **Picture shape** (`src/wide.c`): a stage can be 4:3, 16:10, 16:9, 21:9, 32:9, or as the window is, from 9:16 (more to
   see above and below) to 32:9. Menus, films and briefings stay 4:3. The panels stand at the sides, and come to the middle
@@ -53,6 +53,12 @@ All are off at first. "Everything modern" in the settings, or `--modern`, turns 
 - **Glow** of explosions, shots, engines and lamps, **light of explosions** on the ground, buildings and machines near them, and
   **darker corners** where things stand or meet: `shaders/glow.frag`, `effects.frag`, `corners.frag`. For these the quads also
   write down each dot's distance and which way it faces, and `vdp2.frag` what shines and what is a panel. Panels never glow.
+- **Water mirrors** the sky, buildings and machines, with moving ripples, in stage 1 (the sea) and 6 (the ice). The game
+  doesn't mark water: `water_at` in `vdp2.frag` knows it by the pieces of the ground's map. It can only mirror what is on
+  the screen, so it fades when the camera looks down.
+- **Motion blur** (`blur.frag`): each dot is spread along the way it moved in a part of the game's frame. Your machine and
+  the panels stay sharp.
+- **Calm distant ground**: up to 25 of the ground's dots are averaged for one far away, so that it flickers less.
 - **Colors**: brightness, contrast, gamma, saturation, the deeper tones of a TV, scan lines.
 - **Effects at once** (`src/effects.c`): the game has two channels for sound effects, and one cuts off or keeps out another.
   Each effect is played once on a second copy of the chip and kept; then all that the game asks for are mixed, and follow

@@ -9,9 +9,10 @@ layout(location = 1) in vec3 uvq;
 layout(location = 2) in vec3 shade;
 layout(location = 3) flat in uvec4 command;
 layout(location = 0) out vec4 color_out;    /* times its weight, the weight */
-layout(location = 1) out vec4 kind_out;     /* priority / 8, ratio / 32, flags / 32, 1 */
-layout(location = 2) out vec4 cover_out;    /* how much of what is behind it hides */
-layout(location = 3) out vec4 place_out;    /* the way the surface looks: x, y; its distance; whether it counts */
+layout(location = 1) out vec4 kind_out;     /* priority / 8, ratio / 32, flags / 32, how much of what is behind it hides */
+layout(location = 2) out vec4 place_out;    /* the way the surface looks: x, y; its distance; whether it counts */
+layout(location = 3) out vec4 speed_out;    /* how far it moved since the frame before, 0, 1 */
+layout(location = 4) in vec2 speed;
 layout(set = 3, binding = 0) uniform Frame { vec4 scale; uvec4 options; };
 
 /* how many bits a dot has for priority, ratio and color, by sprite type (0 to 7; from 8 on they are 8 bits) */
@@ -82,6 +83,7 @@ void main()
     vec3 normal = cross(dFdx(seen_at), dFdy(seen_at));      /* a polygon is flat: the same all over it */
     normal /= max(length(normal), 1e-20);
     place_out = vec4(normal.z > 0.0 ? -normal.xy : normal.xy, seen_at.z, 1) * ((command.z & 64u) != 0u ? 1.0 : 0.0);
+    speed_out = (command.z & 48u) == 16u ? vec4(0) : vec4(speed, 0, 1);
     uint dot;
     bool textured = kind < 4u, blended = false;
     vec3 blend = vec3(0);
@@ -126,8 +128,8 @@ void main()
         dot = bank;
 
     if (drawing == 1u) {                    /* a shadow: only how much darker */
-        color_out = kind_out = cover_out = vec4(0.5);
-        place_out = vec4(0);
+        color_out = kind_out = vec4(0.5);
+        place_out = speed_out = vec4(0);
         return;
     }
     uint control = reg(0xE0u);
@@ -165,6 +167,5 @@ void main()
     if (level == 0u)
         discard;
     color_out = vec4(color * weight, weight);
-    kind_out = vec4(float(level) / 8.0, float(strength) / 32.0, float(flags) / 32.0, 1.0);
-    cover_out = vec4(cover);
+    kind_out = vec4(float(level) / 8.0, float(strength) / 32.0, float(flags) / 32.0, cover);
 }

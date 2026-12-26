@@ -19,6 +19,8 @@ typedef struct {
     int brightness, contrast, gamma, saturation;    /* -5 to 5 */
     int scan_lines;                 /* 0 to 3 */
     int glow, explosion_light, corners;             /* 0 to 2 each: off, light, strong */
+    int water, motion_blur;         /* the same */
+    int calm_ground;                /* many of its dots for one where it is far away */
     int volume, music_volume, effects_volume, voice_volume;     /* 0 to 10 */
     int more_effects;               /* all sound effects that the game asks for, not only two */
     int night;                      /* quiet things louder, loud ones quieter */

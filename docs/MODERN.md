@@ -1,7 +1,7 @@
 # More modern graphics and sound: what could follow
 
 Scoped on 26 December 2026. What is there already is in [PORT.md](PORT.md): picture shapes, resolutions, glow, light of
-explosions, darker corners, colors, scan lines, volumes, night mode, more effects at once.
+explosions, darker corners, mirroring water, motion blur, calm ground, colors, scan lines, volumes, night mode, more effects at once.
 Not wanted: packs of textures, sounds or music; real shadows (the game's are painted into its pictures).
 
 All of it is to be off at first, with a line of its own in the settings, and none of it may change the game's variables
@@ -10,10 +10,8 @@ All of it is to be off at first, with a line of its own in the settings, and non
 ## Graphics
 | Idea | Size | Notes |
 | --- | --- | --- |
-| Calmer ground: more dots averaged where it is far away | small to medium | Against flicker in the distance; near dots stay sharp |
-| Motion blur | small | The player's machine stays sharp |
-| Water that mirrors sky and buildings | medium to large | The game doesn't mark water: a list by hand for each stage |
-| HDR monitors | medium | Can only be judged on such a monitor |
+| HDR monitors | medium | SDL can ask for such a window (`SDL_WindowSupportsGPUSwapchainComposition`). The effects' pictures need finer steps than 8 bits, then what shines (`scene`) can be brighter than white. Can only be judged on such a monitor, so after there is a Windows build |
+| Sharper picture, rays of the sun | small to medium | A matter of taste |
 
 ## Sound
 | Idea | Size | Notes |

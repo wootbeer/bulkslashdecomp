@@ -425,20 +425,52 @@ float side_of(float x, float y, float z)
     return (float)(to[0] / sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2] + 64 * 64));      /* near: from everywhere */
 }
 
+/* The camera as it is shown: part of the way from the frame before to the newest one. motion_next() was already called:
+ * the newest is `before`, and `now` still has the one before that. */
+static void view_shown(Matrix to, float part)
+{
+    int i, j;
+
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 4; j++)
+            to[i][j] = cut ? before->view[i][j] : now->view[i][j] + (before->view[i][j] - now->view[i][j]) * part;
+}
+
+/* From the world to the camera's space, and from there to that of the frame before; 0: nothing to go by */
+int camera_seen(float to[3][4], float was[3][4], float part)
+{
+    Matrix view, world, back;
+    int i, j;
+
+    if (!before->in_stage || !inverse(before->view, world))
+        return 0;
+    view_shown(view, part);
+    if (cut)
+        nothing(back);
+    else
+        times(now->view, world, back);
+    for (i = 0; i < 3; i++)
+        for (j = 0; j < 4; j++) {
+            to[i][j] = (float)view[i][j];
+            was[i][j] = (float)back[i][j];
+        }
+    return 1;
+}
+
 /* The stages with a ground at the height 0 */
 int ground_seen(float plane[4], float part)
 {
     static const u8 has[7] = { 1, 1, 1, 0, 1, 1, 1 };         /* stage 4 is in space */
-    const Frame *f = before;                        /* motion_next() was already called: the newest one */
+    Matrix view;
     int i;
 
-    (void)part;
-    if (stage_number < 0 || !has[stage_number] || !f->in_stage)
+    if (stage_number < 0 || !has[stage_number] || !before->in_stage)
         return 0;
+    view_shown(view, part);
     plane[3] = 0;
     for (i = 0; i < 3; i++) {
-        plane[i] = (float)f->view[i][1];
-        plane[3] += plane[i] * (float)f->view[i][3];
+        plane[i] = (float)view[i][1];
+        plane[3] += plane[i] * (float)view[i][3];
     }
     return 1;
 }

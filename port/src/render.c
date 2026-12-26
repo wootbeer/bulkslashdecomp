@@ -12,7 +12,7 @@
 enum { VRAM = 0x80000, REST = 2048 + 0x120 / 2, REGISTERS = 0x05F80000, COLORS = 0x05F00000, MOST_FRAMES = 2 };
 
 typedef struct {
-    float place[4], texture[3], shade[3], seen[3];
+    float place[4], texture[3], shade[3], seen[3], speed[2];
     Uint32 command[4];
 } Vertex;
 
@@ -23,18 +23,20 @@ typedef struct {
 
 static SDL_GPUDevice *gpu;
 static SDL_Window *window;
-static SDL_GPUGraphicsPipeline *quad_pipeline[2], *shadow_pipeline[2], *screen_pipeline[2],    /* 1: with what the effects need */
+static SDL_GPUGraphicsPipeline *quad_pipeline[3], *shadow_pipeline[3], *screen_pipeline[2],
+    /* 1: with what the effects need, 2: and motion blur */
      *fit_pipeline, *menu_pipeline, *copy_pipeline,
-    *corners_pipeline, *shine_pipeline, *effects_pipeline;
+    *corners_pipeline, *shine_pipeline, *effects_pipeline, *blur_pipeline;
 static SDL_GPUBuffer *vdp1_buffer, *vdp2_buffer, *rest_buffer, *vertex_buffer;
 static SDL_GPUTransferBuffer *upload;
-static SDL_GPUTexture *targets[4], *drawn, *scene, *effects, *corners, *near_glow[2], *wide_glow[2];
+static SDL_GPUTexture *targets[4], *drawn, *scene, *world, *effects, *blurred, *corners, *near_glow[2], *wide_glow[2];
 static SDL_GPUTexture *output, *menu_texture;       /* output: as large as in the window */
 static SDL_GPUSampler *sampler, *between;           /* the nearest dot, or between four */
 static int width, height;               /* of the picture as it is drawn */
 static int output_width, output_height;
 static int alone_width, alone_height;   /* without a window */
 static int fresh;                       /* the game made something new since the last picture */
+static double stage_time;               /* in the game's frames */
 static float part;                      /* the way from the frame before to this one, 0 to 1 */
 static Vertex *vertices;
 static int vertex_count, vertex_room, buffer_room;
@@ -42,7 +44,8 @@ static Batch *batches;
 static int batch_count, batch_room;
 
 static const SDL_GPUTextureFormat formats[4] = { SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
-    SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT };
+    SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+    SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT };
 static const SDL_GPUTextureFormat output_format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
 #define GLOW SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT
 
@@ -86,7 +89,8 @@ static void make_quad_pipelines(void)
         { 0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 0 },
         { 1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 16 },
         { 2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 28 },
-        { 3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT4, 52 },
+        { 3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT4, 60 },
+        { 5, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 52 },
         { 4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 40 },
     };
     SDL_GPUVertexBufferDescription one = { 0, sizeof(Vertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0 };
@@ -100,22 +104,23 @@ static void make_quad_pipelines(void)
     for (i = 0; i < 4; i++) {
         SDL_GPUColorTargetBlendState *b = &to[i].blend_state;
         to[i].format = formats[i];
-        b->enable_blend = i != 1;
+        b->enable_blend = true;
         b->src_color_blendfactor = b->src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         b->dst_color_blendfactor = b->dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
         b->color_blend_op = b->alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     }
+    to[1].blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;     /* the kind is the last one's, how much it hides adds up */
     info.vertex_shader = v;
     info.fragment_shader = f;
     info.vertex_input_state.vertex_buffer_descriptions = &one;
     info.vertex_input_state.num_vertex_buffers = 1;
     info.vertex_input_state.vertex_attributes = attributes;
-    info.vertex_input_state.num_vertex_attributes = 5;
+    info.vertex_input_state.num_vertex_attributes = 6;
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     info.rasterizer_state.enable_depth_clip = true;
     info.target_info.color_target_descriptions = to;
-    for (i = 0; i < 2; i++) {
-        info.target_info.num_color_targets = 3 + (Uint32)i;
+    for (i = 0; i < 3; i++) {
+        info.target_info.num_color_targets = 2 + (Uint32)i;
         quad_pipeline[i] = check(SDL_CreateGPUGraphicsPipeline(gpu, &info), "The graphics card can't draw this");
     }
 
@@ -125,8 +130,8 @@ static void make_quad_pipelines(void)
     to[0].blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
     for (i = 1; i < 4; i++)
         to[i].blend_state.enable_color_write_mask = true;       /* and nothing is written */
-    for (i = 0; i < 2; i++) {
-        info.target_info.num_color_targets = 3 + (Uint32)i;
+    for (i = 0; i < 3; i++) {
+        info.target_info.num_color_targets = 2 + (Uint32)i;
         shadow_pipeline[i] = check(SDL_CreateGPUGraphicsPipeline(gpu, &info), "The graphics card can't draw this");
     }
     SDL_ReleaseGPUShader(gpu, v);
@@ -136,13 +141,13 @@ static void make_quad_pipelines(void)
 static SDL_GPUGraphicsPipeline *screen_wide(SDL_GPUShader *f, SDL_GPUTextureFormat format, int over, int count)
 {
     SDL_GPUGraphicsPipelineCreateInfo info;
-    SDL_GPUColorTargetDescription to[2];
+    SDL_GPUColorTargetDescription to[3];
     SDL_GPUShader *v = SHADER(screen_vert, 0, 0, 0, 0);
     SDL_GPUGraphicsPipeline *made;
 
     SDL_zero(info);
     SDL_zeroa(to);
-    to[0].format = to[1].format = format;
+    to[0].format = to[1].format = to[2].format = format;
     if (over) {                             /* what is there shows through it */
         to[0].blend_state.enable_blend = true;
         to[0].blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
@@ -176,12 +181,13 @@ int render_init(SDL_Window *w, int without_x, int without_y)
     if (window && !SDL_ClaimWindowForGPUDevice(gpu, window))
         return 0;
     make_quad_pipelines();
-    screen_pipeline[0] = screen_wide(SHADER(vdp2_frag, 1, 3, 3, 1), output_format, 0, 1);
-    screen_pipeline[1] = screen_wide(SHADER(vdp2_frag, 1, 3, 3, 1), output_format, 0, 2);
+    screen_pipeline[0] = screen_wide(SHADER(vdp2_frag, 1, 2, 3, 1), output_format, 0, 1);
+    screen_pipeline[1] = screen_wide(SHADER(vdp2_frag, 1, 2, 3, 1), output_format, 0, 3);
     fit_pipeline = screen_wide(SHADER(fit_frag, 1, 1, 0, 1), output_format, 0, 1);
     corners_pipeline = screen_wide(SHADER(corners_frag, 1, 1, 0, 1), SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT, 0, 1);
     shine_pipeline = screen_wide(SHADER(glow_frag, 1, 1, 0, 1), GLOW, 0, 1);
-    effects_pipeline = screen_wide(SHADER(effects_frag, 1, 6, 0, 1), output_format, 0, 1);
+    effects_pipeline = screen_wide(SHADER(effects_frag, 1, 7, 0, 1), output_format, 0, 1);
+    blur_pipeline = screen_wide(SHADER(blur_frag, 1, 6, 0, 1), output_format, 0, 1);
     menu_pipeline = screen_wide(SHADER(copy_frag, 1, 1, 0, 0), output_format, 1, 1);
     if (window)
         copy_pipeline = screen_wide(SHADER(copy_frag, 1, 1, 0, 0), SDL_GetGPUSwapchainTextureFormat(gpu, window), 0, 1);
@@ -247,7 +253,9 @@ static void set_size(int w, int h)
         picture(&targets[i], formats[i], x, y);
     picture(&drawn, output_format, x, y);
     picture(&scene, output_format, x, y);
+    picture(&world, output_format, x, y);
     picture(&effects, output_format, x, y);
+    picture(&blurred, output_format, x, y);
     y = SDL_min(height, 540);
     x = width * y / height;
     picture(&corners, SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT, x, y);
@@ -321,10 +329,15 @@ static float down(void) { return (float)(screen_height + 2 * tall_extra()); }
 
 static int effects_wanted(void)
 {
-    return stage_number >= 0 && (settings.glow || settings.corners || settings.explosion_light);
+    if (stage_number < 0)
+        return 0;
+    if (settings.motion_blur && !motion_cut())
+        return 2;
+    return settings.glow || settings.corners || settings.explosion_light || settings.water;
 }
 
-static void add_quad(const Quad *q, int kind)
+/* whole: as it is at the end of the game's frame, q: as it is shown */
+static void add_quad(const Quad *q, const Quad *whole, int kind)
 {
     static const int order[6] = { 0, 1, 2, 0, 2, 3 };
     static const float us[4] = { 0, 1, 1, 0 }, vs[4] = { 0, 0, 1, 1 };
@@ -357,6 +370,11 @@ static void add_quad(const Quad *q, int kind)
         v->seen[1] = (q->y[i] - (float)screen_height / 2 * q->w[i]) / seen_from();
         v->seen[2] = q->w[i];
         v->command[3] = 0;
+        v->speed[0] = v->speed[1] = 0;
+        if (settings.motion_blur && q->w[i] > 1e-3f && q->before_w[i] > 1e-3f && !motion_cut()) {
+            v->speed[0] = whole->x[i] / SDL_max(whole->w[i], 1e-3f) - q->before_x[i] / q->before_w[i];
+            v->speed[1] = whole->y[i] / SDL_max(whole->w[i], 1e-3f) - q->before_y[i] / q->before_w[i];
+        }
     }
     to = new_vertices(6, q->window, (q->mode & 7) == 1);
     for (i = 0; i < 6; i++)
@@ -387,7 +405,7 @@ static void add_line(const Quad *q, int a, int b)
     line.w[0] = line.w[1] = line.w[2] = line.w[3] = 1;
     line.front = 0;
     line.model = 0;
-    add_quad(&line, 4);
+    add_quad(&line, &line, 4);
 }
 
 static void make_vertices(void)
@@ -417,7 +435,7 @@ static void make_vertices(void)
         } else if (kind == 6)
             add_line(q, 0, 1);
         else if (kind < 5)
-            add_quad(q, kind);
+            add_quad(q, &quads[i], kind);
     }
 }
 
@@ -523,7 +541,7 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     SDL_GPUBuffer *buffers[3];
     const int more = effects_wanted();
     SDL_GPUColorTargetInfo to[4];
-    SDL_GPUTextureSamplerBinding from[3];
+    SDL_GPUTextureSamplerBinding from[2];
     SDL_GPURenderPass *pass;
     int i;
 
@@ -538,6 +556,8 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     frame.size[3] = (float)height / down();
     frame.options[0] = (Uint32)settings.smooth_mesh;
     frame.options[1] = (Uint32)settings.smooth_textures;
+    frame.options[2] = (Uint32)settings.calm_ground;
+    frame.options[3] = settings.water ? (Uint32)(stage_number + 1) : 0;
     frame.sides[0] = (float)wide_extra();
     frame.sides[1] = panels_out();
     frame.sides[2] = (float)tall_extra();
@@ -550,7 +570,7 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
         to[i].store_op = SDL_GPU_STOREOP_STORE;
         to[i].cycle = true;
     }
-    pass = SDL_BeginGPURenderPass(commands, to, 3 + (Uint32)more, NULL);
+    pass = SDL_BeginGPURenderPass(commands, to, 2 + (Uint32)more, NULL);
     if (vertex_count) {
         SDL_GPUBufferBinding v = { vertex_buffer, 0 };
         int shadow = -1;
@@ -576,13 +596,14 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     SDL_PushGPUFragmentUniformData(commands, 0, &frame, sizeof frame);
     to[0].texture = drawn;
     to[1].texture = scene;
-    pass = SDL_BeginGPURenderPass(commands, to, 1 + (Uint32)more, NULL);
-    SDL_BindGPUGraphicsPipeline(pass, screen_pipeline[more]);
-    for (i = 0; i < 3; i++) {
+    to[2].texture = world;
+    pass = SDL_BeginGPURenderPass(commands, to, more ? 3 : 1, NULL);
+    SDL_BindGPUGraphicsPipeline(pass, screen_pipeline[more != 0]);
+    for (i = 0; i < 2; i++) {
         from[i].texture = targets[i];
         from[i].sampler = sampler;
     }
-    SDL_BindGPUFragmentSamplers(pass, 0, from, 3);
+    SDL_BindGPUFragmentSamplers(pass, 0, from, 2);
     SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 3);
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);
@@ -591,7 +612,7 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
 /* ---- effects on a stage's picture ---- */
 
 typedef struct {
-    float screen[4], eye[4], ground[4], more[4], lights[64][4];
+    float screen[4], eye[4], ground[4], more[4], lights[64][4], camera[3][4], was[3][4], extra[4];
 } Space;
 
 /* The middle color of a sprite's picture, from some of its dots; 0: it is hardly there */
@@ -761,11 +782,13 @@ static void glow(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *from, SDL_GPUTe
 /* The picture that is to be shown: drawn, or with the effects */
 static SDL_GPUTexture *with_effects(SDL_GPUCommandBuffer *commands)
 {
+    static const float mirror[3] = { 0, 0.75f, 1.2f }, spread_by[3] = { 0, 0.4f, 0.8f };
     static const float dark[3] = { 0, 0.6f, 1 }, light[3] = { 0, 0.9f, 1.7f }, bright[3] = { 0, 0.55f, 1.1f };
-    SDL_GPUTexture *from[6];
+    SDL_GPUTexture *from[7];
+    const int more = effects_wanted();
     Space s;
 
-    if (!effects_wanted())
+    if (!more)
         return drawn;
     SDL_zero(s);
     s.screen[0] = across();
@@ -778,20 +801,33 @@ static SDL_GPUTexture *with_effects(SDL_GPUCommandBuffer *commands)
     s.eye[3] = light[settings.explosion_light];
     s.more[0] = bright[settings.glow];
     s.more[1] = settings.explosion_light ? (float)find_lights(&s) : 0;
+    if (camera_seen(s.camera, s.was, part)) {
+        s.extra[0] = mirror[settings.water];
+        s.extra[2] = more == 2 ? spread_by[settings.motion_blur] : 0;
+    }
+    s.extra[1] = (float)fmod((stage_time + part) / 30.0, 1000);
+    s.extra[3] = more == 2 ? 0 : 1;
     if (settings.corners)
-        pass_over(commands, corners_pipeline, corners, 1, &targets[3], 1, &s, sizeof s);
+        pass_over(commands, corners_pipeline, corners, 1, &targets[2], 1, &s, sizeof s);
     if (settings.glow) {
         glow(commands, scene, near_glow, SDL_min(height, 540) / 2, 0.035f);
         glow(commands, near_glow[0], wide_glow, SDL_min(height, 540) / 8, 0.16f);
     }
     from[0] = drawn;
     from[1] = scene;
-    from[2] = targets[3];
+    from[2] = targets[2];
     from[3] = corners;
     from[4] = near_glow[0];
     from[5] = wide_glow[0];
-    pass_over(commands, effects_pipeline, effects, 6, from, 4, &s, sizeof s);
-    return effects;
+    from[6] = world;
+    pass_over(commands, effects_pipeline, effects, 7, from, 4, &s, sizeof s);
+    if (more < 2)
+        return effects;
+    from[3] = targets[3];
+    from[4] = world;
+    from[5] = effects;
+    pass_over(commands, blur_pipeline, blurred, 6, from, 5, &s, sizeof s);
+    return blurred;
 }
 
 /* The picture as large as in the window with the player's colors, and the menu over it */
@@ -1002,4 +1038,8 @@ void render_end(void)
     gpu = NULL;
 }
 
-void render_new(void) { fresh = 1; }
+void render_new(void)
+{
+    fresh = 1;
+    stage_time++;
+}
