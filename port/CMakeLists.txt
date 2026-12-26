@@ -1,0 +1,45 @@
+cmake_minimum_required(VERSION 3.20)
+project(bulkslash C)
+
+# The game's C is made from ../match by tools/translate.py into gen/, before the build:
+#   python port/tools/translate.py
+
+set(CMAKE_C_STANDARD 11)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
+find_package(SDL3 CONFIG QUIET)
+if(NOT SDL3_FOUND)
+    include(FetchContent)
+    set(SDL_SHARED OFF)
+    set(SDL_STATIC ON)
+    FetchContent_Declare(SDL3 URL https://github.com/libsdl-org/SDL/releases/download/release-3.2.20/SDL3-3.2.20.tar.gz)
+    FetchContent_MakeAvailable(SDL3)
+endif()
+
+file(GLOB GAME CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gen/*.c)
+if(NOT GAME)
+    message(FATAL_ERROR "port/gen is empty: run  python port/tools/translate.py  first")
+endif()
+file(GLOB OURS CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/*.c)
+
+add_executable(bulkslash ${OURS} ${GAME})
+target_include_directories(bulkslash PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(TARGET SDL3::SDL3-static)
+    target_link_libraries(bulkslash PRIVATE SDL3::SDL3-static)
+else()
+    target_link_libraries(bulkslash PRIVATE SDL3::SDL3)
+endif()
+if(UNIX)
+    target_link_libraries(bulkslash PRIVATE m)
+endif()
+if(MSVC)
+    target_compile_definitions(bulkslash PRIVATE _CRT_SECURE_NO_WARNINGS)
+    set_source_files_properties(${GAME} PROPERTIES COMPILE_OPTIONS "/w")
+else()
+    set_source_files_properties(${OURS} PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra")
+    # the game's code casts between kinds of functions and overflows as the Saturn did
+    set_source_files_properties(${GAME} PROPERTIES COMPILE_OPTIONS "-w;-fwrapv;-fno-strict-aliasing")
+endif()
