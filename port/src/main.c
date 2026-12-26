@@ -133,9 +133,13 @@ static void events(void)
         if (menu_event(&e))
             continue;
         if (e.type == SDL_EVENT_QUIT) {
-            if (menu_shown())
-                settings_write();
+            if (window)
+                settings_write();                       /* the window's size too */
             quit_game();
+        }
+        if (e.type == SDL_EVENT_WINDOW_RESIZED && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) {
+            settings.window_width = e.window.data1;
+            settings.window_height = e.window.data2;
         }
         if (e.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad)
             gamepad = SDL_OpenGamepad(e.gdevice.which);
@@ -314,7 +318,7 @@ int main(int count, char **args)
 {
     const char *disc = NULL;
     char why[1200];
-    int i, no_window = 0, scale = 3, original = 0;
+    int i, no_window = 0, scale = 3, original = 0, wide = 0, high = 0, sized = 0;
 
     for (i = 1; i < count; i++) {
         no_window |= !strcmp(args[i], "--no-window");
@@ -346,8 +350,12 @@ int main(int count, char **args)
             i++;
         } else if (!strcmp(a, "--frames"))
             last = atoi(next), i++;
-        else if (!strcmp(a, "--scale"))
-            scale = SDL_clamp(atoi(next), 1, 16), i++;
+        else if (!strcmp(a, "--size")) {                    /* 1280x720 */
+            wide = SDL_atoi(next);
+            high = SDL_strchr(next, 'x') ? SDL_atoi(SDL_strchr(next, 'x') + 1) : 0;
+            i++;
+        } else if (!strcmp(a, "--scale"))
+            scale = SDL_clamp(atoi(next), 1, 16), sized = 1, i++;
 #ifdef PILOT
         else if (!strcmp(a, "--pilot"))
             pilot_stage = SDL_atoi(next) - 1, i++;
@@ -365,7 +373,7 @@ int main(int count, char **args)
         else if (!strcmp(a, "--keys"))
             script = next, i++;
         else if (a[0] == '-') {
-            printf("bulkslash [--original | --modern] [--set 'NAME VALUE'] [--scale N] DISC.cue|.bin|.iso\n"
+            printf("bulkslash [--original | --modern] [--set 'NAME VALUE'] [--scale N | --size 1280x720] DISC.cue|.bin|.iso\n"
                    "for tests: [--no-window] [--fast] [--frames N] [--shot FILE.bmp] [--part 0.5] [--menu] [--wav FILE.wav]\n"
                    "           [--keys FRAME:sabcxyzlr^v<>,...]\n");
             return a[1] != 'h' && strcmp(a, "--help");
@@ -383,13 +391,20 @@ int main(int count, char **args)
         fail("Which disc? Drop the image of your Bulk Slash disc on this program, or name it: bulkslash DISC.cue");
     if (!disc_open(disc, why, sizeof why))
         fail("%s", why);
+    if (!no_window && !wide && !sized) {                     /* as it was left */
+        wide = settings.window_width;
+        high = settings.window_height;
+    }
+    if (wide < 64 || high < 64) {
+        wide = settings.shape ? 240 * scale * 16 / 9 : 320 * scale;
+        high = 240 * scale;
+    }
     if (!no_window) {
-        window = SDL_CreateWindow("Bulk Slash   F1: settings", settings.wide ? 240 * scale * 16 / 9 : 320 * scale, 240 * scale,
-                                  SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        window = SDL_CreateWindow("Bulk Slash   F1: settings", wide, high, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if (!window)
             fail("No window: %s", SDL_GetError());
     }
-    if (!render_init(window, settings.wide ? 240 * scale * 16 / 9 : 320 * scale, 240 * scale))
+    if (!render_init(window, wide, high))
         fail("This needs a graphics card with Vulkan: %s", SDL_GetError());
     if (!no_window && !sound_open())
         fprintf(stderr, "bulkslash: no sound: %s\n", SDL_GetError());

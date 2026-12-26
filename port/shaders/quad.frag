@@ -4,13 +4,14 @@
 #include "saturn.glsl"
 /* A sprite or polygon of VDP1. What VDP2 later needs to know of each dot is settled here: its priority, its color
  * calculation ratio and what kind of dot it is. */
-layout(location = 0) noperspective in vec2 unused;
+layout(location = 0) in vec3 seen_at;
 layout(location = 1) in vec3 uvq;
 layout(location = 2) in vec3 shade;
 layout(location = 3) flat in uvec4 command;
 layout(location = 0) out vec4 color_out;    /* times its weight, the weight */
-layout(location = 1) out vec4 kind_out;     /* priority / 8, ratio / 32, flags / 8, 1 */
+layout(location = 1) out vec4 kind_out;     /* priority / 8, ratio / 32, flags / 32, 1 */
 layout(location = 2) out vec4 cover_out;    /* how much of what is behind it hides */
+layout(location = 3) out vec4 place_out;    /* the way the surface looks: x, y; its distance; whether it counts */
 layout(set = 3, binding = 0) uniform Frame { vec4 scale; uvec4 options; };
 
 /* how many bits a dot has for priority, ratio and color, by sprite type (0 to 7; from 8 on they are 8 bits) */
@@ -78,6 +79,9 @@ bool plain(uint dot, out vec3 color)
 void main()
 {
     uint kind = command.z & 15u, drawing;
+    vec3 normal = cross(dFdx(seen_at), dFdy(seen_at));      /* a polygon is flat: the same all over it */
+    normal /= max(length(normal), 1e-20);
+    place_out = vec4(normal.z > 0.0 ? -normal.xy : normal.xy, seen_at.z, 1) * ((command.z & 64u) != 0u ? 1.0 : 0.0);
     uint dot;
     bool textured = kind < 4u, blended = false;
     vec3 blend = vec3(0);
@@ -123,6 +127,7 @@ void main()
 
     if (drawing == 1u) {                    /* a shadow: only how much darker */
         color_out = kind_out = cover_out = vec4(0.5);
+        place_out = vec4(0);
         return;
     }
     uint control = reg(0xE0u);
@@ -156,10 +161,10 @@ void main()
     }
     uint priorities = reg(0xF0u + (priority & 6u)), ratios = reg(0x100u + (ratio & 6u));
     uint level = priorities >> ((priority & 1u) * 8u) & 7u, strength = ratios >> ((ratio & 1u) * 8u) & 31u;
-    uint flags = (rgb ? 1u : 0u) | (shadow ? 2u : 0u) | ((rest[number & 2047u] >> 24 & 1u) << 2);
+    uint flags = (rgb ? 1u : 0u) | (shadow ? 2u : 0u) | ((rest[number & 2047u] >> 24 & 1u) << 2) | (command.z & 48u) >> 1;     /* 8: a panel, 16: it shines, 24: a little */
     if (level == 0u)
         discard;
     color_out = vec4(color * weight, weight);
-    kind_out = vec4(float(level) / 8.0, float(strength) / 32.0, float(flags) / 8.0, 1.0);
+    kind_out = vec4(float(level) / 8.0, float(strength) / 32.0, float(flags) / 32.0, 1.0);
     cover_out = vec4(cover);
 }

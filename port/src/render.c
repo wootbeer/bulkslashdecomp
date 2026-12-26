@@ -6,12 +6,13 @@
 #include <math.h>
 #include <stdlib.h>
 #include "main.h"
+#include "game.h"
 #include "shaders.h"
 
 enum { VRAM = 0x80000, REST = 2048 + 0x120 / 2, REGISTERS = 0x05F80000, COLORS = 0x05F00000, MOST_FRAMES = 2 };
 
 typedef struct {
-    float place[4], texture[3], shade[3];
+    float place[4], texture[3], shade[3], seen[3];
     Uint32 command[4];
 } Vertex;
 
@@ -22,12 +23,15 @@ typedef struct {
 
 static SDL_GPUDevice *gpu;
 static SDL_Window *window;
-static SDL_GPUGraphicsPipeline *quad_pipeline, *shadow_pipeline, *screen_pipeline, *smaller_pipeline, *menu_pipeline, *copy_pipeline;
+static SDL_GPUGraphicsPipeline *quad_pipeline, *shadow_pipeline, *screen_pipeline, *fit_pipeline, *menu_pipeline, *copy_pipeline,
+    *corners_pipeline, *shine_pipeline, *effects_pipeline;
 static SDL_GPUBuffer *vdp1_buffer, *vdp2_buffer, *rest_buffer, *vertex_buffer;
 static SDL_GPUTransferBuffer *upload;
-static SDL_GPUTexture *targets[3], *drawn, *output, *menu_texture;     /* drawn: with `sampling` dots for each of output's */
-static SDL_GPUSampler *sampler;
-static int width, height, sampling;     /* width and height: of the output */
+static SDL_GPUTexture *targets[4], *drawn, *scene, *effects, *corners, *near_glow[2], *wide_glow[2];
+static SDL_GPUTexture *output, *menu_texture;       /* output: as large as in the window */
+static SDL_GPUSampler *sampler, *between;           /* the nearest dot, or between four */
+static int width, height;               /* of the picture as it is drawn */
+static int output_width, output_height;
 static int alone_width, alone_height;   /* without a window */
 static int fresh;                       /* the game made something new since the last picture */
 static float part;                      /* the way from the frame before to this one, 0 to 1 */
@@ -36,9 +40,10 @@ static int vertex_count, vertex_room, buffer_room;
 static Batch *batches;
 static int batch_count, batch_room;
 
-static const SDL_GPUTextureFormat formats[3] = { SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
-    SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREFORMAT_R8_UNORM };
+static const SDL_GPUTextureFormat formats[4] = { SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT,
+    SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT };
 static const SDL_GPUTextureFormat output_format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+#define GLOW SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT
 
 static void *check(void *made, const char *what)
 {
@@ -80,17 +85,18 @@ static void make_quad_pipelines(void)
         { 0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 0 },
         { 1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 16 },
         { 2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 28 },
-        { 3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT4, 40 },
+        { 3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UINT4, 52 },
+        { 4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 40 },
     };
     SDL_GPUVertexBufferDescription one = { 0, sizeof(Vertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0 };
     SDL_GPUGraphicsPipelineCreateInfo info;
-    SDL_GPUColorTargetDescription to[3];
+    SDL_GPUColorTargetDescription to[4];
     SDL_GPUShader *v = SHADER(quad_vert, 0, 0, 0, 0), *f = SHADER(quad_frag, 1, 0, 3, 1);
     int i;
 
     SDL_zero(info);
     SDL_zeroa(to);
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 4; i++) {
         SDL_GPUColorTargetBlendState *b = &to[i].blend_state;
         to[i].format = formats[i];
         b->enable_blend = i != 1;
@@ -103,47 +109,47 @@ static void make_quad_pipelines(void)
     info.vertex_input_state.vertex_buffer_descriptions = &one;
     info.vertex_input_state.num_vertex_buffers = 1;
     info.vertex_input_state.vertex_attributes = attributes;
-    info.vertex_input_state.num_vertex_attributes = 4;
+    info.vertex_input_state.num_vertex_attributes = 5;
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     info.rasterizer_state.enable_depth_clip = true;
     info.target_info.color_target_descriptions = to;
-    info.target_info.num_color_targets = 3;
+    info.target_info.num_color_targets = 4;
     quad_pipeline = check(SDL_CreateGPUGraphicsPipeline(gpu, &info), "The graphics card can't draw this");
 
     /* a shadow: what is there gets darker */
     to[0].blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
     to[0].blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
     to[0].blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-    for (i = 1; i < 3; i++)
+    for (i = 1; i < 4; i++)
         to[i].blend_state.enable_color_write_mask = true;       /* and nothing is written */
     shadow_pipeline = check(SDL_CreateGPUGraphicsPipeline(gpu, &info), "The graphics card can't draw this");
     SDL_ReleaseGPUShader(gpu, v);
     SDL_ReleaseGPUShader(gpu, f);
 }
 
-static SDL_GPUGraphicsPipeline *screen_wide(SDL_GPUShader *f, SDL_GPUTextureFormat format, int over)
+static SDL_GPUGraphicsPipeline *screen_wide(SDL_GPUShader *f, SDL_GPUTextureFormat format, int over, int count)
 {
     SDL_GPUGraphicsPipelineCreateInfo info;
-    SDL_GPUColorTargetDescription to;
+    SDL_GPUColorTargetDescription to[2];
     SDL_GPUShader *v = SHADER(screen_vert, 0, 0, 0, 0);
     SDL_GPUGraphicsPipeline *made;
 
     SDL_zero(info);
-    SDL_zero(to);
-    to.format = format;
+    SDL_zeroa(to);
+    to[0].format = to[1].format = format;
     if (over) {                             /* what is there shows through it */
-        to.blend_state.enable_blend = true;
-        to.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
-        to.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
-        to.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
-        to.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-        to.blend_state.color_blend_op = to.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+        to[0].blend_state.enable_blend = true;
+        to[0].blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+        to[0].blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        to[0].blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        to[0].blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        to[0].blend_state.color_blend_op = to[0].blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     }
     info.vertex_shader = v;
     info.fragment_shader = f;
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
-    info.target_info.color_target_descriptions = &to;
-    info.target_info.num_color_targets = 1;
+    info.target_info.color_target_descriptions = to;
+    info.target_info.num_color_targets = (Uint32)count;
     made = check(SDL_CreateGPUGraphicsPipeline(gpu, &info), "The graphics card can't draw this");
     SDL_ReleaseGPUShader(gpu, v);
     SDL_ReleaseGPUShader(gpu, f);
@@ -164,14 +170,19 @@ int render_init(SDL_Window *w, int without_x, int without_y)
     if (window && !SDL_ClaimWindowForGPUDevice(gpu, window))
         return 0;
     make_quad_pipelines();
-    screen_pipeline = screen_wide(SHADER(vdp2_frag, 1, 3, 3, 1), output_format, 0);
-    smaller_pipeline = screen_wide(SHADER(smaller_frag, 1, 1, 0, 1), output_format, 0);
-    menu_pipeline = screen_wide(SHADER(copy_frag, 1, 1, 0, 0), output_format, 1);
+    screen_pipeline = screen_wide(SHADER(vdp2_frag, 1, 3, 3, 1), output_format, 0, 2);
+    fit_pipeline = screen_wide(SHADER(fit_frag, 1, 1, 0, 1), output_format, 0, 1);
+    corners_pipeline = screen_wide(SHADER(corners_frag, 1, 1, 0, 1), SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT, 0, 1);
+    shine_pipeline = screen_wide(SHADER(glow_frag, 1, 1, 0, 1), GLOW, 0, 1);
+    effects_pipeline = screen_wide(SHADER(effects_frag, 1, 6, 0, 1), output_format, 0, 1);
+    menu_pipeline = screen_wide(SHADER(copy_frag, 1, 1, 0, 0), output_format, 1, 1);
     if (window)
-        copy_pipeline = screen_wide(SHADER(copy_frag, 1, 1, 0, 0), SDL_GetGPUSwapchainTextureFormat(gpu, window), 0);
+        copy_pipeline = screen_wide(SHADER(copy_frag, 1, 1, 0, 0), SDL_GetGPUSwapchainTextureFormat(gpu, window), 0, 1);
     SDL_zero(nearest);
     nearest.address_mode_u = nearest.address_mode_v = nearest.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
     sampler = check(SDL_CreateGPUSampler(gpu, &nearest), "The graphics card can't draw this");
+    nearest.min_filter = nearest.mag_filter = SDL_GPU_FILTER_LINEAR;
+    between = check(SDL_CreateGPUSampler(gpu, &nearest), "The graphics card can't draw this");
     vdp1_buffer = buffer(VRAM, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
     vdp2_buffer = buffer(VRAM, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
     rest_buffer = buffer(REST * 4, SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
@@ -182,39 +193,61 @@ int render_init(SDL_Window *w, int without_x, int without_y)
     return 1;
 }
 
-static SDL_GPUTexture *picture(SDL_GPUTextureFormat format, int times)
+static void picture(SDL_GPUTexture **to, SDL_GPUTextureFormat format, int w, int h)
 {
     SDL_GPUTextureCreateInfo info;
 
+    SDL_ReleaseGPUTexture(gpu, *to);
     SDL_zero(info);
     info.type = SDL_GPU_TEXTURETYPE_2D;
     info.format = format;
     info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
-    info.width = (Uint32)(width * times);
-    info.height = (Uint32)(height * times);
+    info.width = (Uint32)SDL_max(w, 1);
+    info.height = (Uint32)SDL_max(h, 1);
     info.layer_count_or_depth = info.num_levels = 1;
-    return check(SDL_CreateGPUTexture(gpu, &info), "Not enough video memory");
+    *to = check(SDL_CreateGPUTexture(gpu, &info), "Not enough video memory");
 }
 
+/* w and h: how large the picture is in the window. It is drawn as large as the settings say */
 static void set_size(int w, int h)
 {
-    int i, times = settings.sampling;
+    static const int lines[] = { 0, 0, 480, 720, 1080, 1440, 2160, 2880, 4320 };
+    int i, times = settings.sampling, x = w, y = h;
 
-    while (times > 1 && (w * times > 16384 || h * times > 16384))
-        times--;
-    if (w < 1 || h < 1 || (w == width && h == height && times == sampling))
+    if (w < 1 || h < 1)
         return;
-    width = w;
-    height = h;
-    sampling = times;
-    for (i = 0; i < 3; i++) {
-        SDL_ReleaseGPUTexture(gpu, targets[i]);
-        targets[i] = picture(formats[i], times);
+    if (settings.resolution == 1) {         /* the Saturn's own dots */
+        x = screen_width + 2 * wide_extra();
+        y = screen_height + 2 * tall_extra();
+        times = 1;
+    } else if (settings.resolution > 1) {
+        y = lines[settings.resolution];
+        x = (int)lroundf((float)y * (float)w / (float)h);
     }
-    SDL_ReleaseGPUTexture(gpu, output);
-    SDL_ReleaseGPUTexture(gpu, drawn);
-    output = picture(output_format, 1);
-    drawn = times > 1 ? picture(output_format, times) : NULL;
+    while (times > 1 && (x * times > 16384 || y * times > 16384))
+        times--;
+    x = SDL_clamp(x * times, 1, 16384);
+    y = SDL_clamp(y * times, 1, 16384);
+    if (w != output_width || h != output_height)
+        picture(&output, output_format, w, h);
+    output_width = w;
+    output_height = h;
+    if (x == width && y == height)
+        return;
+    width = x;
+    height = y;
+    for (i = 0; i < 4; i++)
+        picture(&targets[i], formats[i], x, y);
+    picture(&drawn, output_format, x, y);
+    picture(&scene, output_format, x, y);
+    picture(&effects, output_format, x, y);
+    y = SDL_min(height, 540);
+    x = width * y / height;
+    picture(&corners, SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT, x, y);
+    for (i = 0; i < 2; i++) {
+        picture(&near_glow[i], GLOW, x / 2, y / 2);
+        picture(&wide_glow[i], GLOW, x / 8, y / 8);
+    }
 }
 
 /* ---- the sprites and polygons ---- */
@@ -277,6 +310,7 @@ static void spread(const Quad *q, float by[4])
 
 /* How many of VDP1's dots a picture has across: a stage's is wider */
 static float across(void) { return (float)(screen_width + 2 * wide_extra()); }
+static float down(void) { return (float)(screen_height + 2 * tall_extra()); }
 
 static void add_quad(const Quad *q, int kind)
 {
@@ -285,6 +319,8 @@ static void add_quad(const Quad *q, int kind)
     Vertex four[4], *to;
     float by[4];
     const float aside = (float)wide_extra() * (q->radar ? 1 + panels_out() : 1);
+    const float below = (float)tall_extra() * (q->radar ? 1 - panels_out() : 1);
+    const Uint32 flags = q->shine & SHINES ? 32 : q->shine ? 48 : q->flat || q->radar ? 16 : q->model ? 64 : 0;
     int i, j;
 
     if (!(q->w[0] > 0) && !(q->w[1] > 0) && !(q->w[2] > 0) && !(q->w[3] > 0))
@@ -294,7 +330,7 @@ static void add_quad(const Quad *q, int kind)
         Vertex *v = &four[i];
         const u16 shade = q->mode & 4 ? r16u(0x05C00000u + q->gouraud * 8u + (u32)i * 2) : 0x4210;
         v->place[0] = (q->x[i] + aside * q->w[i]) * 2 / across() - q->w[i];
-        v->place[1] = q->w[i] - q->y[i] * 2 / (float)screen_height;
+        v->place[1] = q->w[i] - (q->y[i] + below * q->w[i]) * 2 / down();
         v->place[2] = q->w[i] - q->front;
         v->place[3] = q->w[i];
         v->texture[0] = (q->control & 16 ? 1 - us[i] : us[i]) * by[i];
@@ -304,7 +340,10 @@ static void add_quad(const Quad *q, int kind)
             v->shade[j] = (float)((shade >> (j * 5) & 31) - 16) / 31;
         v->command[0] = (Uint32)q->picture << 16 | q->size;
         v->command[1] = (Uint32)q->mode << 16 | q->color;
-        v->command[2] = (Uint32)kind;
+        v->command[2] = (Uint32)kind | flags;
+        v->seen[0] = (q->x[i] - (float)screen_width / 2 * q->w[i]) / seen_from();
+        v->seen[1] = (q->y[i] - (float)screen_height / 2 * q->w[i]) / seen_from();
+        v->seen[2] = q->w[i];
         v->command[3] = 0;
     }
     to = new_vertices(6, q->window, (q->mode & 7) == 1);
@@ -335,6 +374,7 @@ static void add_line(const Quad *q, int a, int b)
     line.x[3] = x0 - dx - dy; line.y[3] = y0 - dy + dx;
     line.w[0] = line.w[1] = line.w[2] = line.w[3] = 1;
     line.front = 0;
+    line.model = 0;
     add_quad(&line, 4);
 }
 
@@ -441,15 +481,17 @@ static void send_all(SDL_GPUCommandBuffer *commands)
 static SDL_Rect scissor_of(const Window *w)
 {
     SDL_Rect r;
-    const int wide = width * sampling, high = height * sampling;
-    const float x = (float)wide / across(), y = (float)high / (float)screen_height, aside = (float)wide_extra();
+    const int wide = width, high = height;
+    const float x = (float)wide / across(), y = (float)high / down(), aside = (float)wide_extra(), above = (float)tall_extra();
     const int all = w->left <= 0 && w->right >= screen_width - 1;           /* then the sides belong to it too */
     const float left = all ? 0 : (float)w->left + aside, right = all ? across() : (float)(w->right + 1) + aside;
+    const int full = w->top <= 0 && w->bottom >= screen_height - 1;
+    const float top = full ? 0 : (float)w->top + above, bottom = full ? down() : (float)(w->bottom + 1) + above;
 
     r.x = SDL_clamp((int)lroundf(left * x), 0, wide);
-    r.y = SDL_clamp((int)lroundf((float)w->top * y), 0, high);
+    r.y = SDL_clamp((int)lroundf(top * y), 0, high);
     r.w = SDL_clamp((int)lroundf(right * x), r.x, wide) - r.x;
-    r.h = SDL_clamp((int)lroundf((float)(w->bottom + 1) * y), r.y, high) - r.y;
+    r.h = SDL_clamp((int)lroundf(bottom * y), r.y, high) - r.y;
     return r;
 }
 
@@ -467,7 +509,7 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
 {
     struct { float size[4]; Uint32 options[4]; float sides[4]; Turning turning[2]; } frame;
     SDL_GPUBuffer *buffers[3];
-    SDL_GPUColorTargetInfo to[3];
+    SDL_GPUColorTargetInfo to[4];
     SDL_GPUTextureSamplerBinding from[3];
     SDL_GPURenderPass *pass;
     int i;
@@ -478,22 +520,24 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     SDL_zeroa(to);
     SDL_zero(frame);
     frame.size[0] = across();
-    frame.size[1] = (float)screen_height;
-    frame.size[2] = (float)(width * sampling) / across();
-    frame.size[3] = (float)(height * sampling) / (float)screen_height;
+    frame.size[1] = down();
+    frame.size[2] = (float)width / across();
+    frame.size[3] = (float)height / down();
     frame.options[0] = (Uint32)settings.smooth_mesh;
     frame.options[1] = (Uint32)settings.smooth_textures;
     frame.sides[0] = (float)wide_extra();
     frame.sides[1] = panels_out();
+    frame.sides[2] = (float)tall_extra();
+    frame.sides[3] = (float)settings.glow;
     turning_screens(frame.turning, part);
     SDL_PushGPUFragmentUniformData(commands, 0, &frame, sizeof frame);
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 4; i++) {
         to[i].texture = targets[i];
         to[i].load_op = SDL_GPU_LOADOP_CLEAR;
         to[i].store_op = SDL_GPU_STOREOP_STORE;
         to[i].cycle = true;
     }
-    pass = SDL_BeginGPURenderPass(commands, to, 3, NULL);
+    pass = SDL_BeginGPURenderPass(commands, to, 4, NULL);
     if (vertex_count) {
         SDL_GPUBufferBinding v = { vertex_buffer, 0 };
         int shadow = -1;
@@ -515,9 +559,11 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
 
     vdp2_size(&frame.size[0], &frame.size[1]);
     frame.size[0] += 2 * frame.sides[0];
+    frame.size[1] += 2 * frame.sides[2];
     SDL_PushGPUFragmentUniformData(commands, 0, &frame, sizeof frame);
-    to[0].texture = drawn ? drawn : output;
-    pass = SDL_BeginGPURenderPass(commands, to, 1, NULL);
+    to[0].texture = drawn;
+    to[1].texture = scene;
+    pass = SDL_BeginGPURenderPass(commands, to, 2, NULL);
     SDL_BindGPUGraphicsPipeline(pass, screen_pipeline);
     for (i = 0; i < 3; i++) {
         from[i].texture = targets[i];
@@ -529,35 +575,245 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     SDL_EndGPURenderPass(pass);
 }
 
-/* Many dots into one, and the menu over it */
+/* ---- effects on a stage's picture ---- */
+
+typedef struct {
+    float screen[4], eye[4], ground[4], more[4], lights[64][4];
+} Space;
+
+/* The middle color of a sprite's picture, from some of its dots; 0: it is hardly there */
+static float color_of(const Quad *q, float to[3])
+{
+    enum { ACROSS = 8 };
+    const int w = (q->size >> 8 & 63) * 8, h = q->size & 255, format = q->mode >> 3 & 7;
+    const int colors = r16u(REGISTERS + 0x0E) >> 12 & 3;
+    const u32 from = 0x05C00000u + q->picture * 8u, bank = (r16u(REGISTERS + 0xE4) >> 4 & 7u) << 8;
+    int x, y, count = 0;
+
+    to[0] = to[1] = to[2] = 0;
+    if (!w || !h || (q->control & 15) > 3)
+        return 0;
+    for (y = 0; y < ACROSS; y++)
+        for (x = 0; x < ACROSS; x++) {
+            const u32 n = (u32)(((y * 2 + 1) * h / (2 * ACROSS)) * w + (x * 2 + 1) * w / (2 * ACROSS));
+            u32 c, dot;
+            if (format < 2) {
+                dot = r8u(from + n / 2) >> (n & 1 ? 0 : 4) & 15;
+                if (!dot)
+                    continue;
+                c = format ? r16u(0x05C00000u + ((q->color * 8u + dot * 2) & 0x7FFFE)) : (q->color & 0xFFF0u) | dot;
+            } else if (format < 5) {
+                dot = r8u(from + n);
+                if (!dot)
+                    continue;
+                c = (q->color & 0xFF00u) | dot;
+            } else {
+                c = r16u(from + n * 2);
+                if (!(c & 0x8000))
+                    continue;
+            }
+            if (!(c & 0x8000)) {
+                const u32 k = (c & 0x7FF) + bank;
+                if (colors >= 2) {
+                    const u32 v = r32u(COLORS + (k & 1023) * 4);
+                    c = (v >> 3 & 31) | (v >> 11 & 31) << 5 | (v >> 19 & 31) << 10;
+                } else
+                    c = r16u(COLORS + (k & (colors ? 2047u : 1023u)) * 2);
+            }
+            to[0] += (float)(c & 31) / 31;
+            to[1] += (float)(c >> 5 & 31) / 31;
+            to[2] += (float)(c >> 10 & 31) / 31;
+            count++;
+        }
+    for (x = 0; x < 3 && count; x++)
+        to[x] /= (float)count;
+    return (float)count / (ACROSS * ACROSS);
+}
+
+/* The brightest and largest of what shines gives light to what is near: one light for each thing */
+static int find_lights(Space *s)
+{
+    enum { MOST = 32 };
+    float worth[MOST];
+    int i, j, k, next, count = 0;
+
+    for (i = 0; i < quad_count; i = next) {
+        float sum[3] = { 0 }, color[3], x = 0, y = 0, z = 0, size = 0, all = 0, value;
+        int at, quads_of = 0;
+        for (next = i; next < quad_count && (next == i || quads[next].thing == quads[i].thing) && quads_of < 12; next++) {
+            const Quad *q = &quads[next];
+            float much, mx = 0, my = 0, mz = 0, left = 1e9f, right = -1e9f;
+            if (!q->shine || q->thing < 0)
+                break;
+            if (q->flat)
+                continue;
+            for (j = 0; j < 4; j++) {
+                const float w = SDL_max(q->before_w[j] + (q->w[j] - q->before_w[j]) * part, 1);
+                const float at_x = (q->before_x[j] + (q->x[j] - q->before_x[j]) * part) / w;
+                mx += at_x / 4;
+                my += (q->before_y[j] + (q->y[j] - q->before_y[j]) * part) / w / 4;
+                mz += w / 4;
+                left = SDL_min(left, at_x);
+                right = SDL_max(right, at_x);
+            }
+            if (!q->model)
+                mz = (float)(0x7FFF - (int)q->depth);
+            much = color_of(q, color);
+            value = SDL_max(color[0], SDL_max(color[1], color[2]));
+            much = SDL_min(much * 2, 1) * SDL_clamp((value - 0.4f) * 2, 0.0f, 1.0f) * (q->shine & SHINES ? 1 : 0.4f);
+            quads_of++;
+            if (much < 0.05f)
+                continue;
+            for (k = 0; k < 3; k++)
+                sum[k] += color[k] * much;
+            x += mx * much;
+            y += my * much;
+            z += mz * much;
+            all += much;
+            size = SDL_max(size, (right - left) * mz / seen_from());
+        }
+        if (next == i)
+            next++;
+        if (all <= 0 || size < 4)
+            continue;
+        x /= all;
+        y /= all;
+        z /= all;
+        all = SDL_min(all, 1);
+        value = all * size * size / SDL_max(z, 1);
+        for (at = count; at > 0 && worth[at - 1] < value; at--)
+            if (at < MOST) {
+                worth[at] = worth[at - 1];
+                memcpy(s->lights[at * 2], s->lights[at * 2 - 2], 8 * sizeof(float));
+            }
+        if (at == MOST)
+            continue;
+        if (count < MOST)
+            count++;
+        worth[at] = value;
+        s->lights[at * 2][0] = (x - (float)screen_width / 2) * z / seen_from();
+        s->lights[at * 2][1] = (y - (float)screen_height / 2) * z / seen_from();
+        s->lights[at * 2][2] = z;
+        s->lights[at * 2][3] = SDL_clamp(size * 3, 80, 700);
+        value = SDL_max(sum[0], SDL_max(sum[1], sum[2]));
+        for (j = 0; j < 3; j++)
+            s->lights[at * 2 + 1][j] = sum[j] / value * all;
+        s->lights[at * 2 + 1][3] = 0;
+    }
+    return count;
+}
+
+/* One pass over all of a picture */
+static void pass_over(SDL_GPUCommandBuffer *commands, SDL_GPUGraphicsPipeline *how, SDL_GPUTexture *to, int count,
+                      SDL_GPUTexture *const *from, int smooth, const void *uniform, size_t size)
+{
+    SDL_GPUTextureSamplerBinding b[8];
+    SDL_GPUColorTargetInfo t;
+    SDL_GPURenderPass *pass;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        b[i].texture = from[i];
+        b[i].sampler = i >= smooth ? between : sampler;
+    }
+    SDL_zero(t);
+    t.texture = to;
+    t.load_op = SDL_GPU_LOADOP_DONT_CARE;
+    t.store_op = SDL_GPU_STOREOP_STORE;
+    t.cycle = true;
+    if (uniform)
+        SDL_PushGPUFragmentUniformData(commands, 0, uniform, (Uint32)size);
+    pass = SDL_BeginGPURenderPass(commands, &t, 1, NULL);
+    SDL_BindGPUGraphicsPipeline(pass, how);
+    SDL_BindGPUFragmentSamplers(pass, 0, b, (Uint32)count);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+
+static void glow(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *from, SDL_GPUTexture *const to[2], int lines, float reach)
+{
+    const float shape = (float)width / (float)height;
+    float how[4] = { 0, 1 / ((float)lines * shape), 1 / (float)lines, 0 };
+
+    pass_over(commands, shine_pipeline, to[0], 1, &from, 0, how, sizeof how);
+    how[0] = 1;
+    how[1] = reach / 8 / shape;
+    how[2] = 0;
+    pass_over(commands, shine_pipeline, to[1], 1, &to[0], 0, how, sizeof how);
+    how[1] = 0;
+    how[2] = reach / 8;
+    pass_over(commands, shine_pipeline, to[0], 1, &to[1], 0, how, sizeof how);
+}
+
+/* The picture that is to be shown: drawn, or with the effects */
+static SDL_GPUTexture *with_effects(SDL_GPUCommandBuffer *commands)
+{
+    static const float dark[3] = { 0, 0.6f, 1 }, light[3] = { 0, 0.9f, 1.7f }, bright[3] = { 0, 0.45f, 0.9f };
+    SDL_GPUTexture *from[6];
+    Space s;
+
+    if (stage_number < 0 || !(settings.glow || settings.corners || settings.explosion_light))
+        return drawn;
+    SDL_zero(s);
+    s.screen[0] = across();
+    s.screen[1] = down();
+    s.screen[2] = across() / 2;
+    s.screen[3] = down() / 2;
+    s.eye[0] = seen_from();
+    s.eye[1] = (float)ground_seen(s.ground, part);
+    s.eye[2] = dark[settings.corners];
+    s.eye[3] = light[settings.explosion_light];
+    s.more[0] = bright[settings.glow];
+    s.more[1] = settings.explosion_light ? (float)find_lights(&s) : 0;
+    if (settings.corners)
+        pass_over(commands, corners_pipeline, corners, 1, &targets[3], 1, &s, sizeof s);
+    if (settings.glow) {
+        glow(commands, scene, near_glow, SDL_min(height, 540) / 2, 0.035f);
+        glow(commands, near_glow[0], wide_glow, SDL_min(height, 540) / 8, 0.16f);
+    }
+    from[0] = drawn;
+    from[1] = scene;
+    from[2] = targets[3];
+    from[3] = corners;
+    from[4] = near_glow[0];
+    from[5] = wide_glow[0];
+    pass_over(commands, effects_pipeline, effects, 6, from, 4, &s, sizeof s);
+    return effects;
+}
+
+/* The picture as large as in the window with the player's colors, and the menu over it */
 static void finish(SDL_GPUCommandBuffer *commands)
 {
-    SDL_GPUColorTargetInfo to;
-    SDL_GPUTextureSamplerBinding from = { drawn, sampler };
-    SDL_GPURenderPass *pass;
+    static const float dark[4] = { 0, 0.25f, 0.5f, 0.8f };
+    SDL_GPUTexture *from = with_effects(commands);
+    struct { float size[4], look[4], lines[4]; } frame;
 
-    SDL_zero(to);
-    to.texture = output;
-    to.store_op = SDL_GPU_STOREOP_STORE;
-    if (drawn) {
-        const Sint32 times[4] = { sampling, 0, 0, 0 };
-        to.load_op = SDL_GPU_LOADOP_DONT_CARE;
-        SDL_PushGPUFragmentUniformData(commands, 0, times, sizeof times);
-        pass = SDL_BeginGPURenderPass(commands, &to, 1, NULL);
-        SDL_BindGPUGraphicsPipeline(pass, smaller_pipeline);
-        SDL_BindGPUFragmentSamplers(pass, 0, &from, 1);
-        SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-        SDL_EndGPURenderPass(pass);
-    }
+    SDL_zero(frame);
+    frame.size[0] = (float)width;
+    frame.size[1] = (float)height;
+    frame.size[2] = (float)width / (float)output_width;
+    frame.size[3] = (float)height / (float)output_height;
+    frame.look[0] = powf(0.9f, (float)settings.gamma) * (settings.tv_colors ? 2.5f / 2.2f : 1);
+    frame.look[1] = 1 + (float)settings.contrast * 0.08f;
+    frame.look[2] = (float)settings.brightness * 0.04f;
+    frame.look[3] = 1 + (float)settings.saturation * 0.2f;
+    frame.lines[0] = down() / (float)output_height;
+    frame.lines[1] = frame.lines[0] < 0.5f ? dark[settings.scan_lines] : 0;     /* a line needs some dots to be dark between */
+    pass_over(commands, fit_pipeline, output, 1, &from, 1, &frame, sizeof frame);
     if (menu_shown()) {
-        const float w = (float)SDL_min(width, height * 4 / 3);
-        const SDL_GPUViewport v = { ((float)width - w) / 2, 0, w, (float)height, 0, 1 };
-        from.texture = menu_texture;
+        const float w = (float)SDL_min(output_width, output_height * 4 / 3), h = w * 3 / 4;
+        const SDL_GPUViewport v = { ((float)output_width - w) / 2, ((float)output_height - h) / 2, w, h, 0, 1 };
+        SDL_GPUTextureSamplerBinding b = { menu_texture, sampler };
+        SDL_GPUColorTargetInfo to;
+        SDL_GPURenderPass *pass;
+        SDL_zero(to);
+        to.texture = output;
         to.load_op = SDL_GPU_LOADOP_LOAD;
+        to.store_op = SDL_GPU_STOREOP_STORE;
         pass = SDL_BeginGPURenderPass(commands, &to, 1, NULL);
         SDL_BindGPUGraphicsPipeline(pass, menu_pipeline);
         SDL_SetGPUViewport(pass, &v);
-        SDL_BindGPUFragmentSamplers(pass, 0, &from, 1);
+        SDL_BindGPUFragmentSamplers(pass, 0, &b, 1);
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         SDL_EndGPURenderPass(pass);
     }
@@ -606,26 +862,32 @@ static void send_menu(SDL_GPUCommandBuffer *commands)
     SDL_ReleaseGPUTransferBuffer(gpu, b);
 }
 
-/* A picture is 4:3, but a stage's may be as wide as the window, up to 64:27 */
+/* A picture is 4:3, but a stage's may have another shape, or the window's */
 float picture_shape(void)
 {
+    enum { WINDOW = 5 };
+    static const float shapes[WINDOW] = { 4.0f / 3, 16.0f / 10, 16.0f / 9, 64.0f / 27, 32.0f / 9 };
     int w = alone_width, h = alone_height;
 
     if (window)
         SDL_GetWindowSizeInPixels(window, &w, &h);
-    return settings.wide && h > 0 ? SDL_clamp((float)w / (float)h, 4.0f / 3, 64.0f / 27) : 4.0f / 3;
+    if (settings.shape < WINDOW)
+        return shapes[settings.shape];
+    return h > 0 ? SDL_clamp((float)w / (float)h, 9.0f / 16, 32.0f / 9) : 4.0f / 3;
 }
 
 /* The largest picture in w by h */
 static SDL_Rect picture_in(int w, int h)
 {
-    const float shape = across() / (float)screen_width * 4 / 3;
+    const float shape = across() / (float)screen_width / (down() / (float)screen_height) * 4 / 3;
     SDL_Rect r;
 
     r.w = SDL_min(w, (int)lroundf((float)h * shape));
     r.h = SDL_min(h, (int)lroundf((float)w / shape));
     if (w - r.w < 6)                /* the dots beside it are whole ones: no thin black edge */
         r.w = w;
+    if (h - r.h < 6)
+        r.h = h;
     r.x = (w - r.w) / 2;
     r.y = (h - r.h) / 2;
     return r;
@@ -693,11 +955,11 @@ int render_save(const char *path)
     SDL_zero(from);
     SDL_zero(to);
     t.usage = SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD;
-    t.size = (Uint32)(width * height * 4);
+    t.size = (Uint32)(output_width * output_height * 4);
     b = check(SDL_CreateGPUTransferBuffer(gpu, &t), "Not enough video memory");
     from.texture = output;
-    from.w = (Uint32)width;
-    from.h = (Uint32)height;
+    from.w = (Uint32)output_width;
+    from.h = (Uint32)output_height;
     from.d = 1;
     to.transfer_buffer = b;
     commands = SDL_AcquireGPUCommandBuffer(gpu);
@@ -707,7 +969,7 @@ int render_save(const char *path)
     done = SDL_SubmitGPUCommandBufferAndAcquireFence(commands);
     SDL_WaitForGPUFences(gpu, true, &done, 1);
     SDL_ReleaseGPUFence(gpu, done);
-    s = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_XBGR8888, SDL_MapGPUTransferBuffer(gpu, b, false), width * 4);
+    s = SDL_CreateSurfaceFrom(output_width, output_height, SDL_PIXELFORMAT_XBGR8888, SDL_MapGPUTransferBuffer(gpu, b, false), output_width * 4);
     if (s)
         ok = SDL_SaveBMP(s, path);
     SDL_DestroySurface(s);

@@ -114,6 +114,8 @@ int moving_model(const float place[3][4], float distance, float middle_x, float 
     return now->count - 1;
 }
 
+int thing_kind(int thing) { return thing < 0 ? 0 : now->things[thing].kind; }
+
 int moving_sprite(u32 command, const float at[3], u8 *kind)
 {
     const u32 which = (command - COMMANDS) / 4;
@@ -406,4 +408,24 @@ void turning_screens(Turning two[2], float part)
         for (i = 0; i < 24; i++)
             t->at[i] -= move[i] * (1 - part);
     }
+}
+
+/* ---- */
+
+/* The stages with a ground at the height 0 */
+int ground_seen(float plane[4], float part)
+{
+    static const u8 has[7] = { 1, 1, 1, 0, 1, 1, 1 };         /* stage 4 is in space */
+    const Frame *f = before;                        /* motion_next() was already called: the newest one */
+    int i;
+
+    (void)part;
+    if (stage_number < 0 || !has[stage_number] || !f->in_stage)
+        return 0;
+    plane[3] = 0;
+    for (i = 0; i < 3; i++) {
+        plane[i] = (float)f->view[i][1];
+        plane[3] += plane[i] * (float)f->view[i][3];
+    }
+    return 1;
 }

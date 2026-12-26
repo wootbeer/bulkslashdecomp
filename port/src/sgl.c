@@ -42,6 +42,9 @@ typedef struct {
 static Transfer transfers[64];
 static int transfer_count;
 
+static float seen = 277;
+float seen_from(void) { return seen; }
+
 static Quad *new_quad(void)
 {
     Quad *q;
@@ -140,6 +143,7 @@ static void draw_model(u32 points, u32 point_count, u32 polygons, u32 polygon_co
     u32 i, j, k;
 
     group++;
+    seen = view.distance;
     if (point_count > room) {
         room = point_count + 256;
         out = realloc(out, room * sizeof *out);
@@ -215,6 +219,8 @@ static void draw_model(u32 points, u32 point_count, u32 polygons, u32 polygon_co
             continue;
         q = new_quad();
         q->thing = thing;
+        q->model = 1;
+        q->shine = (u8)(thing_kind(thing) & (SHINES | SHINES_A_LITTLE));
         q->front = view.distance / (float)(4 << view.level);
         q->control = r16u(look + 10);
         mode = r16u(look + 4);
@@ -274,6 +280,7 @@ static void draw_sprite(u32 c, int turned)
     q = new_quad();
     q->thing = moving_sprite(c, at, &kind);
     q->flat = !(kind & IN_THE_WORLD);
+    q->shine = kind & (SHINES | SHINES_A_LITTLE);
     q->radar = (kind & ON_THE_RADAR) != 0;
     q->control = (u16)((direction & 0x30) | 2);
     q->mode = r16u(c + 12);

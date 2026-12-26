@@ -46,6 +46,7 @@ DRAWS = {'slPutPolygon': 0, 'slPutPolygonS': 0, 'slDispPolygon': 8, 'slPutSprite
 WHICH = {'draw_objects': '{n}', 'draw_shots': '{i}', 'draw_sparks': '{n}', 'draw_player_shots': '{n}', 'draw_weather': '{i}',
          'draw_map': '{part} * 64 + {k}'}
 RADAR = {'draw_player_on_map', 'draw_map_targets'}
+SHINES = {'draw_sparks', 'draw_shots', 'draw_player_shots'}     # explosions, engines, shots
 # variables of the stages that src/wide.c and src/motion.c look at
 STAGE_PLACES = ('view_matrix cameras camera view_distance far_fade_distance map_parts building_sizes building_hidden '
                 'talk_scene second_battle stage').split()
@@ -1027,7 +1028,8 @@ class Generator:
             return ''
         r.draws = getattr(r, 'draws', 0) + 1
         site = self.sites.setdefault((r.name, 0 if r.name in WHICH else r.draws), len(self.sites) + 1)
-        kind = DRAWS.get(name, 0) | (2 if r.name in RADAR else 0) | (4 if r.name == 'draw_model_tree' else 0)
+        kind = DRAWS.get(name, 0) | (2 if r.name in RADAR else 0) | (4 if r.name == 'draw_model_tree' else 0) | \
+            (16 if r.name in SHINES else 32 if r.name == 'draw_objects' and name == 'slPutSprite' else 0)
         which = re.sub(r'\{(\w+)\}', lambda m: f'(u32){r.value(A.ID(m[1])).code}', WHICH.get(r.name, '-1'))
         return f'{site}, {kind}, (int)({which})'
 

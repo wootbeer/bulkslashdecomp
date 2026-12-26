@@ -6,15 +6,21 @@
 #include "port.h"
 
 typedef struct {
-    int wide;                       /* stages fill a wide window */
-    int panels_out;                 /* and their panels are at its sides */
+    int shape;                      /* of a stage's picture: 4:3, 16:10, 16:9, 21:9, 32:9, the window's */
+    int panels_out;                 /* the panels are at its sides */
+    int resolution;                 /* 0: the window's, 1: the Saturn's, then more and more lines */
+    int sampling;                   /* 1 to 4: so many dots across and down for one of those */
     int smooth_motion;              /* as many pictures as the monitor shows */
-    int sampling;                   /* 1 to 4: so many dots across and down for one of the window's */
+    int far_view;                   /* 0 to 2: so many times farther */
+    int full_screen;
     int smooth_textures;
     int smooth_mesh;                /* half transparent where VDP1 draws every second dot */
-    int far_view;                   /* 0 to 2: so many times farther */
+    int tv_colors;                  /* darker in the middle, as a TV of that time */
+    int brightness, contrast, gamma, saturation;    /* -5 to 5 */
+    int scan_lines;                 /* 0 to 3 */
+    int glow, explosion_light, corners;             /* 0 to 2 each: off, light, strong */
     int volume;                     /* 0 to 10 */
-    int full_screen;
+    int window_width, window_height;                /* 0: not set yet */
 } Settings;
 extern Settings settings;
 extern const Settings as_on_the_saturn, modern;
@@ -37,5 +43,4 @@ void render_new(void);              /* the game made its next frame */
 int render_save(const char *path);
 void render_end(void);
 float picture_shape(void);          /* width / height that a stage's picture has */
-
 #endif

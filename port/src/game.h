@@ -38,7 +38,7 @@ const Routine *routine_at(u32 address);
 u32 library(u32 address, int count, ...);
 
 /* What translate.py puts before calls that draw. site: which call it is; which: of how many things, or -1 */
-enum { IN_THE_WORLD = 1, ON_THE_RADAR = 2, OF_A_TREE = 4, FLAT = 8 };
+enum { IN_THE_WORLD = 1, ON_THE_RADAR = 2, OF_A_TREE = 4, FLAT = 8, SHINES = 16, SHINES_A_LITTLE = 32 };
 void drawn_by(int site, int kind, int which);
 void tree_by(int site, int kind, int which);
 u32 draw_sprite_by(int site, int kind, int which, u32 routine, u32 place, u32 attributes, u32 angle);

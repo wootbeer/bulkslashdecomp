@@ -5,13 +5,14 @@
 /* VDP2: the scroll screens, the turning screen, and VDP1's picture among them by priority */
 layout(location = 0) in vec2 at;
 layout(location = 0) out vec4 color_out;
+layout(location = 1) out vec4 scene_out;    /* what shines; how much of the dot is no panel */
 layout(set = 2, binding = 0) uniform sampler2D sprite_color;
 layout(set = 2, binding = 1) uniform sampler2D sprite_kind;
 layout(set = 2, binding = 2) uniform sampler2D sprite_cover;
 layout(set = 3, binding = 0) uniform Frame {
     vec4 size;                              /* of the picture in VDP2's dots */
     uvec4 options;                          /* y: smooth textures */
-    vec4 sides;                             /* dots more on each side; how far the panels are there, 0 to 1 */
+    vec4 sides;                             /* dots more at each side, how far the panels are there, 0 to 1; dots more above and below; glow */
     vec4 turning[12];                       /* two rotation parameter tables, 24 numbers each (motion.c) */
 };
 
@@ -150,6 +151,7 @@ bool in_window(uint number, vec2 p)
 /* Is a screen hidden here? how: its byte of WCTLA to WCTLD */
 bool hidden(uint how, vec2 p)
 {
+    p = clamp(p, vec2(0), size.xy - 2.0 * sides.xz - 0.5);          /* what is more belongs to the edge */
     bool all = (how & 128u) != 0u, result = all;
     if ((how & 0x2Au) == 0u)
         return false;
@@ -175,7 +177,7 @@ vec2 mosaic(uint bit, vec2 p)
     return p;
 }
 
-struct Layer { vec3 color; uint priority; float ratio; bool mixes; bool offset; bool second; float cover; };
+struct Layer { vec3 color; uint priority; float ratio; bool mixes; bool offset; bool second; float cover; float scene; vec3 shine; };
 Layer best[4];
 int count = 0;
 
@@ -267,6 +269,8 @@ void scroll_screen(uint n, vec2 screen)
     l.offset = (reg(0x110u) >> n & 1u) != 0u;
     l.second = (reg(0x112u) >> n & 1u) != 0u;
     l.cover = 1.0;
+    l.scene = n < 2u ? 0.0 : 1.0;
+    l.shine = vec3(0);
     add(l);
 }
 
@@ -396,6 +400,8 @@ void turning_screen(vec2 screen)
     l.offset = (reg(0x110u) & 16u) != 0u;
     l.second = (reg(0x112u) & 16u) != 0u;
     l.cover = 1.0;
+    l.scene = 1.0;
+    l.shine = vec3(0);
     add(l);
 }
 
@@ -413,6 +419,16 @@ vec3 offset_color(vec3 c, bool on, bool second)
 bool panel_place(uint n, inout vec2 p)
 {
     float out_by = sides.x * sides.y, left = n == 0u && p.y < 40.0 ? 0.0 : p.y < 176.0 ? 88.0 : 100.0, right = p.y < 192.0 ? 248.0 : 232.0;
+    if (sides.z > 0.0) {                    /* more above and below: two pieces, the upper and the lower */
+        float move = sides.z * sides.y;
+        if (p.y + move < 112.0)
+            p.y += move;
+        else if (p.y - move >= 112.0)
+            p.y -= move;
+        else
+            return false;
+        return p.y >= 0.0 && p.y < 224.0;
+    }
     if (sides.x == 0.0)
         return true;
     if (n == 0u && p.y >= 88.0 && p.y < 112.0) {   /* messages */
@@ -430,10 +446,11 @@ bool panel_place(uint n, inout vec2 p)
 
 void main()
 {
-    vec2 screen = at * size.xy - vec2(sides.x, 0);
+    vec2 screen = at * size.xy - sides.xz;
     uint calc = reg(0xECu);
     if ((reg(0u) & 0x8000u) == 0u) {
         color_out = vec4(0, 0, 0, 1);
+        scene_out = vec4(0);
         return;
     }
 
@@ -441,7 +458,7 @@ void main()
     Layer back;
     uint t = ((reg(0xACu) & 7u) << 16 | reg(0xAEu)) << 1;
     if ((reg(0xACu) & 0x8000u) != 0u)
-        t += uint(screen.y) * 2u;
+        t += uint(clamp(screen.y, 0.0, size.y - 2.0 * sides.z - 1.0)) * 2u;
     back.color = rgb555(vdp2_16(t));
     back.priority = 0u;
     back.ratio = 0.0;
@@ -449,6 +466,8 @@ void main()
     back.offset = (reg(0x110u) & 32u) != 0u;
     back.second = (reg(0x112u) & 32u) != 0u;
     back.cover = 1.0;
+    back.scene = 1.0;
+    back.shine = vec3(0);
 
     bool shade = false;
     uint shade_from = 0u;
@@ -462,7 +481,7 @@ void main()
     float cover = texture(sprite_cover, at).r;
     if (cover > 0.0 && !hidden(reg(0xD4u) >> 8, screen)) {
         vec4 c = texture(sprite_color, at), k = texture(sprite_kind, at);
-        uint flags = uint(k.z * 8.0 + 0.5), priority = uint(k.x * 8.0 + 0.5), control = reg(0xE0u);
+        uint flags = uint(k.z * 32.0 + 0.5), priority = uint(k.x * 8.0 + 0.5), control = reg(0xE0u);
         uint least = control >> 8 & 7u, how = control >> 12 & 3u;
         Layer l;
         l.color = c.rgb / max(c.a, 0.001);
@@ -473,6 +492,13 @@ void main()
         l.offset = (reg(0x110u) & 64u) != 0u;
         l.second = (reg(0x112u) & 64u) != 0u;
         l.cover = cover;
+        l.scene = (flags & 24u) == 8u ? 0.0 : 1.0;
+        l.shine = vec3(0);
+        float bright = max(l.color.r, max(l.color.g, l.color.b));
+        if ((flags & 16u) != 0u)
+            l.shine = l.color * smoothstep(0.35, 0.9, bright) * ((flags & 8u) != 0u ? 0.25 : 1.0);
+        else if ((flags & 8u) == 0u && sides.w > 1.0)       /* lamps and windows too */
+            l.shine = l.color * smoothstep(0.88, 1.0, bright) * 0.3;
         if ((flags & 2u) != 0u) {
             shade = true;
             shade_from = l.priority;
@@ -482,22 +508,27 @@ void main()
     add(back);
 
     vec3 color = vec3(0);
+    vec4 scene = vec4(0);
     float left = 1.0;
     bool by_second = (calc & 0x200u) != 0u, sum = (calc & 0x100u) != 0u;
     for (int i = 0; i < count && left > 0.001; i++) {
         vec3 c = best[i].color;
+        vec4 s = vec4(best[i].shine, best[i].scene);
         if (best[i].mixes && i + 1 < count) {
             vec3 under = best[i + 1].color;
             if ((calc & 0x400u) != 0u && best[i + 1].mixes && i + 2 < count)
                 under = mix(under, best[i + 2].color, 0.5);
             float r = by_second ? best[i + 1].ratio : best[i].ratio;
             c = sum ? min(c + under, vec3(1)) : mix(c, under, r);
+            s = mix(s, vec4(best[i + 1].shine, best[i + 1].scene), sum ? 0.5 : r);
         }
         c = offset_color(c, best[i].offset, best[i].second);
         if (shade && best[i].priority < shade_from)
             c *= 0.5;
         color += c * left * best[i].cover;
+        scene += s * left * best[i].cover;
         left *= 1.0 - best[i].cover;
     }
     color_out = vec4(color, 1);
+    scene_out = scene;
 }

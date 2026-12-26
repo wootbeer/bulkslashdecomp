@@ -45,6 +45,7 @@ extern int disc_file_count;
 #define SGL 0x060FFC00u
 #define VDP2_REGISTERS 0x060FFCC0u                  /* SGL's copy of them */
 void sgl_drain(void);
+float seen_from(void);                              /* the distance of the screen the last models were seen on */
 
 /* A sprite or polygon to draw: VDP1's command, but with exact corners */
 typedef struct {
@@ -54,7 +55,7 @@ typedef struct {
     u8 window;
     u32 depth, group, number;                       /* what they are sorted by */
     int thing;                                      /* what it is a part of (motion.c), or -1 */
-    u8 flat, radar;                                 /* a picture on the screen; one that goes with the radar */
+    u8 flat, radar, model, shine;                                 /* a picture on the screen; one that goes with the radar */
     float before_x[4], before_y[4], before_w[4];    /* where it was a frame ago */
 } Quad;
 typedef struct {
@@ -67,6 +68,7 @@ extern int screen_width, screen_height;             /* in VDP1's dots */
 
 /* motion.c: pictures between the game's own */
 int moving_model(const float place[3][4], float distance, float middle_x, float middle_y);
+int thing_kind(int thing);
 int moving_sprite(u32 command, const float at[3], u8 *kind);     /* its place on the screen, its depth */
 void motion_find(void);                             /* where all of it was in the frame before */
 void motion_next(void);
@@ -76,6 +78,7 @@ typedef struct {
     float at[24];                                   /* VDP2's rotation parameters, as numbers */
 } Turning;
 void turning_screens(Turning two[2], float part);
+int ground_seen(float plane[4], float part);         /* the ground in the camera's space: its normal, how far along it */
 
 /* wide.c: more to see than on the Saturn */
 extern int stage_number;                            /* 0 to 6 while a stage is played, or -1 */
@@ -84,6 +87,7 @@ enum { VIEW_MATRIX, CAMERAS, CAMERA, VIEW_DISTANCE, FAR_FADE, MAP_PARTS, BUILDIN
        SECOND_BATTLE, STAGE };
 void wide_frame(void);                              /* once for each of the game's frames */
 int wide_extra(void);                               /* how many of VDP1's dots more on each side */
+int tall_extra(void);                               /* and above and below */
 float panels_out(void);                             /* 0 to 1: how far the panels have moved to the sides */
 void objects_drawn(void);
 int map_is_ours(void);                              /* the game draws its map now, but ours is shown */

@@ -1,35 +1,77 @@
 /* The player's settings: a menu over the picture (F1, or the pad's Back button), kept in settings.txt beside the saves */
 #include "main.h"
 
-const Settings as_on_the_saturn = { 0, 0, 0, 1, 0, 0, 0, 10, 0 }, modern = { 1, 1, 1, 2, 0, 1, 1, 10, 0 };
+const Settings as_on_the_saturn = { .sampling = 1, .volume = 10 };
+const Settings modern = { .shape = 5, .panels_out = 1, .sampling = 2, .smooth_motion = 1, .far_view = 1, .smooth_mesh = 1,
+                          .glow = 1, .explosion_light = 1, .corners = 1, .volume = 10 };
 Settings settings;
 
 enum { WIDTH = 320, HEIGHT = 240 };
 static const char *const off_on[] = { "Off", "On" };
+static const char *const shapes[] = { "4:3", "16:10", "16:9", "21:9", "32:9", "The window's" };
+static const char *const resolutions[] = { "The window's", "Saturn", "480 lines", "720 lines", "1080 lines", "1440 lines",
+                                           "4K", "5K", "8K" };
 static const char *const sizes[] = { "Off", "2 x 2", "3 x 3", "4 x 4" };
 static const char *const views[] = { "Saturn", "Far", "Farthest" };
 static const char *const places[] = { "Middle", "Sides" };
+static const char *const strengths[] = { "Off", "Light", "Strong" };
+static const char *const darks[] = { "Off", "Light", "Medium", "Dark" };
 
+enum { SCREEN, PICTURE, EFFECTS, SOUND, PAGES, NOWHERE };
+static const char *const pages[] = { "SCREEN", "PICTURE", "EFFECTS", "SOUND" };
 typedef struct {
+    int page;
     const char *name, *key, *help;
     int *value, low, high;
     const char *const *words;       /* or numbers */
 } Line;
 static const Line lines[] = {
-    { "Wide picture", "wide", "Stages fill the window", &settings.wide, 0, 1, off_on },
-    { "Panels", "panels_out", "Where a wide picture has them", &settings.panels_out, 0, 1, places },
-    { "Smooth motion", "smooth_motion", "As many pictures as your monitor", &settings.smooth_motion, 0, 1, off_on },
-    { "Smooth edges", "sampling", "Higher needs a faster card", &settings.sampling, 1, 4, sizes },
-    { "Smooth textures", "smooth_textures", "Softer, or square dots", &settings.smooth_textures, 0, 1, off_on },
-    { "Smooth transparency", "smooth_mesh", "Instead of every second dot", &settings.smooth_mesh, 0, 1, off_on },
-    { "View distance", "far_view", "How far away buildings show", &settings.far_view, 0, 2, views },
-    { "Volume", "volume", "", &settings.volume, 0, 10, NULL },
-    { "Full screen", "full_screen", "Also F11", &settings.full_screen, 0, 1, off_on },
+    { SCREEN, "Picture shape", "shape", "Wider: more to see at the sides", &settings.shape, 0, 5, shapes },
+    { SCREEN, "Panels", "panels_out", "Where they are in a wide picture", &settings.panels_out, 0, 1, places },
+    { SCREEN, "Resolution", "resolution", "How finely all is drawn", &settings.resolution, 0, 8, resolutions },
+    { SCREEN, "Smooth edges", "sampling", "Needs a fast card at 4K and up", &settings.sampling, 1, 4, sizes },
+    { SCREEN, "Smooth motion", "smooth_motion", "As many pictures as your monitor", &settings.smooth_motion, 0, 1, off_on },
+    { SCREEN, "View distance", "far_view", "How far away buildings show", &settings.far_view, 0, 2, views },
+    { SCREEN, "Full screen", "full_screen", "Also F11", &settings.full_screen, 0, 1, off_on },
+    { PICTURE, "Smooth textures", "smooth_textures", "Softer, or square dots", &settings.smooth_textures, 0, 1, off_on },
+    { PICTURE, "Smooth transparency", "smooth_mesh", "Instead of every second dot", &settings.smooth_mesh, 0, 1, off_on },
+    { PICTURE, "TV colors", "tv_colors", "Deeper, as on a TV of 1997", &settings.tv_colors, 0, 1, off_on },
+    { PICTURE, "Scan lines", "scan_lines", "Dark between a TV's lines", &settings.scan_lines, 0, 3, darks },
+    { PICTURE, "Brightness", "brightness", "", &settings.brightness, -5, 5, NULL },
+    { PICTURE, "Contrast", "contrast", "", &settings.contrast, -5, 5, NULL },
+    { PICTURE, "Gamma", "gamma", "More: lighter in the middle", &settings.gamma, -5, 5, NULL },
+    { PICTURE, "Saturation", "saturation", "How colorful it is", &settings.saturation, -5, 5, NULL },
+    { EFFECTS, "Glow", "glow", "Explosions, shots and engines", &settings.glow, 0, 2, strengths },
+    { EFFECTS, "Light of explosions", "explosion_light", "It falls on what is near", &settings.explosion_light, 0, 2, strengths },
+    { EFFECTS, "Darker corners", "corners", "Where things stand or meet", &settings.corners, 0, 2, strengths },
+    { SOUND, "Volume", "volume", "", &settings.volume, 0, 10, NULL },
+    { NOWHERE, "", "window_width", "", &settings.window_width, 0, 16384, NULL },
+    { NOWHERE, "", "window_height", "", &settings.window_height, 0, 16384, NULL },
 };
-enum { LINES = SDL_arraysize(lines), SATURN = LINES, MODERN, BACK, ALL_LINES };
-static int shown, line;
+enum { LINES = SDL_arraysize(lines), SATURN = 0, MODERN, BACK, LAST };
+static int shown, page, line;       /* line 0: the page; then its lines; then the last three */
 static SDL_Surface *picture;
 static SDL_Renderer *pen;
+
+static int lines_here(void)
+{
+    int i, n = 0;
+
+    for (i = 0; i < LINES; i++)
+        n += lines[i].page == page;
+    return n;
+}
+
+/* The line of the page that is chosen, or 0 */
+static const Line *chosen(void)
+{
+    int i, n = 0;
+
+    for (i = 0; i < LINES; i++)
+        if (lines[i].page == page && ++n == line)
+            return &lines[i];
+    return NULL;
+}
 
 static void path_of(char *path, size_t size) { SDL_snprintf(path, size, "%ssettings.txt", save_folder()); }
 
@@ -86,34 +128,42 @@ static void close(void)
 
 static void preset(const Settings *s)
 {
-    const int volume = settings.volume, full_screen = settings.full_screen;
+    const Settings was = settings;
 
     settings = *s;
-    settings.volume = volume;
-    settings.full_screen = full_screen;
+    settings.volume = was.volume;
+    settings.full_screen = was.full_screen;
+    settings.window_width = was.window_width;
+    settings.window_height = was.window_height;
 }
 
 static void change(int by)
 {
-    const Line *l = &lines[line];
-    const int count = l->high - l->low + 1;
+    const Line *l = chosen();
 
-    if (line < LINES)
+    if (!line)
+        page = (page + by + PAGES) % PAGES;
+    else if (l) {
+        const int count = l->high - l->low + 1;
         *l->value = l->words ? l->low + (*l->value - l->low + by + count) % count : SDL_clamp(*l->value + by, l->low, l->high);
+    }
 }
 
 static void press(void)
 {
-    if (line < LINES)
+    const int last = line - lines_here() - 1;
+
+    if (last < 0)
         change(1);
-    else if (line == BACK)
+    else if (last == BACK)
         close();
     else
-        preset(line == SATURN ? &as_on_the_saturn : &modern);
+        preset(last == SATURN ? &as_on_the_saturn : &modern);
 }
 
 int menu_event(const SDL_Event *e)
 {
+    const int count = 1 + lines_here() + LAST;
     int up = 0, down = 0, left = 0, right = 0, yes = 0, no = 0, open = 0;
 
     if (e->type == SDL_EVENT_KEY_DOWN) {
@@ -144,7 +194,7 @@ int menu_event(const SDL_Event *e)
     if (open || no)
         close();
     else if (up || down)
-        line = (line + (up ? ALL_LINES - 1 : 1)) % ALL_LINES;
+        line = (line + (up ? count - 1 : 1)) % count;
     else if (left || right)
         change(left ? -1 : 1);
     else if (yes)
@@ -166,8 +216,10 @@ static void write(float x, float y, int bright, const char *text)
 SDL_Surface *menu_picture(void)
 {
     static const char *const last[] = { "Everything as on the Saturn", "Everything modern", "Back to the game" };
-    const SDL_FRect box = { 24, 24, WIDTH - 48, HEIGHT - 48 };
-    int i;
+    const SDL_FRect box = { 20, 24, WIDTH - 40, HEIGHT - 48 };
+    const Line *here = chosen();
+    char text[32];
+    int i, n = 0;
 
     if (!pen) {
         picture = SDL_CreateSurface(WIDTH, HEIGHT, SDL_PIXELFORMAT_RGBA32);
@@ -182,19 +234,25 @@ SDL_Surface *menu_picture(void)
     SDL_RenderFillRect(pen, &box);
     SDL_SetRenderDrawColor(pen, 120, 160, 220, 255);
     SDL_RenderRect(pen, &box);
-    write(36, 34, 0, "BULK SLASH  SETTINGS");
-    for (i = 0; i < ALL_LINES; i++) {
-        const float y = (float)(50 + i * 11 + (i >= LINES ? 6 : 0));
-        char number[16];
-        if (i == line)
-            write(30, y, 1, ">");
-        write(40, y, i == line, i < LINES ? lines[i].name : last[i - LINES]);
-        if (i < LINES) {
-            SDL_snprintf(number, sizeof number, "%d", *lines[i].value);
-            write(216, y, i == line, lines[i].words ? lines[i].words[*lines[i].value - lines[i].low] : number);
-        }
+    write(36, 32, 0, "BULK SLASH  SETTINGS");
+    SDL_snprintf(text, sizeof text, "< %s >", pages[page]);
+    write(40, 48, line == 0, text);
+    SDL_snprintf(text, sizeof text, "%d of %d", page + 1, PAGES);
+    write(216, 48, 0, text);
+    for (i = 0; i < LINES; i++) {
+        const Line *l = &lines[i];
+        const float y = (float)(62 + n * 11);
+        if (l->page != page)
+            continue;
+        n++;
+        write(40, y, n == line, l->name);
+        SDL_snprintf(text, sizeof text, "%d", *l->value);
+        write(200, y, n == line, l->words ? l->words[*l->value - l->low] : text);
     }
-    write(36, 200, 0, line < LINES ? lines[line].help : "");
+    for (i = 0; i < LAST; i++)
+        write(40, (float)(160 + i * 11), n + 1 + i == line, last[i]);
+    write(30, (float)(line == 0 ? 48 : line > n ? 160 + (line - n - 1) * 11 : 51 + line * 11), 1, ">");
+    write(36, 200, 0, here ? here->help : line == 0 ? "Left and right: another page" : "");
     SDL_RenderPresent(pen);
     return picture;
 }
