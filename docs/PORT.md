@@ -17,16 +17,18 @@ CMake uses an installed SDL3, or fetches 3.2.20. So far this was only built and 
 
 Keys: arrows, Enter (Start), Z X C (A B C), A S D (X Y Z), Q W (L R); F11: full screen. Pads work too.
 F1 or the pad's Back button opens the settings; they are kept in `settings.txt` beside the saves.
+The window can have any size and shape, and comes back as it was left. `--size 1280x720` sets it.
 `--help` lists the options; `--no-window --fast --keys 200:s --frames 400 --shot a.bmp` is for tests.
 
 ## How it works
 - `port/tools/translate.py` makes `port/gen/` (never committed) from `match/`. All variables stay at their Saturn
   addresses, high byte first, in one block of memory (`src/memory.h`); data comes from the player's disc at run time.
-- `src/hle.h` lists the library routines that have C of our own. The other routines of Sega's libraries (102 of them)
+- `src/hle.h` lists the library routines that have C of our own. The other routines of Sega's libraries (99 of them)
   are run from the player's disc by a small SH-2, `src/sh2.c`. They are to be replaced one by one. The game's own code
   never runs that way.
 - `src/sgl.c` does what SGL did each frame, and on the second CPU: models, sprites, sorting.
-- `src/render.c` and `shaders/` draw: VDP1's quads at the window's size, then VDP2's screens in one pass.
+- `src/render.c` and `shaders/` draw: VDP1's quads at the chosen resolution, then VDP2's screens in
+  one pass, then the effects of a stage, then all of it at the window's size with the player's colors.
   After changing a shader run `python port/tools/compile_shaders.py`.
 
 - `src/sound.c` gives the game's commands to Sega's sound driver, which runs from the player's disc on a 68000
@@ -35,17 +37,27 @@ F1 or the pad's Back button opens the settings; they are kept in `settings.txt` 
 - `src/movie.c` plays the films with the decoder in `src/cinepak.c`. `tests/film.py` compares it with ffmpeg's.
 
 ## Modern features
-All are off at first. "Everything modern" in the settings, or `--modern`, turns them on, except smooth textures, which are
-a matter of taste; "Everything as on the Saturn", or `--original`, turns them off again.
+All are off at first. "Everything modern" in the settings, or `--modern`, turns them on, except what is a matter of taste
+(smooth textures, colors, scan lines, night mode); "Everything as on the Saturn", or `--original`, turns them off again.
 
-- **Wide picture** (`src/wide.c`): a stage fills the window up to 64:27; menus, films and briefings stay 4:3. The panels
-  stand at the sides, and come to the middle while something lies across the places where their picture is cut.
+- **Picture shape** (`src/wide.c`): a stage can be 4:3, 16:10, 16:9, 21:9, 32:9, or as the window is, from 9:16 (more to
+  see above and below) to 32:9. Menus, films and briefings stay 4:3. The panels stand at the sides, and come to the middle
+  while something lies across the places where their picture is cut.
+- **Resolution**: the window's, the Saturn's own, or 480 to 4320 lines, whatever the window's size.
 - **Smooth motion** (`src/motion.c`): the game makes 30 pictures a second in the stages; the port shows as many as the
   monitor can. Every thing drawn is known again by a note `translate.py` puts before each call that draws, and is shown
   on its way from the last frame to this one. That costs up to one frame (1/30 s) of delay.
 - **View distance**: buildings show 2 or 3 times as far away, and the far haze moves back with it.
 - **Smooth edges** (2x2 to 4x4 dots for each one shown), **smooth textures**, **smooth transparency** (instead of every
   second dot).
+- **Glow** of explosions, shots, engines and lamps, **light of explosions** on the ground, buildings and machines near them, and
+  **darker corners** where things stand or meet: `shaders/glow.frag`, `effects.frag`, `corners.frag`. For these the quads also
+  write down each dot's distance and which way it faces, and `vdp2.frag` what shines and what is a panel. Panels never glow.
+- **Colors**: brightness, contrast, gamma, saturation, the deeper tones of a TV, scan lines.
+- **Effects at once** (`src/effects.c`): the game has two channels for sound effects, and one cuts off or keeps out another.
+  Each effect is played once on a second copy of the chip and kept; then all that the game asks for are mixed, and follow
+  the camera while they sound. The driver goes on with the game's commands, only silently.
+- **Volumes** for music, effects and voices, and a **night mode**. The mix is held under the limit instead of clipping.
 
 The game doesn't notice any of it: what it decides by what is on the screen is still worked out for 320 dots.
 In the pilot build, `--hash N` prints a sum of the game's variables every N frames: it is the same for all settings.
@@ -58,7 +70,7 @@ In the pilot build, `--hash N` prints a sum of the game's variables every N fram
 - [x] Films: every picture is the same as ffmpeg's, sound and length are right
 - [ ] The English version, and `.chd` images
 - [ ] Windows, Steam Deck, Android
-- [x] Wide picture, smooth motion, view distance, smooth edges and textures, settings menu
+- [x] The modern features above, and a settings menu. Not tried yet: a real graphics card's speed, monitors over 60 Hz
 - [ ] Choosing keys and buttons, rumble
 
 ## The pilot

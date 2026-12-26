@@ -401,6 +401,7 @@ int main(int count, char **args)
     }
     if (!no_window) {
         window = SDL_CreateWindow("Bulk Slash   F1: settings", wide, high, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        SDL_SetWindowMinimumSize(window, 160, 120);
         if (!window)
             fail("No window: %s", SDL_GetError());
     }

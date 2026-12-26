@@ -23,7 +23,8 @@ typedef struct {
 
 static SDL_GPUDevice *gpu;
 static SDL_Window *window;
-static SDL_GPUGraphicsPipeline *quad_pipeline, *shadow_pipeline, *screen_pipeline, *fit_pipeline, *menu_pipeline, *copy_pipeline,
+static SDL_GPUGraphicsPipeline *quad_pipeline[2], *shadow_pipeline[2], *screen_pipeline[2],    /* 1: with what the effects need */
+     *fit_pipeline, *menu_pipeline, *copy_pipeline,
     *corners_pipeline, *shine_pipeline, *effects_pipeline;
 static SDL_GPUBuffer *vdp1_buffer, *vdp2_buffer, *rest_buffer, *vertex_buffer;
 static SDL_GPUTransferBuffer *upload;
@@ -113,8 +114,10 @@ static void make_quad_pipelines(void)
     info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     info.rasterizer_state.enable_depth_clip = true;
     info.target_info.color_target_descriptions = to;
-    info.target_info.num_color_targets = 4;
-    quad_pipeline = check(SDL_CreateGPUGraphicsPipeline(gpu, &info), "The graphics card can't draw this");
+    for (i = 0; i < 2; i++) {
+        info.target_info.num_color_targets = 3 + (Uint32)i;
+        quad_pipeline[i] = check(SDL_CreateGPUGraphicsPipeline(gpu, &info), "The graphics card can't draw this");
+    }
 
     /* a shadow: what is there gets darker */
     to[0].blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
@@ -122,7 +125,10 @@ static void make_quad_pipelines(void)
     to[0].blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
     for (i = 1; i < 4; i++)
         to[i].blend_state.enable_color_write_mask = true;       /* and nothing is written */
-    shadow_pipeline = check(SDL_CreateGPUGraphicsPipeline(gpu, &info), "The graphics card can't draw this");
+    for (i = 0; i < 2; i++) {
+        info.target_info.num_color_targets = 3 + (Uint32)i;
+        shadow_pipeline[i] = check(SDL_CreateGPUGraphicsPipeline(gpu, &info), "The graphics card can't draw this");
+    }
     SDL_ReleaseGPUShader(gpu, v);
     SDL_ReleaseGPUShader(gpu, f);
 }
@@ -170,7 +176,8 @@ int render_init(SDL_Window *w, int without_x, int without_y)
     if (window && !SDL_ClaimWindowForGPUDevice(gpu, window))
         return 0;
     make_quad_pipelines();
-    screen_pipeline = screen_wide(SHADER(vdp2_frag, 1, 3, 3, 1), output_format, 0, 2);
+    screen_pipeline[0] = screen_wide(SHADER(vdp2_frag, 1, 3, 3, 1), output_format, 0, 1);
+    screen_pipeline[1] = screen_wide(SHADER(vdp2_frag, 1, 3, 3, 1), output_format, 0, 2);
     fit_pipeline = screen_wide(SHADER(fit_frag, 1, 1, 0, 1), output_format, 0, 1);
     corners_pipeline = screen_wide(SHADER(corners_frag, 1, 1, 0, 1), SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT, 0, 1);
     shine_pipeline = screen_wide(SHADER(glow_frag, 1, 1, 0, 1), GLOW, 0, 1);
@@ -311,6 +318,11 @@ static void spread(const Quad *q, float by[4])
 /* How many of VDP1's dots a picture has across: a stage's is wider */
 static float across(void) { return (float)(screen_width + 2 * wide_extra()); }
 static float down(void) { return (float)(screen_height + 2 * tall_extra()); }
+
+static int effects_wanted(void)
+{
+    return stage_number >= 0 && (settings.glow || settings.corners || settings.explosion_light);
+}
 
 static void add_quad(const Quad *q, int kind)
 {
@@ -509,6 +521,7 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
 {
     struct { float size[4]; Uint32 options[4]; float sides[4]; Turning turning[2]; } frame;
     SDL_GPUBuffer *buffers[3];
+    const int more = effects_wanted();
     SDL_GPUColorTargetInfo to[4];
     SDL_GPUTextureSamplerBinding from[3];
     SDL_GPURenderPass *pass;
@@ -537,7 +550,7 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
         to[i].store_op = SDL_GPU_STOREOP_STORE;
         to[i].cycle = true;
     }
-    pass = SDL_BeginGPURenderPass(commands, to, 4, NULL);
+    pass = SDL_BeginGPURenderPass(commands, to, 3 + (Uint32)more, NULL);
     if (vertex_count) {
         SDL_GPUBufferBinding v = { vertex_buffer, 0 };
         int shadow = -1;
@@ -548,7 +561,7 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
                 continue;
             if (shadow != batches[i].shadow) {
                 shadow = batches[i].shadow;
-                SDL_BindGPUGraphicsPipeline(pass, shadow ? shadow_pipeline : quad_pipeline);
+                SDL_BindGPUGraphicsPipeline(pass, shadow ? shadow_pipeline[more] : quad_pipeline[more]);
                 SDL_BindGPUFragmentStorageBuffers(pass, 0, buffers, 3);
             }
             SDL_SetGPUScissor(pass, &r);
@@ -563,8 +576,8 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     SDL_PushGPUFragmentUniformData(commands, 0, &frame, sizeof frame);
     to[0].texture = drawn;
     to[1].texture = scene;
-    pass = SDL_BeginGPURenderPass(commands, to, 2, NULL);
-    SDL_BindGPUGraphicsPipeline(pass, screen_pipeline);
+    pass = SDL_BeginGPURenderPass(commands, to, 1 + (Uint32)more, NULL);
+    SDL_BindGPUGraphicsPipeline(pass, screen_pipeline[more]);
     for (i = 0; i < 3; i++) {
         from[i].texture = targets[i];
         from[i].sampler = sampler;
@@ -748,11 +761,11 @@ static void glow(SDL_GPUCommandBuffer *commands, SDL_GPUTexture *from, SDL_GPUTe
 /* The picture that is to be shown: drawn, or with the effects */
 static SDL_GPUTexture *with_effects(SDL_GPUCommandBuffer *commands)
 {
-    static const float dark[3] = { 0, 0.6f, 1 }, light[3] = { 0, 0.9f, 1.7f }, bright[3] = { 0, 0.45f, 0.9f };
+    static const float dark[3] = { 0, 0.6f, 1 }, light[3] = { 0, 0.9f, 1.7f }, bright[3] = { 0, 0.55f, 1.1f };
     SDL_GPUTexture *from[6];
     Space s;
 
-    if (stage_number < 0 || !(settings.glow || settings.corners || settings.explosion_light))
+    if (!effects_wanted())
         return drawn;
     SDL_zero(s);
     s.screen[0] = across();
