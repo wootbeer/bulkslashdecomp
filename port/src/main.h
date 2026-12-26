@@ -24,6 +24,9 @@ typedef struct {
     int calm_ground;                /* many of its dots for one where it is far away */
     int volume, music_volume, effects_volume, voice_volume;     /* 0 to 10 */
     int more_effects;               /* all sound effects that the game asks for, not only two */
+    int speakers;                   /* stereo, as the system has it, headphones, 5.1, 7.1 */
+    int echo, bass;                 /* 0 to 2 each: off, light, strong */
+    int clear;                      /* finer steps between samples than the chip has */
     int night;                      /* quiet things louder, loud ones quieter */
     int window_width, window_height;                /* 0: not set yet */
 } Settings;

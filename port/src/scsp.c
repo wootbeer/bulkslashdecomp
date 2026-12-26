@@ -37,6 +37,7 @@ struct Chip {
 };
 static Chip first = { .noise = 1 }, *chip = &first;
 static u32 ram = SOUND_RAM;
+static int fine;
 static float gain[1024];            /* by attenuation */
 
 #define REG(a) chip->regs[(a) >> 1]
@@ -264,6 +265,25 @@ static s32 sample_of(int n, u32 at)
     return VOICE(n, 0) & 0x10 ? ram8(start + at) * 256 : ram16((start & ~1u) + at * 2);
 }
 
+int scsp_fine(int on)
+{
+    const int was = fine;
+
+    fine = on;
+    return was != on;
+}
+
+/* Between two samples, by a curve through four */
+static s32 curve(int n, u32 at, s32 b, s32 c)
+{
+    const u32 i = at >> 12 & 0xFFFFF, from = VOICE(n, 4), to = VOICE(n, 6);
+    const float f = (float)(at & 0xFFF) / 4096, a = (float)(i ? sample_of(n, i - 1) : b);
+    const float d = (float)sample_of(n, (VOICE(n, 0) >> 5 & 3) == 1 && to > from + 2 && i + 2 >= to ? i + 2 - (to - from) : i + 2);
+    const float x = (float)b, y = (float)c;
+
+    return clamp((s32)(x + 0.5f * f * (y - a + f * (2 * a - 5 * x + 4 * y - d + f * (3 * (x - y) + d - a)))), 32767);
+}
+
 /* The voice's place in its sample goes on, and turns or ends at the loop's end */
 static void go_on(int n, u32 by)
 {
@@ -337,7 +357,7 @@ static s32 voice(int n)
         }
         a = sample_of(n, at >> 12 & 0xFFFFF);
         b = sample_of(n, (at >> 12 & 0xFFFFF) + 1);
-        s = a + ((b - a) * (s32)(at & 0xFFF) >> 12);
+        s = fine ? curve(n, at, a, b) : a + ((b - a) * (s32)(at & 0xFFF) >> 12);
     } else if (source == 1)
         s = (s16)chip->noise;
     if (VOICE(n, 0) & 0x200)

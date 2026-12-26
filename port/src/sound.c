@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include "main.h"
 #include "scsp.h"
+#include "room.h"
 
 enum { SECTOR_FRAMES = 588 };
 
@@ -16,6 +17,7 @@ static s16 music[SECTOR_FRAMES * 2];
 static int music_left;                      /* samples in it that weren't played yet */
 static FILE *wav;
 static u32 wav_bytes;
+static int out_channels = 2, wav_channels;
 
 /* ---- the driver ---- */
 
@@ -198,17 +200,54 @@ static float part_of(int volume) { return (float)(volume * volume) / 100; }
 
 static s32 pcm_sample(u32 n) { return n < pcm.count ? r8s(pcm.ring + (pcm.first + n) % pcm.ring_size) * 256 : 0; }
 
+/* Finer: the 8 bits leave out up to half a step. Of all that could have been there, the smoothest */
+static float voice_step(int n)
+{
+    const s32 own = pcm_sample((u32)n);
+    const float smooth = n < 2 ? (float)own : (float)(-pcm_sample((u32)n - 2) + 4 * pcm_sample((u32)n - 1) + 10 * own +
+                         4 * pcm_sample((u32)n + 1) - pcm_sample((u32)n + 2)) / 16;
+
+    return SDL_clamp(smooth, (float)own - 128, (float)own + 128);
+}
+
+/* Half way between two samples, by the 16 around it */
+static float voice_between(int n)
+{
+    static float weights[8];
+    float sum = 0;
+    int i;
+
+    if (weights[0] == 0)
+        for (i = 0; i < 8; i++) {
+            const float x = ((float)i + 0.5f) * SDL_PI_F;
+            weights[i] = SDL_sinf(x) / x * (0.5f + 0.5f * SDL_cosf(x / 8));
+            sum += 2 * weights[i];
+        }
+    if (sum > 0)
+        for (i = 0; i < 8; i++)
+            weights[i] /= sum;
+    for (i = 0, sum = 0; i < 8; i++)
+        sum += weights[i] * ((n >= i ? voice_step(n - i) : 0) + voice_step(n + 1 + i));
+    return sum;
+}
+
 static void add_voice(float *to, int samples)
 {
     const float level = pcm.volume ? ldexpf(scsp_level(), pcm.volume - 7) * part_of(settings.voice_volume) : 0;
-    int i, k;
+    int i;
 
-    for (i = 0; i < samples && pcm.state == PLAYING; i++) {
-        s32 s = pcm_sample(pcm.at);
-        if (pcm.half)
-            s = (s + pcm_sample(pcm.at + 1)) / 2;
-        for (k = 0; k < 2; k++)
-            to[i * 2 + k] += (float)s * level;
+    for (i = 0; i < samples && pcm.state == PLAYING; i++, to += CHANNELS) {
+        float s;
+        if (settings.clear)
+            s = pcm.half ? voice_between((int)pcm.at) : voice_step((int)pcm.at);
+        else
+            s = (float)(pcm.half ? (pcm_sample(pcm.at) + pcm_sample(pcm.at + 1)) / 2 : pcm_sample(pcm.at));
+        if (room_around())
+            to[FC] += s * level * 1.41f;
+        else {
+            to[FL] += s * level;
+            to[FR] += s * level;
+        }
         pcm.at += (u32)pcm.half;
         pcm.half ^= 1;
         if (pcm.at >= pcm.count)
@@ -254,10 +293,13 @@ static void read_music(s16 *to, int samples)
 
 int sound_open(void)
 {
-    const SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, SCSP_RATE };
+    SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, SCSP_RATE }, has;
 
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
         return 0;
+    if (SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &has, NULL))
+        room_system(has.channels);
+    spec.channels = out_channels = room_channels();
     out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
     return out && SDL_ResumeAudioStreamDevice(out);
 }
@@ -290,6 +332,9 @@ void sound_close(void)
     out = NULL;
     if (!wav)
         return;
+    head[5] = 1 | (u32)wav_channels << 16;
+    head[7] = SCSP_RATE * 2 * (u32)wav_channels;
+    head[8] = 0x00100000 | 2 * (u32)wav_channels;
     head[1] = wav_bytes + 36;
     head[10] = wav_bytes;
     for (i = 0; i < 11; i++)
@@ -300,40 +345,48 @@ void sound_close(void)
     wav = NULL;
 }
 
-static void deliver(const s16 *s, int samples)
+static void deliver(const s16 *s, int samples, int channels)
 {
     enum { WANTED = SCSP_RATE / 20 };       /* 50 ms ahead */
-    static const s16 silence[WANTED * 2];
+    static const s16 silence[WANTED * CHANNELS];
     int waiting;
 
-    if (wav)
-        wav_bytes += (u32)fwrite(s, 4, (size_t)samples, wav) * 4;
+    if (wav && (!wav_channels || wav_channels == channels)) {
+        wav_channels = channels;
+        wav_bytes += (u32)fwrite(s, 2 * (size_t)channels, (size_t)samples, wav) * 2 * (u32)channels;
+    }
     if (!out)
         return;
-    waiting = SDL_GetAudioStreamQueued(out) / 4;
+    if (channels != out_channels) {         /* the player chose others: what is left of the old ones goes */
+        const SDL_AudioSpec spec = { SDL_AUDIO_S16, channels, SCSP_RATE };
+        SDL_ClearAudioStream(out);
+        SDL_SetAudioStreamFormat(out, &spec, NULL);
+        out_channels = channels;
+    }
+    waiting = SDL_GetAudioStreamQueued(out) / (2 * channels);
     if (!waiting)
-        SDL_PutAudioStreamData(out, silence, (int)sizeof silence);
+        SDL_PutAudioStreamData(out, silence, WANTED * 2 * channels);
     if (waiting > SCSP_RATE / 4)            /* far ahead */
         return;
     /* the two clocks are never quite the same: up to half a percent faster or slower, which can't be heard */
     SDL_SetAudioStreamFrequencyRatio(out, 1 + SDL_clamp((float)(waiting - WANTED) / WANTED, -1.0f, 1.0f) * 0.005f);
     SDL_SetAudioStreamGain(out, (float)(settings.volume * settings.volume) / 100);
-    SDL_PutAudioStreamData(out, s, samples * 4);
+    SDL_PutAudioStreamData(out, s, samples * 2 * channels);
 }
 
 /* No sample over the most there is: a little before a loud place all gets quieter, and slowly louder again.
  * night: quiet things louder, loud ones quieter */
-static void finish(const float *from, s16 *to, int samples)
+static void finish(const float *from, s16 *to, int samples, int channels)
 {
     enum { AHEAD = 128 };
-    static float waiting[AHEAD * 2], level = 1, target = 1, step, loud, night = 1;
+    static float waiting[AHEAD][CHANNELS], level = 1, target = 1, step, loud, night = 1;
     static int at, hold;
-    int i;
+    int i, k;
 
     for (i = 0; i < samples; i++) {
-        const float l = from[i * 2] / 32768, r = from[i * 2 + 1] / 32768;
-        const float most = SDL_max(fabsf(l), fabsf(r));
-        float want;
+        float most = 0, want;
+        for (k = 0; k < channels; k++)
+            most = SDL_max(most, fabsf(from[k] / 32768));
         if (settings.night) {
             loud += (most - loud) * (most > loud ? 0.002f : 0.00004f);
             want = SDL_clamp(powf(SDL_max(loud, 0.004f) / 0.25f, -0.5f), 0.4f, 3.0f);
@@ -345,7 +398,7 @@ static void finish(const float *from, s16 *to, int samples)
             target = want;
             step = SDL_max(step, (level - target) / (AHEAD - 1));
         }
-        if (want <= target * 1.0001f)
+        if (want <= target + (1 - target) * 0.03f)       /* almost as loud: it must not rise before that is out either */
             hold = AHEAD + 1;
         if (hold > 0)
             hold--;
@@ -354,36 +407,46 @@ static void finish(const float *from, s16 *to, int samples)
             step = 0;
         }
         level = level > target ? SDL_max(target, level - step) : target;
-        to[i * 2] = (s16)(SDL_clamp(waiting[at * 2] * level, -1.0f, 1.0f) * 32767);
-        to[i * 2 + 1] = (s16)(SDL_clamp(waiting[at * 2 + 1] * level, -1.0f, 1.0f) * 32767);
-        waiting[at * 2] = l * night;
-        waiting[at * 2 + 1] = r * night;
+        for (k = 0; k < channels; k++) {
+            *to++ = (s16)(SDL_clamp(waiting[at][k] * level, -1.0f, 1.0f) * 32767);
+            waiting[at][k] = from[k] / 32768 * night;
+        }
+        from += CHANNELS;
         at = (at + 1) % AHEAD;
     }
 }
 
 void sound_frame(int blanks)
 {
-    static s16 s[1024 * 2], cd[1024 * 2];
-    static float all[1024 * 2];
+    static s16 s[1024 * CHANNELS], cd[1024 * 2];
+    static float all[1024 * CHANNELS];
     static double rest;
+    const int channels = room_channels();
     int samples, i;
 
+    if (scsp_fine(settings.clear))
+        effects_forget();                   /* they are made anew */
     while (blanks-- > 0) {
         rest += SCSP_RATE * 1.001 / 60;
         samples = (int)rest;
         rest -= samples;
         read_music(cd, samples);
         scsp_run(s, samples, cd);
-        for (i = 0; i < samples * 2; i++)
-            all[i] = (float)s[i] * part_of(settings.music_volume);
+        memset(all, 0, sizeof all);
+        for (i = 0; i < samples; i++) {
+            all[i * CHANNELS + FL] = (float)s[i * 2] * part_of(settings.music_volume);
+            all[i * CHANNELS + FR] = (float)s[i * 2 + 1] * part_of(settings.music_volume);
+        }
         memset(s, 0, sizeof s);
         movie_sound(s, samples);
-        for (i = 0; i < samples * 2; i++)
-            all[i] += (float)s[i];
+        for (i = 0; i < samples; i++) {
+            all[i * CHANNELS + FL] += (float)s[i * 2];
+            all[i * CHANNELS + FR] += (float)s[i * 2 + 1];
+        }
         add_voice(all, samples);
         effects_frame(all, samples);
-        finish(all, s, samples);
-        deliver(s, samples);
+        room_bass(all, samples);
+        finish(all, s, samples, channels);
+        deliver(s, samples, channels);
     }
 }

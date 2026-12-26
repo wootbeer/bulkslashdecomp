@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include "main.h"
 #include "scsp.h"
+#include "room.h"
 #include "../gen/addresses.h"
 
 enum { EFFECTS = 32, SECONDS = 8, MOST = 40, ALIKE = 4, BLOCK = 64 };
@@ -25,7 +26,9 @@ typedef struct {
     int id, at, placed, age, channel;   /* channel: the driver's, 0: not one of those */
     float side;                         /* if not placed: -1 to 1 */
     float x, y, z, volume;              /* volume: the driver's, 0 to 127 */
-    float heard[2];                     /* how loud it is left and right now */
+    float heard[CHANNELS];              /* how loud each speaker plays it now */
+    float sent;                         /* and how much of it the echo gets */
+    Ears ears;
     int ending;
 } Sound;
 static Sound sounds[MOST];
@@ -138,7 +141,10 @@ static void make(int samples)
 
 /* ---- what is played ---- */
 
-static int wanted(void) { return settings.more_effects || settings.effects_volume != settings.music_volume; }
+static int wanted(void)
+{
+    return settings.more_effects || settings.echo || room_around() || settings.effects_volume != settings.music_volume;
+}
 int effects_are_ours(void) { return ready && wanted(); }
 
 /* Other sounds come into the memory, or all stop */
@@ -168,18 +174,32 @@ static Sound *start(int id)
 static float decibels(float d) { return powf(10, d / 20); }
 
 /* How loud and from where, as the game has it (match/main/effects.c), but from now, not from when it began */
-static void hear(const Sound *s, float to[2])
+static void hear(Sound *s, float to[CHANNELS], float *sent)
 {
+    float from[3] = { 0, 0, 1 };
+    int i;
     float volume = s->volume, side = s->side;
 
     if (s->placed) {
         const float x = s->x - (float)r16s(A_ear), y = s->y - (float)r16s(A_ear + 2), z = s->z - (float)r16s(A_ear + 4);
         const float far = sqrtf(x * x + y * y + z * z);
         volume = far < 3584 ? 120 - far / 32 : 0;
-        side = r16u(A_stereo) ? side_of(s->x, s->y, s->z) : 0;
+        if (r16u(A_stereo))
+            direction_of(s->x, s->y, s->z, from);
+        side = from[0];
     }
     volume = volume > 0 ? decibels((127 - volume) * -0.375f) : 0;       /* as the driver does it: measured */
+    *sent = sqrtf(volume);              /* what is far away echoes more */
     volume *= (float)(settings.effects_volume * settings.effects_volume) / 100 * scsp_level();
+    *sent *= (float)(settings.effects_volume * settings.effects_volume) / 100 * scsp_level();
+    for (i = 0; i < CHANNELS; i++)
+        to[i] = 0;
+    if (s->placed && room_around()) {
+        room_speakers(from, volume, to);
+        return;
+    }
+    if (s->placed && room_headphones())
+        room_ears(&s->ears, from, volume);
     to[0] = volume * (side > 0 ? decibels(side * -24) : 1);
     to[1] = volume * (side < 0 ? decibels(side * 24) : 1);
 }
@@ -195,9 +215,10 @@ void effect_asked(u32 id, u32 place)
         return;
     for (i = 0; i < MOST; i++)          /* the same twice at once is only one */
         if (sounds[i].volume > 0 && sounds[i].id == (int)id && sounds[i].age < 2 && !sounds[i].ending) {
-            float was[2], now[2];
+            float was[CHANNELS], now[CHANNELS], sent, all = 0;
+            int k;
             const Sound old = sounds[i];
-            hear(&old, was);
+            hear(&sounds[i], was, &sent);
             if (!place)
                 sounds[i].placed = 0;
             else if (old.placed) {
@@ -205,8 +226,10 @@ void effect_asked(u32 id, u32 place)
                 sounds[i].y = (float)(r32s(place + 4) >> 16);
                 sounds[i].z = (float)(r32s(place + 8) >> 16);
             }
-            hear(&sounds[i], now);
-            if (now[0] + now[1] < was[0] + was[1])
+            hear(&sounds[i], now, &sent);
+            for (k = 0; k < CHANNELS; k++)
+                all += now[k] - was[k];
+            if (all < 0)
                 sounds[i] = old;
             return;
         }
@@ -218,7 +241,7 @@ void effect_asked(u32 id, u32 place)
         s->y = (float)(r32s(place + 4) >> 16);
         s->z = (float)(r32s(place + 8) >> 16);
     }
-    hear(s, s->heard);
+    hear(s, s->heard, &s->sent);
 }
 
 /* The driver gets one: the only ones to be heard without `more_effects` */
@@ -235,7 +258,7 @@ void effect_sent(u32 channel, u32 id, u32 volume)
     s = start((int)id);
     s->channel = (int)channel;
     s->volume = volume ? (float)volume : 127;           /* as the driver has it */
-    hear(s, s->heard);
+    hear(s, s->heard, &s->sent);
 }
 
 /* The driver's pan for it: 0 to 127 from left to right, 128: the middle */
@@ -248,33 +271,55 @@ void effect_sent_from(u32 channel, u32 pan)
             sounds[i].side = pan & 128 ? 0 : ((float)pan - 64) * 2 * 0.75f / 48;
 }
 
-static void mix(float *to, int samples)
+/* echo: what the place gets to hear, one channel */
+static void mix(float *to, float *echo, int samples)
 {
-    int i, k;
+    int i, k, c;
 
     for (i = 0; i < MOST; i++) {
         Sound *s = &sounds[i];
         const Sample *e = &effects[s->id];
-        float now[2] = { 0, 0 };
+        float now[CHANNELS], sent = 0, all = 0;
         const int count = SDL_min(samples, e->count - s->at);
         if (s->volume <= 0)
             continue;
         if (s->ending) {                /* it dies away in a third of a second */
-            now[0] = s->heard[0] * 0.8f;
-            now[1] = s->heard[1] * 0.8f;
+            for (c = 0; c < CHANNELS; c++)
+                now[c] = s->heard[c] * 0.8f;
+            for (c = 0; c < 2; c++) {
+                s->ears.want[c].b0 *= 0.8f;
+                s->ears.want[c].b1 *= 0.8f;
+            }
+            sent = s->sent * 0.8f;
         } else
-            hear(s, now);
-        now[0] = (now[0] - s->heard[0]) / (float)samples;
-        now[1] = (now[1] - s->heard[1]) / (float)samples;
-        for (k = 0; k < count; k++) {
-            to[k * 2] += (float)e->samples[(s->at + k) * 2] * s->heard[0];
-            to[k * 2 + 1] += (float)e->samples[(s->at + k) * 2 + 1] * s->heard[1];
-            s->heard[0] += now[0];
-            s->heard[1] += now[1];
-        }
+            hear(s, now, &sent);
+        if (s->placed && room_headphones() && s->ears.begun) {
+            room_ears_mix(&s->ears, e->samples, e->count, s->at, to, samples);
+            for (c = 0; c < CHANNELS; c++)
+                all += s->heard[c] = now[c];
+        } else
+            for (c = 0; c < CHANNELS; c++) {
+                const s16 *from = e->samples + s->at * 2 + (c == FR || c == BR || c == SR);
+                const float step = (now[c] - s->heard[c]) / (float)samples;
+                float *t = to + c;
+                if (s->heard[c] != 0 || now[c] != 0)
+                    for (k = 0; k < count; k++, from += 2, t += CHANNELS) {
+                        *t += (float)*from * s->heard[c];
+                        s->heard[c] += step;
+                    }
+                all += s->heard[c];
+            }
+        if (room_echoes()) {
+            const float step = (sent - s->sent) / (float)samples;
+            for (k = 0; k < count; k++) {
+                echo[k] += (float)(e->samples[(s->at + k) * 2] + e->samples[(s->at + k) * 2 + 1]) * 0.5f * s->sent;
+                s->sent += step;
+            }
+        } else
+            s->sent = sent;
         s->at += samples;
         s->age++;
-        if ((s->ending && s->heard[0] + s->heard[1] < 0.01f) || s->at >= e->count)
+        if ((s->ending && all < 0.01f) || s->at >= e->count)
             s->volume = 0;
     }
 }
@@ -290,6 +335,8 @@ static int loaded(void)
 /* Once for each sixtieth of a second */
 void effects_frame(float *to, int samples)
 {
+    static float echo[1024];
+
     if (!wanted())
         return;
     if (stale && !r16u(A_sound_map_change) && loaded())
@@ -297,5 +344,7 @@ void effects_frame(float *to, int samples)
     if (stale)
         return;
     make(samples * 6);
-    mix(to, samples);
+    memset(echo, 0, sizeof echo);
+    mix(to, echo, samples);
+    room_echo(echo, to, samples);
 }

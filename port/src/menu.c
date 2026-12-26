@@ -3,7 +3,7 @@
 
 const Settings as_on_the_saturn = { .sampling = 1, .volume = 10, .music_volume = 10, .effects_volume = 10, .voice_volume = 10 };
 const Settings modern = { .shape = 5, .panels_out = 1, .sampling = 2, .smooth_motion = 1, .far_view = 1, .smooth_mesh = 1,
-                          .glow = 1, .explosion_light = 1, .corners = 1, .water = 1, .calm_ground = 1, .volume = 10, .music_volume = 10, .effects_volume = 10,
+                          .glow = 1, .explosion_light = 1, .corners = 1, .water = 1, .calm_ground = 1, .speakers = 1, .clear = 1, .volume = 10, .music_volume = 10, .effects_volume = 10,
                           .voice_volume = 10, .more_effects = 1 };
 Settings settings;
 
@@ -21,8 +21,9 @@ static const char *const calm[] = { "Saturn", "Calm" };
 static const char *const many[] = { "Two", "All" };
 static const char *const darks[] = { "Off", "Light", "Medium", "Dark" };
 
-enum { SCREEN, PICTURE, EFFECTS, SOUND, PAGES, NOWHERE };
-static const char *const pages[] = { "SCREEN", "PICTURE", "EFFECTS", "SOUND" };
+enum { SCREEN, PICTURE, EFFECTS, SOUND, VOLUME, PAGES, NOWHERE };
+static const char *const speakers[] = { "Stereo", "Automatic", "Headphones", "5.1", "7.1" };
+static const char *const pages[] = { "SCREEN", "PICTURE", "EFFECTS", "SOUND", "VOLUME" };
 typedef struct {
     int page;
     const char *name, *key, *help;
@@ -53,11 +54,15 @@ static const Line lines[] = {
     { EFFECTS, "Motion blur", "motion_blur", "Your machine stays sharp", &settings.motion_blur, 0, 2, strengths },
     { EFFECTS, "Distant ground", "calm_ground", "Calm: it flickers less", &settings.calm_ground, 0, 1, calm },
     { EFFECTS, "Smooth transparency", "smooth_mesh", "Instead of every second dot", &settings.smooth_mesh, 0, 1, off_on },
-    { SOUND, "Volume", "volume", "Of everything", &settings.volume, 0, 10, NULL },
-    { SOUND, "Music", "music_volume", "", &settings.music_volume, 0, 10, NULL },
-    { SOUND, "Effects", "effects_volume", "", &settings.effects_volume, 0, 10, NULL },
-    { SOUND, "Voices", "voice_volume", "The navigators", &settings.voice_volume, 0, 10, NULL },
+    { VOLUME, "Volume", "volume", "Of everything", &settings.volume, 0, 10, NULL },
+    { VOLUME, "Music", "music_volume", "", &settings.music_volume, 0, 10, NULL },
+    { VOLUME, "Effects", "effects_volume", "", &settings.effects_volume, 0, 10, NULL },
+    { VOLUME, "Voices", "voice_volume", "The navigators", &settings.voice_volume, 0, 10, NULL },
     { SOUND, "Effects at once", "more_effects", "The Saturn's game plays only two", &settings.more_effects, 0, 1, many },
+    { SOUND, "Speakers", "speakers", "Effects from where they are", &settings.speakers, 0, 4, speakers },
+    { SOUND, "Echo", "echo", "Of streets, tunnels and halls", &settings.echo, 0, 2, strengths },
+    { SOUND, "Deep bass", "bass", "Explosions and music", &settings.bass, 0, 2, strengths },
+    { SOUND, "Clear sound", "clear", "Finer than the Saturn's chip", &settings.clear, 0, 1, off_on },
     { SOUND, "Night mode", "night", "Loud things quieter, others louder", &settings.night, 0, 1, off_on },
     { NOWHERE, "", "window_width", "", &settings.window_width, 0, 16384, NULL },
     { NOWHERE, "", "window_height", "", &settings.window_height, 0, 16384, NULL },

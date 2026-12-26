@@ -412,17 +412,29 @@ void turning_screens(Turning two[2], float part)
 
 /* ---- */
 
-float side_of(float x, float y, float z)
+void direction_of(float x, float y, float z, float to[3])
 {
     const Frame *f = before;
-    double to[3];
+    double d[3], far;
     int i;
 
+    to[0] = to[1] = to[2] = 0;
     if (!f->in_stage)
-        return 0;
+        return;
     for (i = 0; i < 3; i++)
-        to[i] = f->view[i][0] * (double)x + f->view[i][1] * (double)y + f->view[i][2] * (double)z + f->view[i][3];
-    return (float)(to[0] / sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2] + 64 * 64));      /* near: from everywhere */
+        d[i] = f->view[i][0] * (double)x + f->view[i][1] * (double)y + f->view[i][2] * (double)z + f->view[i][3];
+    far = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + 64 * 64);      /* near: from everywhere */
+    to[0] = (float)(d[0] / far);
+    to[1] = (float)(-d[1] / far);
+    to[2] = (float)(d[2] / far);
+}
+
+float side_of(float x, float y, float z)
+{
+    float d[3];
+
+    direction_of(x, y, z, d);
+    return d[0];
 }
 
 /* The camera as it is shown: part of the way from the frame before to the newest one. motion_next() was already called:

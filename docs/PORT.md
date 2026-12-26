@@ -38,7 +38,8 @@ The window can have any size and shape, and comes back as it was left. `--size 1
 
 ## Modern features
 All are off at first. "Everything modern" in the settings, or `--modern`, turns them on, except what is a matter of taste
-(smooth textures, shiny floors, motion blur, sharper, colors, scan lines, night mode); "Everything as on the Saturn", or `--original`, turns them off again.
+(smooth textures, shiny floors, motion blur, sharper, colors, scan lines, echo, deep bass,
+night mode); "Everything as on the Saturn", or `--original`, turns them off again.
 
 - **Picture shape** (`src/wide.c`): a stage can be 4:3, 16:10, 16:9, 21:9, 32:9, or as the window is, from 9:16 (more to
   see above and below) to 32:9. Menus, films and briefings stay 4:3. The panels stand at the sides, and come to the middle
@@ -67,6 +68,13 @@ All are off at first. "Everything modern" in the settings, or `--modern`, turns 
 - **Effects at once** (`src/effects.c`): the game has two channels for sound effects, and one cuts off or keeps out another.
   Each effect is played once on a second copy of the chip and kept; then all that the game asks for are mixed, and follow
   the camera while they sound. The driver goes on with the game's commands, only silently.
+- **Speakers** (`src/room.c`): stereo, headphones, 5.1, 7.1, or what the system has. The effects come from where they happen,
+  behind the player too; music stays in front, the voices come from the middle. On headphones the farther ear hears an
+  effect up to 0.6 ms later and duller. This needs "effects at once: all": the driver itself only knows left and right.
+- **Echo** of each stage's place: streets, tunnels, the fortress; none in space, and less above the roofs of the cities.
+- **Deep bass** under 90 Hz, by the bass speaker if there is one.
+- **Clear sound**: curves instead of lines between samples, and the smoothest voice that fits its 8 bits. It is a small gain:
+  1 to 1.6 dB nearer to the original in a test with a made-up voice.
 - **Volumes** for music, effects and voices, and a **night mode**. The mix is held under the limit instead of clipping.
 
 The game doesn't notice any of it: what it decides by what is on the screen is still worked out for 320 dots.
