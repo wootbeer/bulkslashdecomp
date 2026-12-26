@@ -327,13 +327,23 @@ static void spread(const Quad *q, float by[4])
 static float across(void) { return (float)(screen_width + 2 * wide_extra()); }
 static float down(void) { return (float)(screen_height + 2 * tall_extra()); }
 
+/* How strongly the ground mirrors in this stage: its water, or its floor */
+static int mirrors(void)
+{
+    static const char what[7] = { 1, 2, 0, 0, 2, 1, 2 };
+
+    if (stage_number < 0 || stage_number > 6 || !what[stage_number])
+        return 0;
+    return what[stage_number] == 1 ? settings.water : settings.floors;
+}
+
 static int effects_wanted(void)
 {
     if (stage_number < 0)
         return 0;
     if (settings.motion_blur && !motion_cut())
         return 2;
-    return settings.glow || settings.corners || settings.explosion_light || settings.water;
+    return settings.glow || settings.corners || settings.explosion_light || mirrors();
 }
 
 /* whole: as it is at the end of the game's frame, q: as it is shown */
@@ -557,7 +567,7 @@ static void draw_all(SDL_GPUCommandBuffer *commands)
     frame.options[0] = (Uint32)settings.smooth_mesh;
     frame.options[1] = (Uint32)settings.smooth_textures;
     frame.options[2] = (Uint32)settings.calm_ground;
-    frame.options[3] = settings.water ? (Uint32)(stage_number + 1) : 0;
+    frame.options[3] = mirrors() ? (Uint32)(stage_number + 1) : 0;
     frame.sides[0] = (float)wide_extra();
     frame.sides[1] = panels_out();
     frame.sides[2] = (float)tall_extra();
@@ -802,7 +812,10 @@ static SDL_GPUTexture *with_effects(SDL_GPUCommandBuffer *commands)
     s.more[0] = bright[settings.glow];
     s.more[1] = settings.explosion_light ? (float)find_lights(&s) : 0;
     if (camera_seen(s.camera, s.was, part)) {
-        s.extra[0] = mirror[settings.water];
+        const int floor = stage_number != 0 && stage_number != 5;
+        s.extra[0] = mirror[mirrors()] * (floor ? 0.8f : 1);
+        s.more[2] = floor ? 0 : 1.0f;        /* a floor has no ripples */
+        s.more[3] = (float)floor;
         s.extra[2] = more == 2 ? spread_by[settings.motion_blur] : 0;
     }
     s.extra[1] = (float)fmod((stage_time + part) / 30.0, 1000);
@@ -833,7 +846,7 @@ static SDL_GPUTexture *with_effects(SDL_GPUCommandBuffer *commands)
 /* The picture as large as in the window with the player's colors, and the menu over it */
 static void finish(SDL_GPUCommandBuffer *commands)
 {
-    static const float dark[4] = { 0, 0.25f, 0.5f, 0.8f };
+    static const float dark[4] = { 0, 0.25f, 0.5f, 0.8f }, sharp[3] = { 0, 0.15f, 0.35f };
     SDL_GPUTexture *from = with_effects(commands);
     struct { float size[4], look[4], lines[4]; } frame;
 
@@ -848,6 +861,7 @@ static void finish(SDL_GPUCommandBuffer *commands)
     frame.look[3] = 1 + (float)settings.saturation * 0.2f;
     frame.lines[0] = down() / (float)output_height;
     frame.lines[1] = frame.lines[0] < 0.5f ? dark[settings.scan_lines] : 0;     /* a line needs some dots to be dark between */
+    frame.lines[2] = sharp[settings.sharper];
     pass_over(commands, fit_pipeline, output, 1, &from, 1, &frame, sizeof frame);
     if (menu_shown()) {
         const float w = (float)SDL_min(output_width, output_height * 4 / 3), h = w * 3 / 4;

@@ -196,6 +196,28 @@ void add(Layer l)
         count++;
 }
 
+Dot turning_dot(ivec2 whole, uint number, uint character, out bool front);
+
+Dot scroll_dot(uint n, ivec2 whole, uint character, uint format, out bool front)
+{
+    bool see_through = (reg(0x20u) >> (8u + n) & 1u) == 0u;
+    uint offset = (reg(0xE4u) >> (n * 4u) & 7u) << 8, map_high = reg(0x3Cu) >> (n * 4u) & 7u;
+    front = false;
+    if (n < 2u && (character & 2u) != 0u)
+        return bitmap(whole, format, character >> 2 & 3u, map_high, reg(0x2Cu) >> (n * 8u), offset, see_through);
+    return cells(whole, format, (character & 1u) != 0u, reg(0x30u + n * 2u), reg(0x3Au) >> (n * 2u) & 3u, map_high, 0x40u + n * 4u, 2, 2, offset, see_through, front);
+}
+
+uint drawn_layer, drawn_table, drawn_character, drawn_format;      /* what dot_color() looks at; 4: the turning screen */
+#include "drawn.glsl"
+vec4 dot_color(ivec2 p)
+{
+    bool unused;
+    Dot d = drawn_layer == 4u ? turning_dot(p, drawn_table, drawn_character, unused) :
+            scroll_dot(drawn_layer, p, drawn_character, drawn_format, unused);
+    return d.there ? vec4(d.color, 1) : vec4(0);
+}
+
 void scroll_screen(uint n, vec2 screen)
 {
     uint on = reg(0x20u);
@@ -206,7 +228,7 @@ void scroll_screen(uint n, vec2 screen)
         return;
     uint priority = reg(0xF8u + (n & 2u)) >> ((n & 1u) * 8u) & 7u;
     vec2 p = mosaic(n, screen), scroll;
-    uint character, format, map_high = reg(0x3Cu) >> (n * 4u) & 7u;
+    uint character, format;
     float line = floor(p.y);
     if (n < 2u) {
         uint a = 0x70u + n * 16u;
@@ -246,14 +268,30 @@ void scroll_screen(uint n, vec2 screen)
         character = reg(0x2Au) >> ((n - 2u) * 4u) & 15u;
         format = character >> 1 & 1u;
     }
-    bool see_through = (on >> (8u + n) & 1u) == 0u, front = false;
-    uint offset = (reg(0xE4u) >> (n * 4u) & 7u) << 8;
+    bool front;
+    float cover = 1.0;
     ivec2 whole = ivec2(floor(p));
-    Dot d;
-    if (n < 2u && (character & 2u) != 0u)
-        d = bitmap(whole, format, character >> 2 & 3u, map_high, reg(0x2Cu) >> (n * 8u), offset, see_through);
-    else
-        d = cells(whole, format, (character & 1u) != 0u, reg(0x30u + n * 2u), reg(0x3Au) >> (n * 2u) & 3u, map_high, 0x40u + n * 4u, 2, 2, offset, see_through, front);
+    Dot d = scroll_dot(n, whole, character, format, front);
+    if (options.y == 2u) {                  /* its edges drawn anew */
+        ivec2 other;
+        drawn_layer = n;
+        drawn_character = character;
+        drawn_format = format;
+        float part = drawn(p, size.x / float(textureSize(sprite_color, 0).x), other);
+        if (part > 0.0) {
+            bool in_front;
+            Dot e = scroll_dot(n, other, character, format, in_front);
+            if (d.there && e.there)
+                d.color = mix(d.color, e.color, part);
+            else if (d.there)
+                cover = 1.0 - part;
+            else if (e.there) {
+                d = e;
+                front = in_front;
+                cover = part;
+            }
+        }
+    }
     if (!d.there)
         return;
     uint special = reg(0xEAu) >> (n * 2u) & 3u;
@@ -270,7 +308,7 @@ void scroll_screen(uint n, vec2 screen)
               choice >= 2u && (d.rgb || (rest[d.number & 2047u] >> 24 & 1u) != 0u));
     l.offset = (reg(0x110u) >> n & 1u) != 0u;
     l.second = (reg(0x112u) >> n & 1u) != 0u;
-    l.cover = 1.0;
+    l.cover = cover;
     l.scene = n < 2u ? 0.0 : 1.0;
     l.shine = vec3(0);
     l.water = 0.0;
@@ -353,6 +391,8 @@ float water_at(Dot d)
     uint palette = d.tile >> 16, name = d.tile & 0xFFFFu;
     if (options.w == 1u)
         return palette == 112u || palette >= 119u && palette <= 121u ? 1.0 : 0.0;
+    if (options.w == 2u || options.w == 5u || options.w == 7u)       /* no water: the floor is polished */
+        return 1.0;
     if (options.w == 6u)
         return palette == 114u && name >= 416u ? smoothstep(0.2, 0.35, d.color.b - d.color.r) : 0.0;
     return 0.0;
@@ -379,7 +419,7 @@ void turning_screen(vec2 screen)
     bool front;
     Dot d;
     vec2 aside = vec2(0), below = vec2(0);  /* how far it goes on the turning screen for one dot here */
-    if (options.z != 0u) {
+    if (options.z != 0u || options.y == 2u) {
         vec2 one = size.xy / vec2(textureSize(sprite_color, 0));
         bool off_a, off_b;
         aside = turned(number, p + vec2(one.x, 0), off_a) - q;
@@ -388,7 +428,7 @@ void turning_screen(vec2 screen)
         if (off_b) below = vec2(0);
     }
     float most = max(length(aside), length(below));
-    if (most > 1.0) {                       /* far away: many of its dots for one */
+    if (most > 1.0 && options.z != 0u) {                       /* far away: many of its dots for one */
         ivec2 n = ivec2(clamp(ceil(vec2(length(aside), length(below))), vec2(1), vec2(5)));
         vec3 sum = vec3(0);
         float all = 0.0;
@@ -404,6 +444,19 @@ void turning_screen(vec2 screen)
         }
         if (all > 0.0)
             d.color = sum / all;
+    } else if (options.y == 2u) {           /* its edges drawn anew */
+        ivec2 other;
+        drawn_layer = 4u;
+        drawn_table = number;
+        drawn_character = character;
+        d = turning_dot(ivec2(floor(q)), number, character, front);
+        if (d.there) {
+            float part = drawn(q, max(most, 0.02), other);
+            if (part > 0.0) {
+                vec4 c = dot_color(other);
+                d.color = mix(d.color, c.rgb, part * c.a);
+            }
+        }
     } else if (options.y != 0u) {                  /* between four dots */
         vec2 r = q - 0.5, f = fract(r);
         ivec2 first = ivec2(floor(r));

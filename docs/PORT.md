@@ -38,7 +38,7 @@ The window can have any size and shape, and comes back as it was left. `--size 1
 
 ## Modern features
 All are off at first. "Everything modern" in the settings, or `--modern`, turns them on, except what is a matter of taste
-(smooth textures, motion blur, colors, scan lines, night mode); "Everything as on the Saturn", or `--original`, turns them off again.
+(smooth textures, shiny floors, motion blur, sharper, colors, scan lines, night mode); "Everything as on the Saturn", or `--original`, turns them off again.
 
 - **Picture shape** (`src/wide.c`): a stage can be 4:3, 16:10, 16:9, 21:9, 32:9, or as the window is, from 9:16 (more to
   see above and below) to 32:9. Menus, films and briefings stay 4:3. The panels stand at the sides, and come to the middle
@@ -48,7 +48,8 @@ All are off at first. "Everything modern" in the settings, or `--modern`, turns 
   monitor can. Every thing drawn is known again by a note `translate.py` puts before each call that draws, and is shown
   on its way from the last frame to this one. That costs up to one frame (1/30 s) of delay.
 - **View distance**: buildings show 2 or 3 times as far away, and the far haze moves back with it.
-- **Smooth edges** (2x2 to 4x4 dots for each one shown), **smooth textures**, **smooth transparency** (instead of every
+- **Smooth edges** (2x2 to 4x4 dots for each one shown), **smooth textures**: soft, or drawn anew
+  (`drawn.glsl`: slanted edges of pixel art become lines, by the rule of Hyllian's xBR), **smooth transparency** (instead of every
   second dot).
 - **Glow** of explosions, shots, engines and lamps, **light of explosions** on the ground, buildings and machines near them, and
   **darker corners** where things stand or meet: `shaders/glow.frag`, `effects.frag`, `corners.frag`. For these the quads also
@@ -56,9 +57,12 @@ All are off at first. "Everything modern" in the settings, or `--modern`, turns 
 - **Water mirrors** the sky, buildings and machines, with moving ripples, in stage 1 (the sea) and 6 (the ice). The game
   doesn't mark water: `water_at` in `vdp2.frag` knows it by the pieces of the ground's map. It can only mirror what is on
   the screen, so it fades when the camera looks down.
+- **Shiny floors**: the same mirror without ripples, over the floor's own color, in the night city (2), the tunnels (5) and
+  the fortress (7).
 - **Motion blur** (`blur.frag`): each dot is spread along the way it moved in a part of the game's frame. Your machine and
   the panels stay sharp.
 - **Calm distant ground**: up to 25 of the ground's dots are averaged for one far away, so that it flickers less.
+- **Sharper**: small differences stand out more, without bright seams (`fit.frag`).
 - **Colors**: brightness, contrast, gamma, saturation, the deeper tones of a TV, scan lines.
 - **Effects at once** (`src/effects.c`): the game has two channels for sound effects, and one cuts off or keeps out another.
   Each effect is played once on a second copy of the chip and kept; then all that the game asks for are mixed, and follow

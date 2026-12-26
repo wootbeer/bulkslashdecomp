@@ -47,18 +47,21 @@ vec3 mirrored(vec3 p, vec3 up, vec3 own, out float much)
 {
     vec3 from = normalize(p), away = p - vec3(camera[0].w, camera[1].w, camera[2].w);
     vec3 east = vec3(camera[0].x, camera[1].x, camera[2].x), north = vec3(camera[0].z, camera[1].z, camera[2].z);
-    vec2 l = lean(vec2(dot(away, east), dot(away, north))) * 0.055 / (1.0 + p.z / 900.0);
+    vec2 l = lean(vec2(dot(away, east), dot(away, north))) * 0.055 * more.z / (1.0 + p.z / 900.0);
     vec3 n = normalize(up + east * l.x + north * l.y), d = reflect(from, n);
-    float flat_by = 1.0 - max(dot(-from, up), 0.0), t = 6.0, was_t = 0.0;
+    float flat_by = 1.0 - max(dot(-from, up), 0.0), t = 6.0, was_t = 0.0, limit = 1e9;
     much = 0.14 + 0.66 * flat_by * flat_by * flat_by;
     d = normalize(d + up * max(0.01 - dot(d, up), 0.0));
-    for (int i = 0; i < 36; i++) {
+    for (int i = 0; i < 44; i++) {
         vec3 q = p + d * t;
-        if (q.z < 2.0)
-            break;
-        vec2 there = seen_at_place(q);
-        if (there.x < 0.0 || there.x > 1.0 || there.y < 0.0 || there.y > 1.0)
-            break;
+        vec2 there = q.z < 2.0 ? vec2(-1) : seen_at_place(q);
+        if (there.x < 0.0 || there.x > 1.0 || there.y < 0.0 || there.y > 1.0) {
+            limit = t;                      /* too far: something may still stand before the picture's edge */
+            if (limit - was_t < 1.0 + 0.01 * t)
+                break;
+            t = (was_t + limit) * 0.5;
+            continue;
+        }
         vec4 kept = texture(places, there);
         if (kept.a > 0.5 && q.z > kept.z && q.z < kept.z + (t - was_t) * 1.5 + 12.0) {
             float a = was_t, b = t;
@@ -74,7 +77,7 @@ vec3 mirrored(vec3 p, vec3 up, vec3 own, out float much)
             return texture(world, seen_at_place(p + d * b)).rgb;
         }
         was_t = t;
-        t = t * 1.17 + 2.0;
+        t = min(t * 1.17 + 2.0, (t + limit) * 0.5);
     }
     /* the sky: of what is above the picture's edge the part below it, mirrored */
     if (d.z < 0.02 || up.y > -0.2)
@@ -104,8 +107,11 @@ void main()
     float dull = 1.0 - max(s.r, max(s.g, s.b));
     if (extra.x > 0.0 && w.a > 0.01 && p.z > 0.0 && texelFetch(places, ivec2(gl_FragCoord.xy), 0).a < 0.5) {
         float much;
-        vec3 m = mirrored(p, normal, c, much);
-        c = mix(c, m, min(much * extra.x, 0.85) * w.a);
+        vec3 m = mirrored(p, normal, more.w > 0.5 ? vec3(0) : c, much);
+        if (more.w > 0.5)                   /* a floor: what it mirrors comes on top of its own color */
+            c += m * min(much * extra.x, 0.85) * (1.0 - c) * w.a;
+        else
+            c = mix(c, m, min(much * extra.x, 0.85) * w.a);
     }
     if (p.z > 0.0 && dull > 0.0) {
         vec3 light = vec3(0);

@@ -77,6 +77,16 @@ bool plain(uint dot, out vec3 color)
     return number != 0u && !shadow;
 }
 
+#include "drawn.glsl"
+vec4 dot_color(ivec2 p)
+{
+    uint d;
+    vec3 c;
+    if (p.x < 0 || p.y < 0 || p.x >= width || p.y >= height)
+        p = clamp(p, ivec2(0), ivec2(width - 1, height - 1));
+    return fetch(p, d) && plain(d, c) ? vec4(c, 1) : vec4(0);
+}
+
 void main()
 {
     uint kind = command.z & 15u, drawing;
@@ -100,7 +110,23 @@ void main()
             discard;
         ivec2 most = ivec2(width - 1, height - 1);
         vec2 p = uvq.xy / uvq.z * vec2(width, height);
-        if (options.y != 0u && drawing != 1u) {         /* between four dots */
+        vec2 across = fwidth(p);
+        float wide = max(across.x, across.y);
+        if (options.y == 2u && drawing != 1u && wide < 1.0) {   /* its edges drawn anew */
+            ivec2 other, own = clamp(ivec2(floor(p)), ivec2(0), most);
+            float part = drawn(clamp(p, vec2(0.001), vec2(width, height) - 0.001), wide, other);
+            other = clamp(other, ivec2(0), most);
+            uint a, b = 0u;
+            bool there = fetch(own, a), beyond = part > 0.0 && fetch(other, b);
+            vec3 c, d;
+            if (part > 0.5 ? !beyond : !there)
+                discard;
+            dot = part > 0.5 ? b : a;
+            if (part > 0.0 && there && beyond && plain(a, c) && plain(b, d)) {
+                blend = mix(c, d, part);
+                blended = true;
+            }
+        } else if (options.y != 0u && drawing != 1u) {  /* between four dots */
             vec2 q = p - 0.5, f = fract(q);
             ivec2 first = ivec2(floor(q));
             float all = 0.0, heaviest = 0.0;

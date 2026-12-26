@@ -3,7 +3,7 @@ layout(set = 3, binding = 0) uniform Space {
     vec4 screen;                            /* dots across and down, the middle of the view in them */
     vec4 eye;                               /* the screen's distance, 1 if there is a ground, how strong: corners, light */
     vec4 ground;                            /* its normal, and how far along it */
-    vec4 more;                              /* glow, how many lights */
+    vec4 more;                              /* glow, how many lights, how large ripples are, 1: a floor, no water */
     vec4 lights[64];                        /* place and reach, color */
     vec4 camera[3];                         /* from the world to the camera's space */
     vec4 was[3];                            /* from the camera's space to that of the game's frame before */

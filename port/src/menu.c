@@ -16,6 +16,7 @@ static const char *const sizes[] = { "Off", "2 x 2", "3 x 3", "4 x 4" };
 static const char *const views[] = { "Saturn", "Far", "Farthest" };
 static const char *const places[] = { "Middle", "Sides" };
 static const char *const strengths[] = { "Off", "Light", "Strong" };
+static const char *const textures[] = { "Off", "Soft", "Drawn" };
 static const char *const calm[] = { "Saturn", "Calm" };
 static const char *const many[] = { "Two", "All" };
 static const char *const darks[] = { "Off", "Light", "Medium", "Dark" };
@@ -36,8 +37,8 @@ static const Line lines[] = {
     { SCREEN, "Smooth motion", "smooth_motion", "As many pictures as your monitor", &settings.smooth_motion, 0, 1, off_on },
     { SCREEN, "View distance", "far_view", "How far away buildings show", &settings.far_view, 0, 2, views },
     { SCREEN, "Full screen", "full_screen", "Also F11", &settings.full_screen, 0, 1, off_on },
-    { PICTURE, "Smooth textures", "smooth_textures", "Softer, or square dots", &settings.smooth_textures, 0, 1, off_on },
-    { PICTURE, "Smooth transparency", "smooth_mesh", "Instead of every second dot", &settings.smooth_mesh, 0, 1, off_on },
+    { PICTURE, "Smooth textures", "smooth_textures", "Soft, or edges drawn anew", &settings.smooth_textures, 0, 2, textures },
+    { PICTURE, "Sharper", "sharper", "Finer lines stand out more", &settings.sharper, 0, 2, strengths },
     { PICTURE, "TV colors", "tv_colors", "Deeper, as on a TV of 1997", &settings.tv_colors, 0, 1, off_on },
     { PICTURE, "Scan lines", "scan_lines", "Dark between a TV's lines", &settings.scan_lines, 0, 3, darks },
     { PICTURE, "Brightness", "brightness", "", &settings.brightness, -5, 5, NULL },
@@ -48,8 +49,10 @@ static const Line lines[] = {
     { EFFECTS, "Light of explosions", "explosion_light", "It falls on what is near", &settings.explosion_light, 0, 2, strengths },
     { EFFECTS, "Darker corners", "corners", "Where things stand or meet", &settings.corners, 0, 2, strengths },
     { EFFECTS, "Water mirrors", "water", "Sky and buildings, stages 1 and 6", &settings.water, 0, 2, strengths },
+    { EFFECTS, "Shiny floors", "floors", "Stages 2, 5 and 7", &settings.floors, 0, 2, strengths },
     { EFFECTS, "Motion blur", "motion_blur", "Your machine stays sharp", &settings.motion_blur, 0, 2, strengths },
     { EFFECTS, "Distant ground", "calm_ground", "Calm: it flickers less", &settings.calm_ground, 0, 1, calm },
+    { EFFECTS, "Smooth transparency", "smooth_mesh", "Instead of every second dot", &settings.smooth_mesh, 0, 1, off_on },
     { SOUND, "Volume", "volume", "Of everything", &settings.volume, 0, 10, NULL },
     { SOUND, "Music", "music_volume", "", &settings.music_volume, 0, 10, NULL },
     { SOUND, "Effects", "effects_volume", "", &settings.effects_volume, 0, 10, NULL },
