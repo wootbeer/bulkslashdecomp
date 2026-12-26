@@ -132,9 +132,11 @@ static void events(void)
 
 void frame_shown(int blanks)
 {
-    const Uint64 now = SDL_GetTicksNS();
+    Uint64 now;
 
     events();
+    sound_frame(blanks);
+    now = SDL_GetTicksNS();
     if (!hurry || shown == last || window)
         render_frame();
     if (shown++ == last) {
@@ -191,14 +193,18 @@ int main(int count, char **args)
             hurry = 1;
         else if (!strcmp(a, "--shot"))
             settings.shot = next, i++;
-        else if (!strcmp(a, "--frames"))
+        else if (!strcmp(a, "--wav")) {
+            if (!sound_record(next))
+                fail("%s can't be written", next);
+            i++;
+        } else if (!strcmp(a, "--frames"))
             last = atoi(next), i++;
         else if (!strcmp(a, "--scale"))
             settings.scale = SDL_clamp(atoi(next), 1, 16), i++;
         else if (!strcmp(a, "--keys"))
             script = next, i++;
         else if (a[0] == '-') {
-            printf("bulkslash [--smooth-mesh] [--scale N] [--no-window] [--fast] [--frames N] [--shot FILE.bmp]\n"
+            printf("bulkslash [--smooth-mesh] [--scale N] [--no-window] [--fast] [--frames N] [--shot FILE.bmp] [--wav FILE.wav]\n"
                    "          [--keys FRAME:sabcxyzlr^v<>,...] DISC.bin|.cue|.iso\n");
             return a[1] != 'h' && strcmp(a, "--help");
         } else
@@ -230,6 +236,7 @@ int main(int count, char **args)
     load_main();
     if (!setjmp(out))
         call_at(A_main, 0, 0, 0, 0, 0, 0, 0, 0);
+    sound_close();
     render_end();
     SDL_Quit();
     return 0;

@@ -63,6 +63,9 @@ extern int screen_width, screen_height;             /* in VDP1's dots */
 
 /* sound.c */
 int sound_open(void);
+int sound_record(const char *path);
+void sound_close(void);
+void sound_frame(int blanks);                       /* the sound that goes with a picture */
 void music_play(u32 sector, u32 count);             /* CD audio */
 void music_stop(void);
 

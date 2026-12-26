@@ -22,7 +22,8 @@
 ## 4. The port
 SDL3, CMake; Windows, Linux, Steam Deck, Android. The original's look and play by default.
 - [x] What replaces SGL, VDP1, VDP2 and the CD (see [PORT.md](PORT.md))
-- [ ] Sound effects, songs, voices and films
+- [x] Sound effects, songs and voices
+- [ ] Films
 - [ ] Modern features, off by default
 
 [SaturnRecomp](https://github.com/sonsegajp/SaturnRecomp), a Saturn runtime, can be read for how the hardware behaves

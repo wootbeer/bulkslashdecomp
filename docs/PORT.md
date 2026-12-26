@@ -28,11 +28,15 @@ Keys: arrows, Enter (Start), Z X C (A B C), A S D (X Y Z), Q W (L R); F11: full 
 - `src/render.c` and `shaders/` draw: VDP1's quads at the window's size, then VDP2's screens in one pass.
   After changing a shader run `python port/tools/compile_shaders.py`.
 
+- `src/sound.c` gives the game's commands to Sega's sound driver, which runs from the player's disc on a 68000
+  (`src/m68k.c`) with the sound chip in `src/scsp.c`. The voices (`PCM_`) are played by `sound.c` itself.
+  `tests/m68k.py` compares the 68000 with Musashi. `--wav FILE` records what is played.
+
 ## State
 - [x] Title, menu, stage select, briefing, demos; stages 1 to 3 start and can be played
 - [ ] Stages 4 to 7, bosses, ending, ranking: not tried yet
 - [ ] Saves: written, not tried yet
-- [ ] Sound effects, songs and voices (CD music is there, not listened to yet)
+- [x] Sound effects, songs, voices and CD music (measured, not compared with a real Saturn by ear)
 - [ ] Films
 - [ ] The English version, and `.chd` images
 - [ ] Windows, Steam Deck, Android

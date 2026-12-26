@@ -7,6 +7,7 @@ static struct {
     int file;                   /* + 1; 0: free */
     u32 place;                  /* sectors */
     u32 bytes;                  /* of the last read */
+    u32 ahead;                  /* sectors the CD was told to read that weren't fetched yet */
 } handles[HANDLES];
 static u32 music_file;
 
@@ -59,7 +60,7 @@ u32 GFS_Open(u32 id)
     for (i = 0; i < HANDLES; i++)
         if (!handles[i].file) {
             handles[i].file = (int)id + 1;
-            handles[i].place = handles[i].bytes = 0;
+            handles[i].place = handles[i].bytes = handles[i].ahead = 0;
             return i + 1;
         }
     return 0;
@@ -104,11 +105,19 @@ u32 GFS_Fread(u32 gfs, u32 sectors, u32 to, u32 size)
     if (size > sectors * SECTOR)
         size = sectors * SECTOR;
     n = read_file(&disc_files[f], handles[gfs - 1].place, to, size);
-    handles[gfs - 1].place += (n + SECTOR - 1) / SECTOR;
+    sectors = (n + SECTOR - 1) / SECTOR;
+    handles[gfs - 1].place += sectors;
+    handles[gfs - 1].ahead -= sectors < handles[gfs - 1].ahead ? sectors : handles[gfs - 1].ahead;
     return handles[gfs - 1].bytes = n;
 }
 
-u32 GFS_NwCdRead(u32 gfs, u32 sectors) { (void)gfs; (void)sectors; return 0; }
+u32 GFS_NwCdRead(u32 gfs, u32 sectors)
+{
+    if (file_of(gfs) < 0)
+        return (u32)-1;
+    handles[gfs - 1].ahead = sectors;
+    return 0;
+}
 
 u32 GFS_NwFread(u32 gfs, u32 sectors, u32 to, u32 size)
 {
@@ -122,13 +131,19 @@ u32 GFS_NwFread(u32 gfs, u32 sectors, u32 to, u32 size)
     return (s32)GFS_Fread(gfs, sectors, to, size) < 0 ? (u32)-1 : 0;
 }
 
-u32 GFS_NwStop(u32 gfs) { return file_of(gfs) < 0 ? 0 : handles[gfs - 1].place; }
+u32 GFS_NwStop(u32 gfs)
+{
+    if (file_of(gfs) < 0)
+        return 0;
+    handles[gfs - 1].ahead = 0;
+    return handles[gfs - 1].place;
+}
 u32 GFS_NwExecOne(u32 gfs) { (void)gfs; return 0; }
 
-/* what it is doing: 0, nothing any more */
+/* what it is doing: 0, nothing any more; 1, the CD still reads */
 u32 GFS_NwGetStat(u32 gfs, u32 mode, u32 bytes)
 {
-    w32u(mode, 0);
+    w32u(mode, file_of(gfs) >= 0 && handles[gfs - 1].ahead);
     w32u(bytes, file_of(gfs) < 0 ? 0 : handles[gfs - 1].bytes);
     return 0;
 }
