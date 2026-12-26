@@ -17,7 +17,7 @@
 - [x] The compiler: Cygnus 2.7-96Q3, with `-m2` and `-O` (see [NOTES.md](NOTES.md))
 - [x] A tool that compiles C and compares it with the original, routine by routine (`tools/cmatch.py`)
 - [x] All of the game's own routines (`tools/left.py` counts them). Sega's libraries stay assembly: the port replaces them
-- [ ] A copy for history, before any modern feature: branch `original-named`
+- [x] A copy for history, before any modern feature: branch `original-named`
 
 ## 4. The port
 SDL3, CMake; Windows, Linux, Steam Deck, Android. The original's look and play by default.
