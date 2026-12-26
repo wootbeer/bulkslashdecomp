@@ -50,7 +50,7 @@ void settings_read(void)
 {
     char path[1024], *text;
 
-    settings = modern;
+    settings = as_on_the_saturn;
     path_of(path, sizeof path);
     text = SDL_LoadFile(path, NULL);
     settings_set(text);

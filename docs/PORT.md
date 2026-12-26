@@ -35,7 +35,8 @@ F1 or the pad's Back button opens the settings; they are kept in `settings.txt` 
 - `src/movie.c` plays the films with the decoder in `src/cinepak.c`. `tests/film.py` compares it with ffmpeg's.
 
 ## Modern features
-All are on at first, except smooth textures. "Everything as on the Saturn" in the settings, or `--original`, turns them off.
+All are off at first. "Everything modern" in the settings, or `--modern`, turns them on, except smooth textures, which are
+a matter of taste; "Everything as on the Saturn", or `--original`, turns them off again.
 
 - **Wide picture** (`src/wide.c`): a stage fills the window up to 64:27; menus, films and briefings stay 4:3. The panels
   stand at the sides, and come to the middle while something lies across the places where their picture is cut.

@@ -24,7 +24,7 @@ SDL3, CMake; Windows, Linux, Steam Deck, Android. The original's look and play b
 - [x] What replaces SGL, VDP1, VDP2 and the CD (see [PORT.md](PORT.md))
 - [x] Sound effects, songs and voices
 - [x] Films
-- [ ] Modern features, off by default
+- [x] Modern features, off by default: wide picture, smooth motion, view distance, smooth edges; more to come
 
 [SaturnRecomp](https://github.com/sonsegajp/SaturnRecomp), a Saturn runtime, can be read for how the hardware behaves
 (its `docs/HARDWARE.md`). It has no license, so none of its code can go in here.
