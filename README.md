@@ -17,7 +17,7 @@ There is nothing to download yet, only to build. What is left is in [docs/PLAN.m
 - [x] The port: all seven stages from the title to the ending, with sound and films, and modern graphics and sound that are
       off at first (see [docs/PORT.md](docs/PORT.md))
 - [x] It plays the Japanese disc and the English patch, as `.chd`, `.cue`, `.bin` or `.iso`; keys, mouse and pad can be chosen
-- [ ] A Windows build
+- [x] It runs on Linux and Windows; the Windows program was tried under Wine only
 
 ## Game Files
 Put your disc image in `gamefiles/`: `.chd`, `.bin` (track 1) or `.iso`. The project is made from the original Japanese disc;

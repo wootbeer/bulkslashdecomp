@@ -10,11 +10,19 @@ python port/tools/translate.py
 cmake -S port -B build/port
 cmake --build build/port --config Release
 ```
-CMake uses an installed SDL3, or fetches 3.2.20. So far this was only built and run on Linux.
+CMake uses an installed SDL3, or fetches 3.2.20. The Windows program is made on Linux with MinGW:
+```
+cmake -S port -B build/win -DCMAKE_TOOLCHAIN_FILE=port/mingw.cmake
+cmake --build build/win
+```
+It is a single `bulkslash.exe` without a console window, that needs nothing but a graphics driver with Vulkan. The code is
+meant to build with Visual Studio too, but that wasn't tried.
 
 ## Running
 `bulkslash DISC.chd` (or .cue, .bin, .iso), Japanese or with the English patch 1.001: the same program plays both. With a
 `.bin` alone there is no CD music: name the `.cue`.
+Without a name, it asks for the image and remembers it; drop another one on the program to change it. Saves, settings and
+`disc.txt` are in `%APPDATA%\Bulk Slash` on Windows, `~/.local/share/Bulk Slash` on Linux.
 
 Keys at first: arrows, Enter (Start), Z X C (A B C), A S D (X Y Z), Q W (L R); F11: full screen. Pads work too. All can be
 changed on the settings' page BUTTONS: each button of the Saturn's pad takes two keys, mouse buttons (with those at its
@@ -100,7 +108,9 @@ In the pilot build, `--hash N` prints a sum of the game's variables every N fram
 - [x] Films: every picture is the same as ffmpeg's, sound and length are right
 - [x] The English version: menus, all four controller types, briefings, saves, all seven stages won, staff roll
 - [x] `.chd` images: LZMA, deflate, FLAC (all that `chdman` makes at first; not Zstandard)
-- [ ] Windows, Steam Deck, Android
+- [x] Windows, 64 bits. Under Wine all seven stages, pictures, sound, films and saves are the same as on Linux, byte for
+      byte. Not tried yet: a real Windows with a real graphics card and pad
+- [ ] Steam Deck, Android
 - [x] The modern features above, and a settings menu. Not tried yet: a real graphics card's speed, monitors over 60 Hz
 - [x] Choosing keys, mouse and pad buttons; rumble. Tried with a made-up pad, not with a real one
 

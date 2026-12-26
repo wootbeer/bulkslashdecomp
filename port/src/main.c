@@ -6,6 +6,10 @@
 #include "input.h"
 #include "english.h"
 #include <SDL3/SDL_main.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include "../gen/addresses.h"
 
 enum { RIGHT = 0x8000, LEFT = 0x4000, DOWN = 0x2000, UP = 0x1000, START = 0x0800, A = 0x0400, C = 0x0200, B = 0x0100,
@@ -17,6 +21,7 @@ static int menu_at_end;
 static int was_menu;                        /* the button that closed it is not for the game */
 static float shot_part = 1;                 /* and it is only so far on the way from the frame before */
 static char *folder;
+static int no_window;
 static Uint64 next_frame;                   /* nanoseconds */
 static int shown, last = -1, hurry;         /* hurry: without waiting */
 static const char *script;                  /* FRAME:BUTTONS,... presses them for 4 frames, for tests */
@@ -40,7 +45,7 @@ void fail(const char *format, ...)
     SDL_vsnprintf(text, sizeof text, format, args);
     va_end(args);
     fprintf(stderr, "bulkslash: %s\n", text);
-    if (window)
+    if (!no_window)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Bulk Slash", text, window);
     exit(1);
 }
@@ -290,12 +295,92 @@ static void load_main(void)
         w32u(HOST_CALLS + 0x800 + i * 4, HOST_CALLS + (HOST_BUP_INIT + i) * 4);
 }
 
+/* ---- which disc ---- */
+
+static void disc_kept(char *path, size_t size) { SDL_snprintf(path, size, "%sdisc.txt", save_folder()); }
+
+static void SDLCALL disc_chosen(void *to, const char *const *files, int filter)
+{
+    static char path[4096];                             /* to: SDL_AtomicInt: 1 a disc, 2 none, 3 it can't ask */
+
+    (void)filter;
+    if (files && files[0])
+        SDL_strlcpy(path, files[0], sizeof path);
+    else
+        path[0] = 0;
+    SDL_SetPointerProperty(SDL_GetGlobalProperties(), "bulkslash.disc", path);
+    SDL_SetAtomicInt(to, !files ? 3 : files[0] ? 1 : 2);
+}
+
+/* The system's own window for choosing a file; NULL: none was */
+static const char *ask_for_disc(void)
+{
+    static const SDL_DialogFileFilter kinds[] = { { "Disc images", "chd;cue;iso;bin" }, { "All files", "*" } };
+    SDL_AtomicInt answer;
+    int a;
+
+    SDL_SetAtomicInt(&answer, 0);
+    SDL_ShowOpenFileDialog(disc_chosen, &answer, NULL, kinds, SDL_arraysize(kinds), NULL, false);
+    while (!(a = SDL_GetAtomicInt(&answer))) {
+        SDL_PumpEvents();
+        SDL_Delay(10);
+    }
+    if (a == 3)
+        fail("Which disc? Name the image of your Bulk Slash disc: bulkslash DISC.chd");
+    return a == 1 ? SDL_GetPointerProperty(SDL_GetGlobalProperties(), "bulkslash.disc", NULL) : NULL;
+}
+
+/* The one that is named, or that of the last time; else the player is asked, until it is right. 0: they don't want to */
+static int find_disc(const char *disc)
+{
+    char path[1024], why[1200], *before = NULL;
+
+    disc_kept(path, sizeof path);
+    if (!disc && !no_window) {
+        before = SDL_LoadFile(path, NULL);
+        if (before && disc_open(before, why, sizeof why)) {
+            SDL_free(before);
+            return 1;
+        }
+        SDL_free(before);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Bulk Slash", "Please choose the image of your Bulk Slash disc: "
+            "Japanese or English, .chd, .cue, .iso or .bin.\n\nIt is remembered. To change it later, drop another one on "
+            "this program.", NULL);
+        disc = ask_for_disc();
+        if (!disc)
+            return 0;
+        while (!disc_open(disc, why, sizeof why)) {
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Bulk Slash", why, NULL);
+            disc = ask_for_disc();
+            if (!disc)
+                return 0;
+        }
+    } else if (!disc)
+        fail("Which disc? bulkslash DISC.chd");
+    else if (!disc_open(disc, why, sizeof why))
+        fail("%s", why);
+    if (!no_window) {
+        const int whole = disc[0] == '/' || disc[0] == '\\' || (disc[0] && disc[1] == ':');
+        char *here = whole ? NULL : SDL_GetCurrentDirectory();
+        char all[4096];
+        SDL_snprintf(all, sizeof all, "%s%s", here ? here : "", disc);
+        SDL_SaveFile(path, all, SDL_strlen(all));
+        SDL_free(here);
+    }
+    return 1;
+}
+
 int main(int count, char **args)
 {
     const char *disc = NULL;
-    char why[1200];
-    int i, no_window = 0, scale = 3, original = 0, wide = 0, high = 0, sized = 0;
+    int i, scale = 3, original = 0, wide = 0, high = 0, sized = 0;
 
+#ifdef _WIN32
+    if (!GetStdHandle(STD_OUTPUT_HANDLE) && AttachConsole(ATTACH_PARENT_PROCESS)) {     /* started from a command line */
+        freopen("CONOUT$", "w", stdout);
+        freopen("CONOUT$", "w", stderr);
+    }
+#endif
     for (i = 1; i < count; i++) {
         no_window |= !strcmp(args[i], "--no-window");
         original |= !strcmp(args[i], "--original");
@@ -351,7 +436,7 @@ int main(int count, char **args)
         else if (!strcmp(a, "--keys"))
             script = next, i++;
         else if (a[0] == '-') {
-            printf("bulkslash [--original | --modern] [--set 'NAME VALUE'] [--scale N | --size 1280x720] DISC.cue|.bin|.iso\n"
+            printf("bulkslash [--original | --modern] [--set 'NAME VALUE'] [--scale N | --size 1280x720] [DISC.chd|.cue|.bin|.iso]\n"
                    "for tests: [--no-window] [--fast] [--frames N] [--shot FILE.bmp] [--part 0.5] [--menu] [--wav FILE.wav]\n"
                    "           [--keys FRAME:sabcxyzlr^v<>,...]\n");
             return a[1] != 'h' && strcmp(a, "--help");
@@ -365,10 +450,10 @@ int main(int count, char **args)
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO))
             fail("SDL can't start: %s", SDL_GetError());
     }
-    if (!disc)
-        fail("Which disc? Drop the image of your Bulk Slash disc on this program, or name it: bulkslash DISC.cue");
-    if (!disc_open(disc, why, sizeof why))
-        fail("%s", why);
+    if (!find_disc(disc)) {
+        SDL_Quit();
+        return 0;
+    }
     if (!no_window && !wide && !sized) {                     /* as it was left */
         wide = settings.window_width;
         high = settings.window_height;
