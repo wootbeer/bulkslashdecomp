@@ -10,6 +10,17 @@ extern s32 draw_kanji_text(), slDynamicFrame(), slLocate(), slScrAutoDisp(), all
 extern void put_kanji(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slColOffsetA(), slColOffsetOn(), slMapNbg0(), slMapNbg1(), slPageNbg0();
 extern void slPageNbg1(), slPlaneNbg0(), slPlaneNbg1(), slPriority(), slScrTransparent(), slSetScrTVMode(), slSynch(), slTVOff(), slTVOn();
 extern void slVRAMMode();
+extern void error_loop();
+
+void error_main(void)
+{
+    error_loop();
+}
+
+void error_main_2(void)
+{
+    error_loop();
+}
 
 void init_error_screen(void)
 {

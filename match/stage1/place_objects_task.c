@@ -39,6 +39,3 @@ void place_objects_task(void)
             }
     }
 }
-
-
-

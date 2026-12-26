@@ -83,6 +83,3 @@ void find_radar_dots(void)
         }
     }
 }
-
-
-

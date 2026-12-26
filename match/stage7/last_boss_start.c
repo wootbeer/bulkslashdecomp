@@ -154,4 +154,3 @@ void last_boss_start(s8 object)
         targets[part].on = 0;
     object_destroyed[255] = 0;
 }
-

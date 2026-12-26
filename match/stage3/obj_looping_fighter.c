@@ -19,76 +19,73 @@ extern s32 slPopMatrix();
 extern s32 slPushUnitMatrix();
 extern s32 slRandom();
 
-void obj_looping_fighter(s8 a0)
+void obj_looping_fighter(s8 object)
 {
-    Vector local;
-    u8 local12[24];
-    s16 local36[2];
+    Vector place;
+    Vector target, unused;
+    s16 angles[2];
 
-    if (objects[a0].flags > 0) {
-        objects[a0].flags |= -0x7CC0;
-        objects[a0].hit_by |= -32640;
-        objects[a0].shape = 0;
-        objects[a0].radius = 16;
-        objects[a0].turn_order = 7;
-        objects[a0].model = 71;
-        objects[a0].points = 10;
-        objects[a0].life = 8;
-        if (objects[a0].argument < 0)
-            objects[a0].position.y = -0x2000000 - (slRandom() & 511) * 0x10000;
-        get_angles_to_player(&objects[a0].position, local36);
-        objects[a0].angle.y = local36[0];
-        objects[a0].work[0] = 48;
-        objects[a0].work[1] = 32;
+    if (objects[object].flags > 0) {
+        objects[object].flags |= -0x7CC0;
+        objects[object].hit_by |= -32640;
+        objects[object].shape = 0;
+        objects[object].radius = 16;
+        objects[object].turn_order = 7;
+        objects[object].model = 71;
+        objects[object].points = 10;
+        objects[object].life = 8;
+        if (objects[object].argument < 0)
+            objects[object].position.y = -0x2000000 - (slRandom() & 511) * 0x10000;
+        get_angles_to_player(&objects[object].position, angles);
+        objects[object].angle.y = angles[0];
+        objects[object].work[0] = 48;
+        objects[object].work[1] = 32;
     } else {
-        if (check_far(&objects[a0].position) < 0 && objects[a0].age > 32)
-            free_object_parts(a0);
-        switch (objects[a0].step) {
+        if (check_far(&objects[object].position) < 0 && objects[object].age > 32)
+            free_object_parts(object);
+        switch (objects[object].step) {
         case 0:
-            objects[a0].work[0]--;
-            if (!objects[a0].work[0])
-                objects[a0].step++;
+            objects[object].work[0]--;
+            if (!objects[object].work[0])
+                objects[object].step++;
             break;
         case 1:
-            if (objects[a0].work[1] > 0)
-                objects[a0].work[1]--;
-            objects[a0].angle.z += 1024;
-            if ((u16)objects[a0].angle.z == 0x8000) {
-                objects[a0].step++;
+            if (objects[object].work[1] > 0)
+                objects[object].work[1]--;
+            objects[object].angle.z += 1024;
+            if ((u16)objects[object].angle.z == 0x8000) {
+                objects[object].step++;
                 if (slRandom() < (strength >> 1) + 0x3000) {
                     slPushUnitMatrix();
-                    slLoadTranslate(objects[a0].position.x, objects[a0].position.y, objects[a0].position.z);
-                    rotate_matrix(objects[a0].turn_order, &objects[a0].angle);
-                    slCalcPoint(-0x120000, 0, 0, &local);
+                    slLoadTranslate(objects[object].position.x, objects[object].position.y, objects[object].position.z);
+                    rotate_matrix(objects[object].turn_order, &objects[object].angle);
+                    slCalcPoint(-0x120000, 0, 0, &place);
                     slPopMatrix();
-                    aim_at_ship_or_player(&objects[a0].position, local12);
-                    angles_between(&objects[a0].position, local12, local36);
-                    shoot_if_seen(a0, 3, &local, 0x8014, local36[0], local36[1]);
+                    aim_at_ship_or_player(&objects[object].position, &target);
+                    angles_between(&objects[object].position, &target, angles);
+                    shoot_if_seen(object, 3, &place, 0x8014, angles[0], angles[1]);
                 }
             }
             break;
         case 2:
-            if (objects[a0].work[1] <= 31)
-                objects[a0].work[1]++;
+            if (objects[object].work[1] <= 31)
+                objects[object].work[1]++;
             break;
         }
-        angles_to_vector(objects[a0].angle.y, objects[a0].angle.z, objects[a0].work[1] * 0x8000, &objects[a0].speed);
-        objects[a0].speed.y = 0;
-        objects[a0].position.x += objects[a0].speed.x;
-        objects[a0].position.y += objects[a0].speed.y;
-        objects[a0].position.z += objects[a0].speed.z;
-        if (!objects[a0].life || check_map(&objects[a0].position)) {
-            local.z = 0;
-            local.y = 0;
-            local.x = 0;
-            angles_between(&local, &objects[a0].speed, objects[a0].work);
-            objects[a0].work[1] = -0x1000;
-            objects[a0].work[2] = 32;
-            objects[a0].argument = 0x1001;
-            explode_object(a0);
+        angles_to_vector(objects[object].angle.y, objects[object].angle.z, objects[object].work[1] * 0x8000, &objects[object].speed);
+        objects[object].speed.y = 0;
+        objects[object].position.x += objects[object].speed.x;
+        objects[object].position.y += objects[object].speed.y;
+        objects[object].position.z += objects[object].speed.z;
+        if (!objects[object].life || check_map(&objects[object].position)) {
+            place.z = 0;
+            place.y = 0;
+            place.x = 0;
+            angles_between(&place, &objects[object].speed, objects[object].work);
+            objects[object].work[1] = -0x1000;
+            objects[object].work[2] = 32;
+            objects[object].argument = 0x1001;
+            explode_object(object);
         }
     }
 }
-
-
-

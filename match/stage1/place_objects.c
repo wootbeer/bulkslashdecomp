@@ -35,6 +35,3 @@ for (; i < placing->first[at + 1]; i++) {
         }
     }
 }
-
-
-

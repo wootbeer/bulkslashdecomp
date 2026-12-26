@@ -11,30 +11,27 @@ extern s32 text_locate();
 
 void draw_game_over(void)
 {
-    s16 v69;
-    struct { s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } local;
-    s8 local12[5] = "GAME";
-    s8 local20[5] = "OVER";
+    s16 height;
+    Box box;
+    s8 first[5] = "GAME";
+    s8 second[5] = "OVER";
 
     message_frames = 16;
     message_wait = 64;
-    local.f0 = 7;
-    local.f2 = 11;
-    local.f4 = 12;
-    local.f6 = 3;
-    local.f8 = message_characters;
-    draw_letters(local12, message_characters, 12);
-    fly_in_text(*(Block12 *)&local, 3, 5, 0);
-    local.f0 = 20;
-    local.f2 = 11;
-    local.f4 = 12;
-    local.f6 = 3;
-    local.f8 = message_characters;
-    draw_letters(local20, message_characters, 12);
-    fly_in_text(*(Block12 *)&local, 2, 5, 0);
-    v69 = local.f6;
-    fill_text(text_locate(0, (u8)local.f2), v69, 40, 0);
+    box.x = 7;
+    box.y = 11;
+    box.width = 12;
+    box.height = 3;
+    box.text = message_characters;
+    draw_letters(first, message_characters, 12);
+    fly_in_text(box, 3, 5, 0);
+    box.x = 20;
+    box.y = 11;
+    box.width = 12;
+    box.height = 3;
+    box.text = message_characters;
+    draw_letters(second, message_characters, 12);
+    fly_in_text(box, 2, 5, 0);
+    height = box.height;
+    fill_text(text_locate(0, (u8)box.y), height, 40, 0);
 }
-
-
-

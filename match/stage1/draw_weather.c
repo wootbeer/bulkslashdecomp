@@ -44,6 +44,3 @@ void draw_weather(void)
         }
     slPopMatrix();
 }
-
-
-

@@ -13,9 +13,14 @@ extern Player player;
 extern s8 object_destroyed[];
 extern Camera cameras[4];
 extern Bonus bonus;
-extern void slBack1ColSet(), start_masked_color_fade(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
+extern void stage_loop(), slBack1ColSet(), start_masked_color_fade(), slLoadTranslate(), slRotY(), slRotZ(), slDMACopy(), slDMAWait();
 extern s32 start_color_fade(), stop_color_fade(), new_object(), slCalcPoint(), slPopMatrix(), slPushUnitMatrix(), slDispSprite(), fill_text();
 extern s32 say_line(), slLocate(), text_locate(), draw_score(), put_picture(), sound_play();
+
+void stage_main(void)
+{
+    stage_loop();
+}
 
 void fade_far_sprites(void)
 {
@@ -261,7 +266,7 @@ s32 continue_task(pad)
         if (continue_step[1] >= 0) {
             message_wanted = 8;
             if (continue_step[1] & 1)
-                say_line(7, *((s32 *)((u8 *)values + (continue_step[1] & 14) * 2)));
+                say_line(7, values[(continue_step[1] & 14) / 2]);
         } else {
             message_wanted = 9;
             continue_step[0] = -1;

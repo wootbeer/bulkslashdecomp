@@ -52,5 +52,3 @@ void boss_7_3_animate(s8 object)
         }
     }
 }
-
-

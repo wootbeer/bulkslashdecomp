@@ -60,6 +60,3 @@ void obj_boss4_six_way_gun(s8 object)
         }
     }
 }
-
-
-

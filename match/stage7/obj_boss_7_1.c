@@ -222,5 +222,3 @@ void obj_boss_7_1(u8 object)
     objects[object].work[12] = boss_7_check_part(object, objects[object].work[12]);
     objects[object].work[13] = boss_7_check_part(object, objects[object].work[13]);
 }
-
-

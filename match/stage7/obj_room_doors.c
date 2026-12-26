@@ -147,4 +147,3 @@ void obj_room_doors(u8 object)
             objects[part].hidden = 0;
     }
 }
-

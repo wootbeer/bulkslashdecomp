@@ -5,11 +5,11 @@ typedef struct { s16 step, frames, wait, rank; } Result;
 extern u8 VDP2_VRAM[];
 extern s32 VDP2_SCXIN0, VDP2_SCYIN0, best_score;
 extern s16 ranking_result, ranking_time_left, menu_frames;
-extern Result menu_state;
+extern RankingMenu menu_state;
 extern s32 clear_screens(), color_fade_task(), send_palettes(), slScrAutoDisp(), start_color_fade(), slLocate(), sound_play(), menu_frame();
 extern s32 show_prize(), soft_reset_asked(), start_color_offset_fade();
-extern void draw_result_frame(), free(), slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slScrTransparent();
-extern void slSetScrTVMode(), slSynch(), slTVOff(), slVRAMMode(), end_result(), slTVOn();
+extern void draw_result_frame(), slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slScrTransparent(), slSetScrTVMode();
+extern void slSynch(), slTVOff(), slVRAMMode(), slTVOn();
 
 void init_result(void)
 {
@@ -38,9 +38,9 @@ void init_result(void)
     VDP2_SCXIN0 = (VDP2_SCYIN0 = 0);
     ranking_result = 0;
     ranking_time_left = 3600;
-    *((s16 *)free) = 0;
-    *((s16 *)((u8 *)free + 2)) = 128;
-    *((s16 *)((u8 *)free + 6)) = 0;
+    menu_state.choice = 0;
+    menu_state.before = 128;
+    menu_state.unknown_6 = 0;
     draw_result_frame();
     slScrAutoDisp(1);
 }
@@ -169,31 +169,39 @@ void result_step(void)
 
     if (menu_frames & 1)
         return;
-    switch (menu_state.step) {
+    switch ((*((Result *)(&menu_state))).step) {
     case 0:
-        points = (u32)(best_score * (128 - menu_state.frames)) >> 7;
+        points = (u32)(best_score * (128 - (*((Result *)(&menu_state))).frames)) >> 7;
         draw_result_gauge(points);
         draw_result_score(points, slLocate(8, 8));
         sound_play(0);
-        if (--menu_state.frames < 0) {
-            menu_state.step++;
-            menu_state.frames = 32;
-            menu_state.wait = 32;
-            menu_state.rank = (u32)best_score / 100000;
-            if (menu_state.rank > 3)
-                menu_state.rank = 3;
+        if (--(*((Result *)(&menu_state))).frames < 0) {
+            (*((Result *)(&menu_state))).step++;
+            (*((Result *)(&menu_state))).frames = 32;
+            (*((Result *)(&menu_state))).wait = 32;
+            (*((Result *)(&menu_state))).rank = (u32)best_score / 100000;
+            if ((*((Result *)(&menu_state))).rank > 3)
+                (*((Result *)(&menu_state))).rank = 3;
         }
         break;
     case 1:
-        if (menu_state.rank && menu_state.frames) {
-            if (!(--menu_state.frames)) {
-                draw_result_rank((s16)(menu_state.rank - 1));
+        if ((*((Result *)(&menu_state))).rank && (*((Result *)(&menu_state))).frames) {
+            if (!(--(*((Result *)(&menu_state))).frames)) {
+                draw_result_rank((s16)((*((Result *)(&menu_state))).rank - 1));
                 sound_play(24);
             }
-        } else if (!(--menu_state.wait))
+        } else if (!(--(*((Result *)(&menu_state))).wait))
             ranking_result = 1;
         break;
     }
+}
+
+void end_result(void)
+{
+    s32 i;
+
+    for (i = 0; i < 32; i++)
+        menu_frame();
 }
 
 void show_result(void)

@@ -2766,7 +2766,6 @@
 06094000 models                 ; by number
 060941B8 ribbon_model
 060941D8 light_pillar_model
-060941FC boss6_trail_models
 060B4260 radar_colors
 060B4700 speed_bar_off
 060B5000 speed_bar_on
@@ -3099,6 +3098,7 @@
 060941B8 ribbon_model
 
 [stage6]
+060941FC boss6_trail_models
 06026000 stage_main
 
 # --- stages 6 and 7, the menus and the ending
@@ -3414,6 +3414,8 @@
 06028414 navigator_words_6
 
 [ranking]
+0602728C bvd_file_name          ; "BVD.BIN"
+06014F7C menu_state             ; the menus' state: each menu has its own struct here
 06026000 ranking_main
 06026018 ranking_loop           ; result and picture after the last stage, the name, then the ranking
 06039E04 ranking_result         ; 1 go on, -1 leave
@@ -3478,7 +3480,6 @@
 0602A220 slColorCalcOn
 
 # --- variables and tables, from the C
-06014F7C menu_state
 06014F7E menu_frames_left
 
 [error]

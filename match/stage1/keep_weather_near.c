@@ -1,16 +1,13 @@
 /* by itself: its declarations differ from the others' */
 #include "stage.h"
 extern WeatherAxes weather[];
-void keep_weather_near(s32 a0, FIXED *a1)
+void keep_weather_near(s32 drop, FIXED *middle)
 {
-    s32 i, v;
+    s32 i, near;
 
     for (i = 0; i <= 2; i++) {
-        v = weather[a0].position[i] - a1[i] + 0x1000000;
-        v &= 0x1FFFFFF;
-        weather[a0].position[i] = v + a1[i] - 0x1000000;
+        near = weather[drop].position[i] - middle[i] + 0x1000000;
+        near &= 0x1FFFFFF;
+        weather[drop].position[i] = near + middle[i] - 0x1000000;
     }
 }
-
-
-

@@ -328,8 +328,7 @@ s32 player_speed_burst(place, value2, place2)
     s32 value2;
     Vector *place2;
 {
-    struct 
-{ s32 f0; s32 f4; s32 f8; s16 f12; s16 f14; s16 f16; } value3;
+    struct { s32 f0; s32 f4; s32 f8; s16 f12; s16 f14; s16 f16; } value3;
     s16 values[2];
     s32 distance2, value;
     s16 shot;
@@ -998,8 +997,7 @@ void draw_player(void)
 void player_panel_task(void)
 {
     u8 values[32];
-    struct 
-{ s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; u8 pad1[2]; s32 f12; } values2;
+    struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; u8 pad1[2]; s32 f12; } values2;
     s32 x, z2, z3, charge2, most;
 
     memcpy(values, player_panel_texts, 32);
@@ -1078,6 +1076,6 @@ s32 get_chain_points(s32 count)
     values[6] = 200;
     values[7] = 300;
     if (count <= 7)
-        return *((s32 *)((u8 *)values + count * 4));
+        return values[count];
     return (count - 7) * 500;
 }

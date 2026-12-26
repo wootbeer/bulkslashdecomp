@@ -61,5 +61,3 @@ s32 move_player_inside(Vector *from, Vector *to)
         down = up;
     return down;
 }
-
-

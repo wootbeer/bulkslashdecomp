@@ -8,18 +8,23 @@ extern s32 movie_picture_bytes, stream_group, BIOS_EXIT_TO_CDPLAYER[], cpkstm_se
 extern s32 cpk_hn_next, cpkd_sys[], stm_mng_ptr;
 extern s16 movie_sprite[];
 extern u16 pad_new;
-extern void CPK_CompleteDisp(), CPK_DestroyStmMovie(), CPK_Start(), CPK_Task(), DMA_ScuMemCopy(), STM_Reset(), close_movie(), init_cinepak();
-extern void init_movie_files(), movie_vblank(), slInitSynch(), slIntFunction(), slSetSprite(), slSynch(), slTVOff(), slTVOn(), slDispHex();
-extern void slPrint(), STM_SetErrFunc(), CPK_SetErrFunc(), CPK_SetColor(), CPK_SetDecodeAddr(), CPK_SetStartTrgSize(), set_movie_sprite();
-extern void CPK_MeSetErrCode(), CPK_MeGetWrite(), CPK_MeSetTrModePcm(), CPK_MeTask(), cpkstm_loadBuf(), CPKD_SetPrintAddr();
-extern void cpk_CallProcessCopyCodebook(), cpk_CallProcessDecode(), cpk_CallProcessMakeCodebook(), cpk_CallProcessSeeThrough(), STL_GetPlayArea();
-extern void STMERR_Exec(), STMERR_SetFunc(), CDC_ClrHirqReq();
+extern void play_movie(), CPK_CompleteDisp(), CPK_DestroyStmMovie(), CPK_Start(), CPK_Task(), DMA_ScuMemCopy(), STM_Reset(), close_movie();
+extern void init_cinepak(), init_movie_files(), movie_vblank(), slInitSynch(), slIntFunction(), slSetSprite(), slSynch(), slTVOff(), slTVOn();
+extern void slDispHex(), slPrint(), STM_SetErrFunc(), STM_Close(), CPK_VblIn(), CPK_SetErrFunc(), CPK_SetColor(), CPK_SetDecodeAddr();
+extern void CPK_SetStartTrgSize(), set_movie_sprite(), CPK_MeSetErrCode(), CPK_MeGetWrite(), CPK_MeSetTrModePcm(), CPK_MeTask(), cpkstm_loadBuf();
+extern void CPKD_SetPrintAddr(), cpk_CallProcessCopyCodebook(), cpk_CallProcessDecode(), cpk_CallProcessMakeCodebook();
+extern void cpk_CallProcessSeeThrough(), STL_GetPlayArea(), STMERR_Exec(), STMERR_SetFunc(), CDC_ClrHirqReq();
 extern s32 CPK_GetPlayStatus(), CPK_IsDispTime(), SND_SetTlVl(), clear_color_offset_fades(), color_fade_task(), create_movie(), install_vblank();
 extern s32 open_movie(), read_pad(), slScrAutoDisp(), soft_reset_asked(), start_color_offset_fade(), slLocate(), STM_Init(), STM_OpenGrp();
 extern s32 STM_SetExecGrp(), STM_SetLoop(), GFS_NameToId(), STM_OpenFid(), CPK_Init(), CPK_CreateStmMovie(), CPK_GetHeader(), CPK_PreloadHeader();
 extern s32 CPK_MePause(), CPK_MeGetPara(), CPK_MeGetStatus(), CPK_MeGetHeader(), CPK_MeGetStockSize(), CPK_MeGetStockTime(), strncpy();
 extern s32 STMERR_CheckFatalErr(), STL_CsctGetFreeSctnum(), STL_CsctGetSctNum(), STM_ExecServer(), STM_NwSetExecGrp(), GFS_Seek(), GFCD_Play();
 extern s32 CDC_GetHirqReq();
+
+void movie_main(void)
+{
+    play_movie();
+}
 
 void play_movie(void)
 {
@@ -150,6 +155,16 @@ s32 open_movie(char *name)
     file = GFS_NameToId(name);
     range[0] = (range[1] = (range[2] = (range[3] = (range[4] = (range[5] = -1)))));
     return STM_OpenFid(stream_group, file, range, 0);
+}
+
+void close_movie(s32 stream)
+{
+    STM_Close(stream);
+}
+
+void movie_vblank(void)
+{
+    CPK_VblIn();
 }
 
 void movie_error(void)
@@ -464,13 +479,12 @@ void stm_resetAcp(s32 *group)
 
 s32 STL_Recover(s32 *pickup_user)
 {
-    struct 
-{ s32 f0; u8 pad0[4]; s32 f8; u8 pad1[4]; s8 f16; } values;
+    struct { s32 start_type; u8 pad0[4]; s32 end_type; u8 pad1[4]; s8 play_mode; } values;
     s32 result;
 
-    values.f0 = 3;
-    values.f8 = 3;
-    values.f16 = -1;
+    values.start_type = 3;
+    values.end_type = 3;
+    values.play_mode = -1;
     if (!GFCD_Play(&values, pickup_user[13]))
         result = 0;
     else

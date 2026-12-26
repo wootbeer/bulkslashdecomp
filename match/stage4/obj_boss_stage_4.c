@@ -757,5 +757,3 @@ void obj_boss_stage_4(s8 object)
         }
     }
 }
-
-

@@ -105,6 +105,3 @@ void radar_task(void)
         target = -1;
     target_asked = 0;
 }
-
-
-

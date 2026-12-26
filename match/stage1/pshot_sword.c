@@ -276,7 +276,3 @@ void pshot_sword(s8 n)
             player_shots[n].more_work[2] = 256;
     }
 }
-
-
-
-

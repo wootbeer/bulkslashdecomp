@@ -7,21 +7,21 @@ extern s16 bonus_on;
 extern s16 player_energy;
 extern s32 time_left;
 extern Bonus bonus;
-void init_bonus(s32 a0)
+void init_bonus(s32 kind)
 {
     s32 time, minutes, points;
-    if (!a0) {
+    if (!kind) {
         bonus_step[0] = bonus_on = 0;
         bonus.step = 0;
         bonus.unknown_2 = bonus.count = 0;
         bonus.energy = 0;
-        bonus.total = a0;
-        bonus.energy_points = a0;
-        bonus.time_points = a0;
-        bonus.time_left = a0;
+        bonus.total = kind;
+        bonus.energy_points = kind;
+        bonus.time_points = kind;
+        bonus.time_left = kind;
     } else {
         bonus_step[0] = 1;
-        if (a0 > 1)
+        if (kind > 1)
             bonus_on = 1;
         bonus.step = -0x8000;
         bonus.unknown_2 = 0;
@@ -38,7 +38,3 @@ void init_bonus(s32 a0)
         bonus.total = bonus.energy_points + bonus.time_points;
     }
 }
-
-
-
-

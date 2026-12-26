@@ -23,8 +23,3 @@ void boss1_bend_leg(s32 foot, s16 bend, s16 angle)
         dx = -dx;
     objects[foot].angle.z = objects[foot].work[2] + slAtan(dx, dy);
 }
-
-
-
-
-

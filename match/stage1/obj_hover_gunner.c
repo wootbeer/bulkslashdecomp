@@ -118,7 +118,3 @@ void obj_hover_gunner(s8 number)
             objects[number].step = -1;
     }
 }
-
-
-
-

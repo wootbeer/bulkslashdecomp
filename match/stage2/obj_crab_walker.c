@@ -135,6 +135,3 @@ void obj_crab_walker(s8 object)
         }
     }
 }
-
-
-

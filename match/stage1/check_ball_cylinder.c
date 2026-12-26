@@ -83,14 +83,3 @@ s32 check_ball_cylinder(Vector *point, u16 radius, u16 along_z, Matrix *cylinder
     }
     return -1;
 }
-
-
-
-
-
-
-
-
-
-
-

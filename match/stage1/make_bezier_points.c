@@ -9,7 +9,7 @@ extern void slBezier();
 extern s32 slDivFX();
 extern s32 slMulFX();
 extern u32 slSquart();
-void make_bezier_points(s32 a0, Vector *a1)
+void make_bezier_points(s32 first, Vector *points)
 {
     Vector path[16];
     Vector way;
@@ -21,7 +21,7 @@ void make_bezier_points(s32 a0, Vector *a1)
     s32 step;
     s8 after;
   i = 0;
-  shot = a0;
+  shot = first;
   do
   {
     path[i].x = player_shots[shot].position.x;
@@ -36,7 +36,7 @@ void make_bezier_points(s32 a0, Vector *a1)
   path[i].z = (path[i - 3].z * 2) - path[i - 6].z;
   angles_to_direction(0x4000 - player.yaw, player.pitch + player.tilt, &way);
   i = 0;
-  shot = a0;
+  shot = first;
   for (;;)
   {
     far = ((path[i].x - path[i + 3].x) >> 16) * ((path[i].x - path[i + 3].x) >> 16);
@@ -77,13 +77,9 @@ void make_bezier_points(s32 a0, Vector *a1)
     far = step;
     for (i = 0; i < 8; i++)
     {
-      slBezier(&path[shot], &path[shot + 1], &path[shot + 2], &path[shot + 3], far, a1);
+      slBezier(&path[shot], &path[shot + 1], &path[shot + 2], &path[shot + 3], far, points);
       far += step;
-      a1++;
+      points++;
     }
   }
 }
-
-
-
-

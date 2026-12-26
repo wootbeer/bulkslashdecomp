@@ -117,6 +117,3 @@ s32 push_player_from_floor(Vector *place, Vector *push, s32 side)
     }
     return height;
 }
-
-
-

@@ -1,18 +1,30 @@
 /* Select */
 #include "menu.h"
 
-extern u8 textures[], WORK_RAM_LOW[], stage_cleared[], briefing_mark_places[], navigators_cleared[];
-extern s8 SynchConst, stage_low, briefing_target_low;
-extern s32 texture_list, MsScreenDist, VDP2_SCYIN0;
+extern u8 textures[], WORK_RAM_LOW[], stage_cleared[], briefing_mark_places[], navigators_cleared[], VDP2_VRAM[];
+extern s8 SynchConst, stage_low, briefing_target_low, navigator_data_0[], navigator_words_0[], navigator_data_1[], navigator_words_1[];
+extern s8 navigator_data_2[], navigator_words_2[], navigator_data_3[], navigator_words_3[], navigator_data_4[], navigator_words_4[];
+extern s8 navigator_data_5[], navigator_words_5[], navigator_data_6[], navigator_words_6[];
+extern s32 texture_list, MsScreenDist, VDP2_SCYIN0, animation_data, animation_to, VDP2_SCXIN0, VDP2_SCXIN1, VDP2_SCYIN1;
 extern s16 last_stage, next_program, select_result, stage, menu_frames, briefing_wait[], briefing_target, briefing_target_turning;
-extern s16 briefing_target_height, briefing_target_steps, briefing_room, briefing_lines_wanted, navigator;
-extern u16 navigators_cleared_count;
+extern s16 briefing_target_height, briefing_target_steps, briefing_room, briefing_lines_wanted, briefing_time, navigator;
+extern u16 navigators_cleared_count, navigator_levels[], stages_cleared;
 extern Part parts[64];
 extern SelectMenu menu_state;
 extern StageGroup stage_groups[];
-extern void menu_frame(), memcpy(), init_stage_menu(), slSynch(), slTVOn();
-extern s32 music_fade_out(), music_play(), navigator_menu(), sound_reset_requests(), stage_menu(), slMulFX(), slCos(), slSin(), load_animation();
-extern s32 read_menu_pad(), sound_play(), start_color_offset_fade(), voice_play(), voice_close(), briefing(), soft_reset_asked();
+extern void select_loop(), menu_frame(), memcpy(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slColRate(), slColorCalc(), slColorCalcOn();
+extern void slLight(), slMapNbg0(), slMapNbg1(), slPageNbg0(), slPageNbg1(), slPerspective(), slPlaneNbg0(), slPlaneNbg1(), slPriority();
+extern void slRotY(), slRotZ(), slScrTransparent(), slSetScrTVMode(), slSpriteCCalcCond(), slSpriteCCalcNum(), slSpriteColMode(), slSpriteType();
+extern void slSynch(), slTVOff(), slVRAMMode(), slZdspLevel(), slTVOn();
+extern s32 music_fade_out(), music_play(), navigator_menu(), sound_reset_requests(), stage_menu(), slMulFX(), slCos(), slSin(), fill_text();
+extern s32 clear_screens(), color_fade_task(), load_animation(), new_part(), put_picture_row(), send_palettes(), slCalcPoint(), slDynamicFrame();
+extern s32 slPopMatrix(), slPushUnitMatrix(), slScrAutoDisp(), start_animation(), start_color_fade(), voice_open(), read_menu_pad(), sound_play();
+extern s32 start_color_offset_fade(), voice_play(), voice_close(), briefing(), soft_reset_asked();
+
+void select_main(void)
+{
+    select_loop();
+}
 
 void select_loop(void)
 {
@@ -31,6 +43,11 @@ void select_loop(void)
     music_fade_out(0);
     menu_frame();
     menu_frame();
+}
+
+void select_main_2(void)
+{
+    select_main();
 }
 
 void part_stage_head(s16 part2)
@@ -692,6 +709,139 @@ void type_text(s8 *text, u16 x, u16 y)
         }
     }
     menu_state.type_frames++;
+}
+
+void part_navigator_data(s16 number)
+{
+    s8 *pair1[2] = {navigator_data_0, navigator_words_0};
+    s8 *pair2[2] = {navigator_data_1, navigator_words_1};
+    s8 *pair3[2] = {navigator_data_2, navigator_words_2};
+    s8 *pair4[2] = {navigator_data_3, navigator_words_3};
+    s8 *pair5[2] = {navigator_data_4, navigator_words_4};
+    s8 *pair6[2] = {navigator_data_5, navigator_words_5};
+    s8 *pair7[2] = {navigator_data_6, navigator_words_6};
+    s8 *texts[7][2] = {{pair1[0], pair1[1]}, {pair2[0], pair2[1]}, {pair3[0], pair3[1]}, {pair4[0], pair4[1]}, {pair5[0], pair5[1]}, {pair6[0], pair6[1]}, {pair7[0], pair7[1]}};
+
+    if (parts[number].flags > 0) {
+        parts[number].flags |= -32640;
+        parts[number].draw_flags |= 768;
+        parts[number].position.x = -0x100000;
+        parts[number].position.y = 0x500000;
+        parts[number].position.z = (MsScreenDist >> 1) | 1;
+        parts[number].model = 44;
+        parts[number].color = 144;
+        parts[number].work[4] = 8;
+        parts[number].work[7] = -1;
+    }
+    if (parts[number].work[4]) {
+        parts[number].work[4]--;
+        parts[number].sprite_scale = parts[number].work[4] * 0x4000 + 0x10000;
+    }
+    if (menu_state.choice != parts[number].work[7] && menu_state.choice <= 6) {
+        menu_state.typing = 1;
+        menu_state.type_column = 0;
+        menu_state.type_row = 0;
+        menu_state.type_frames = 0;
+        menu_state.type_at = 0;
+        menu_state.type_color = 0;
+        parts[number].work[0] = 2;
+        parts[number].work[4] = 8;
+        fill_text(0x25E5E000, 64, 64, 2048);
+        parts[number].work[7] = menu_state.choice;
+        parts[number].frame = navigator_levels[parts[number].work[7]] >> 13;
+    }
+    if (menu_frames & 1)
+        if (parts[number].work[0] != 0) {
+            if (parts[number].work[0] == 2)
+                type_text(texts[parts[number].work[7]][0], 11, 4);
+            else
+                type_text(texts[parts[number].work[7]][1], 27, 22);
+            if (!menu_state.typing && --parts[number].work[0]) {
+                menu_state.typing = 1;
+                menu_state.type_column = 0;
+                menu_state.type_row = 0;
+                menu_state.type_frames = 0;
+                menu_state.type_at = 0;
+                menu_state.type_color = 0;
+            }
+        }
+}
+
+void init_stage_menu(void)
+{
+    s16 last;
+    Vector place, light;
+
+    slTVOff();
+    slSynch();
+    clear_screens();
+    slSetScrTVMode(0);
+    slDynamicFrame(1);
+    slVRAMMode(3);
+    slCharNbg0(0, 0);
+    slPageNbg0(VDP2_VRAM, 0, 0xC000);
+    slMapNbg0(0x25E0E000, 0x25E0E000, 0x25E0E000, 0x25E0E000);
+    slPlaneNbg0(0);
+    slCharNbg1(16, 0);
+    slPageNbg1(0x25E20000, 0, 0xC000);
+    slMapNbg1(0x25E3E000, 0x25E3E000, 0x25E3E000, 0x25E3E000);
+    slPlaneNbg1(0);
+    slScrTransparent(0);
+    slSpriteCCalcCond(0);
+    slSpriteCCalcNum(3);
+    slColorCalc(64);
+    slColorCalcOn(64);
+    slPriority(1, 2);
+    slPriority(0, 1);
+    slPriority(-7, 3);
+    slPriority(-8, 4);
+    slColRate(-7, 4);
+    slColRate(-8, 8);
+    slSpriteType(2);
+    slSpriteColMode(1);
+    slBack1ColSet(0x25E7FFFE, 0x8000);
+    slPerspective(0x4000);
+    slZdspLevel(1);
+    slPushUnitMatrix();
+    slRotY(-0x3000);
+    slRotZ(-0x1000);
+    slCalcPoint(0x10000, 0, 0, &light);
+    slPopMatrix();
+    slLight(&light);
+    start_color_fade(1, 0, 0x1000, 2048, 0, 0);
+    color_fade_task();
+    send_palettes();
+    VDP2_SCXIN0 = (VDP2_SCYIN0 = (VDP2_SCXIN1 = (VDP2_SCYIN1 = 0)));
+    select_result = 0;
+    place.x = 0;
+    place.y = 0;
+    place.z = 0x2000000;
+    new_part(0, &place, 0, 0);
+    new_part(1, &place, 0, 0);
+    place.z = 0x1800000;
+    menu_state.choice = new_part(2, &place, 0, 0);
+    menu_state.wait = 64;
+    menu_state.step = stages_cleared / 3;
+    if (stage < 0)
+        stage = 0;
+    while (stage_cleared[stage]) {
+        stage++;
+        if (stage > stage_groups[menu_state.step].last)
+            stage = stage_groups[menu_state.step].first;
+    }
+    menu_state.move = 1;
+    animation_data = 0x28A000;
+    animation_to = VDP2_VRAM;
+    briefing_time = 3600;
+    if (navigator >= 0) {
+        voice_open("VCDM.DAT");
+        put_picture_row(0x25E0E000, 28, 40, 0);
+        start_animation(navigator);
+        load_animation(navigator, 0);
+        slScrAutoDisp(3);
+        start_color_fade(1, navigator * 16, 0x1000, 16, 0, 0);
+    } else
+        slScrAutoDisp(0x10002);
 }
 
 void stage_menu_step(void)

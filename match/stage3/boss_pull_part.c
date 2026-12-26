@@ -45,6 +45,3 @@ void boss_pull_part(s32 object, s32 part, s16 yaw, s16 pitch)
     objects[part].work[17] = (u32)speed[1] >> 16;
     objects[part].work[18] = (u32)speed[2] >> 16;
 }
-
-
-

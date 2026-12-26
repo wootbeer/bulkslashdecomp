@@ -498,4 +498,3 @@ void last_boss_act(s8 object)
         break;
     }
 }
-

@@ -51,6 +51,3 @@ void init_radar(void)
     target_direction = target_direction_before = 0;
     target_distance = target_distance_before = target_turn_wait = 0;
 }
-
-
-

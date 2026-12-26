@@ -97,6 +97,3 @@ void draw_player_shots(void)
     slPopMatrix();
     player.hit_flash |= (s16)(flash >> 16) >> 8;
 }
-
-
-

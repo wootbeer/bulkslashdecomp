@@ -271,5 +271,3 @@ void talk_step(void)
         break;
     }
 }
-
-

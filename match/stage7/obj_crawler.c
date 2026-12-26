@@ -211,5 +211,3 @@ void obj_crawler(u8 object)
         }
     }
 }
-
-

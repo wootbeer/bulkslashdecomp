@@ -99,6 +99,3 @@ void obj_hopper(s8 object)
         }
     }
 }
-
-
-

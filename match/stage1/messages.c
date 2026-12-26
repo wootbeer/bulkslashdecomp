@@ -110,8 +110,7 @@ void fly_in_text_task(void)
 
 void draw_warning(void)
 {
-    struct 
-{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+    struct { s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
     s8 value2[8] = "WARNING";
 
     message_frames = 16;
@@ -127,8 +126,7 @@ void draw_warning(void)
 
 void draw_targets_left(void)
 {
-    struct 
-{ s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
+    struct { s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } value;
 
     message_frames = 8;
     message_wait = 24;
@@ -397,7 +395,7 @@ void run_message(void)
     values[6] = message_continue;
     values[7] = message_continue_count;
     values[8] = message_game_over;
-    if (call_message(*((s32 *)((u8 *)values + message_shown * 4))))
+    if (call_message(values[message_shown]))
         message_on = 0;
 }
 

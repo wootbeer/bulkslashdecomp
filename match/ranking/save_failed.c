@@ -9,7 +9,7 @@ extern s32 start_color_fade(), slScrAutoDisp(), slLocate(), slDynamicFrame(), se
 extern s32 clear_screens(), read_menu_pad(), menu_frame(), soft_reset_asked();
 extern void slVRAMMode(), slTVOn(), slTVOff(), slSynch(), slSetScrTVMode(), slScrTransparent(), slPriority(), slPlaneNbg1(), slPlaneNbg0();
 extern void slPageNbg1(), slPageNbg0(), slMapNbg1(), slMapNbg0(), slColOffsetOn(), slColOffsetA(), slCharNbg1(), slCharNbg0(), slBack1ColSet();
-extern void put_kanji(), end_save_failed();
+extern void put_kanji();
 
 void init_save_failed(void)
 {
@@ -75,6 +75,14 @@ void save_failed_step(void)
     read_menu_pad();
     if (~menu_pad_new & 256)
         ranking_result = 1;
+}
+
+void end_save_failed(void)
+{
+    s32 i;
+
+    for (i = 0; i < 32; i++)
+        menu_frame();
 }
 
 void save_failed(void)

@@ -34,15 +34,12 @@ void init_gallery(void)
 void load_gallery_picture(number)
     s16 number;
 {
-    s32 value;
-
     slScrAutoDisp(0x20000);
     menu_frame();
     load_overlay("BVD.BIN", -1);
-    value = number * 2;
-    read_section_again(*((s16 *)((u8 *)gallery_pictures + value)) * 3);
-    read_section_again(*((s16 *)((u8 *)gallery_pictures + value)) * 3 + 1);
-    read_section_again(*((s16 *)((u8 *)gallery_pictures + value)) * 3 + 2);
+    read_section_again(gallery_pictures[number] * 3);
+    read_section_again(gallery_pictures[number] * 3 + 1);
+    read_section_again(gallery_pictures[number] * 3 + 2);
     close_stage();
     start_color_fade(1, 3072, 0x1200, 256, 0, 0);
     color_fade_task();

@@ -124,10 +124,3 @@ void obj_tank(s8 number)
         }
     }
 }
-
-
-
-
-
-
-

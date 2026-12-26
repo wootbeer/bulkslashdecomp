@@ -2,7 +2,6 @@
 #include "stage.h"
 
 extern Object objects[112];
-extern u8 VDP2_CRAM[];
 extern Player player;
 extern Shot shots[64];
 extern s16 stage_over, debug_on, talk_request;
@@ -56,7 +55,7 @@ s32 stop_at_last_room(from, to, put_it)
     quotient = slDivFX(put_it->x - from->x, 0x22100000 - from->x);
     if ((u32)quotient <= 0x10000)
         point_between(from, put_it, quotient, put_it);
-    quotient2 = slDivFX(put_it->x - from->x, VDP2_CRAM - from->x);
+    quotient2 = slDivFX(put_it->x - from->x, 0x25F00000 - from->x);
     if ((u32)quotient2 <= 0x10000)
         point_between(from, put_it, quotient2, put_it);
     quotient3 = slDivFX(put_it->z - from->z, 0x1A100000 - from->z);

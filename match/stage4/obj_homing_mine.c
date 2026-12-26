@@ -57,6 +57,3 @@ void obj_homing_mine(s8 object)
     if (check_far(&objects[object].position))
         free_object_parts(object);
 }
-
-
-

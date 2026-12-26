@@ -4,37 +4,34 @@ extern Object objects[112];
 extern void boss1_bend_leg();
 extern s32 slMulFX();
 extern u32 slSquart();
-void boss1_walk_leg(s32 a0, s32 a1, s32 a2, s32 a3)
+void boss1_walk_leg(s32 step, s32 leg, s32 frame, s32 short_step)
 {
-    s32 n, x, y, z, unset, sum;
+    s32 half, x, y, z, unset, sum;
     Vector unused;
 
-    n = a3 ? 16 : 32;
-    a2++;
-    a2 -= n;
-    objects[a1].position.z += a0;
-    if (a0 >= 0)
-        objects[a1].position.y = objects[a1].speed.y;
+    half = short_step ? 16 : 32;
+    frame++;
+    frame -= half;
+    objects[leg].position.z += step;
+    if (step >= 0)
+        objects[leg].position.y = objects[leg].speed.y;
     else
         {
-        x = (a2 * a2 * 0x10000 >> 4) - (n << 16) * 2;
-        objects[a1].position.y = x + objects[a1].speed.y;
+        x = (frame * frame * 0x10000 >> 4) - (half << 16) * 2;
+        objects[leg].position.y = x + objects[leg].speed.y;
     }
-    x = objects[a1].position.x >> 2;
+    x = objects[leg].position.x >> 2;
     if (x < 0)
         x = -x;
     x = slMulFX(x, x);
-    y = objects[a1].position.y - objects[a1].work[0] * 0x10000 >> 2;
+    y = objects[leg].position.y - objects[leg].work[0] * 0x10000 >> 2;
     if (y < 0)
         y = -y;
     y = slMulFX(y, y);
-    z = objects[a1].position.z - objects[a1].work[1] * 0x10000 >> 2;
+    z = objects[leg].position.z - objects[leg].work[1] * 0x10000 >> 2;
     if (z < 0)
         z = -z;
     z = slMulFX(z, z);
     x = slSquart(x + y + z >> 12) << 16;
-    boss1_bend_leg(a1, (s16)(x / 1600), unset);
+    boss1_bend_leg(leg, (s16)(x / 1600), unset);
 }
-
-
-

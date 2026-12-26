@@ -32,5 +32,3 @@ void point_ahead_of_object(s8 object, Vector *point, s32 distance)
         point->z = objects[object].position.z;
     }
 }
-
-

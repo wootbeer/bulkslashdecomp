@@ -150,5 +150,3 @@ s32 push_out_of_walls(Vector *object, Vector *push)
         k = 1;
     return k;
 }
-
-

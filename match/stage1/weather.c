@@ -131,7 +131,7 @@ void init_weather(void)
         weather[i].picture = 0;
         weather[i].unknown_1A = 0;
     }
-    if (*((s32 *)((u8 *)values + stage * 4)))
+    if (values[stage])
         for (i = 0; i <= 145; i++)
             weather[i].flags = 1;
 }

@@ -108,4 +108,3 @@ void obj_wall_gun(u8 object)
         scatter_object(object);
     }
 }
-

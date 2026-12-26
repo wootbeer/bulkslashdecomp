@@ -110,6 +110,3 @@ s32 play_ending_movie(s16 number, s16 fade)
     slInitSynch();
     return result;
 }
-
-
-

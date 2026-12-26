@@ -309,5 +309,3 @@ void last_boss_move(s8 object)
         }
     }
 }
-
-

@@ -31,10 +31,10 @@ GCC: `r14` is a frame pointer in every routine (`mov r15,r14` ... `mov r14,r15`)
 `switch` is `mova table,r0` / `mov.w @(r0,r1),r1` / `add r1,r0` / `jmp @r0`. The texts of a routine come before it.
 
 It is Cygnus's for the Saturn, `cygnus-2.7-96q3 SOA-960904`, with `-O -m2`. With `-O2` routines come out different
-(`sub_060066B0` loads an address twice, as `-O` does), and without `-m2` a 32-bit multiplication is a call.
+(`music_fade_out` loads an address twice, as `-O` does), and without `-m2` a 32-bit multiplication is a call.
 
 What the C has to be like:
-- A variable that is used for two loops stays one variable (`i` in `sub_06004988`): two of them get other registers
+- A variable that is used for two loops stays one variable (`i` in `load_stage`): two of them get other registers
 - An address added up as a number, `(from & 0xFFF) + (u32)palettes`, isn't the same as `palettes + (from & 0xFFF)`: it
   changes which registers are used (`color_fade_task`)
 - The order of statements shows, also in what a loop starts with (`load_overlay`)

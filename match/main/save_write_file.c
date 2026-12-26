@@ -35,6 +35,3 @@ s32 save_write_file(s32 device, BackupFile *file, u8 *data, u8 how)
     slRequestCommand(11, 0);
     return result;
 }
-
-
-

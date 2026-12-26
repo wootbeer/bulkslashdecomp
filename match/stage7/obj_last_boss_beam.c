@@ -96,5 +96,3 @@ void obj_last_boss_beam(s8 object)
     objects[object].angle.x += 0xC00;
     objects[tip].position.x = length + 0x180000;
 }
-
-

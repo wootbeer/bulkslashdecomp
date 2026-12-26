@@ -224,5 +224,3 @@ void obj_popup_turret(u8 object)
         free_object_parts(object);
     }
 }
-
-

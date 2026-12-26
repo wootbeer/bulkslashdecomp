@@ -119,5 +119,3 @@ void obj_boss5_crawler(s8 object)
         }
     }
 }
-
-

@@ -88,6 +88,3 @@ void draw_objects(void)
             }
     slPopMatrix();
 }
-
-
-

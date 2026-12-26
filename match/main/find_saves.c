@@ -123,6 +123,3 @@ s32 find_saves(void)
         return -2;
     return -1;
 }
-
-
-

@@ -32,6 +32,3 @@ void obj_flag(s8 object)
         objects[object].work[0] -= 2048;
     }
 }
-
-
-

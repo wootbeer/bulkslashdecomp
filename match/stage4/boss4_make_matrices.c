@@ -22,6 +22,3 @@ void boss4_make_matrices(s8 object)
     }
     slPopMatrix();
 }
-
-
-

@@ -87,6 +87,3 @@ void obj_twin_cannon(s8 object)
         }
     }
 }
-
-
-

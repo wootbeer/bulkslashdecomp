@@ -38,6 +38,11 @@ def plan():
     return out
 
 
+def tidy(text):
+    """A struct on its variable's line, and no empty lines at the end"""
+    return re.sub(r'(?m)\bstruct ?\n\{ ', 'struct { ', text).rstrip() + '\n'
+
+
 def one_each(source):
     """extern s32 a, b[]; -> a line for each"""
     def split(m):
@@ -189,7 +194,7 @@ def check(program, files, ad):
         order = list(files)
         for i, n in enumerate(order):
             with open(os.path.join(work, 'src', f'{i}.c'), 'w') as f:
-                f.write(files[n])
+                f.write(tidy(files[n]))
         got = cmatch.compile_all([(os.path.join(work, 'src', f'{i}.c'), cmatch.FLAGS) for i in range(len(order))], work, quiet=True)
         jobs = []
         for i, (s, _) in enumerate(got):
@@ -275,7 +280,7 @@ def main():
                 if not got[n] and ps:
                     print(f'{program}/{n}.c does not compile')
                     with open(os.path.join(disc.ROOT, 'build', f'bad_{n}.c'), 'w') as f:
-                        f.write(texts[n])
+                        f.write(tidy(texts[n]))
                     # by halves
                     half = ps[len(ps) // 2:]
                     if len(ps) > 1:
@@ -311,7 +316,7 @@ def main():
         for n, ps in files.items():
             text, _ = file_text(n.replace('_', ' ').capitalize(), header, ps, old[n], value[n])
             with open(os.path.join(out, n + '.c'), 'w') as f:
-                f.write(text)
+                f.write(tidy(text))
             good += len(ps)
         # and what can't be put with others at all: as it was written
         for f in os.listdir(out):
@@ -327,7 +332,7 @@ def main():
                     os.remove(os.path.join(out, n + '.c'))
         for n, source in alone.items():
             with open(os.path.join(out, n + '.c'), 'w') as f:
-                f.write(ALONE + '\n' + source[source.index('\n') + 1:])
+                f.write(tidy(ALONE + '\n' + source[source.index('\n') + 1:]))
         there = '\n'.join(open(os.path.join(out, f)).read() for f in os.listdir(out))
         for f in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
             if f[:-2] in by and f[:-2] not in NOT_OURS and open(os.path.join(folder, f)).read().startswith('/* MATCH') \

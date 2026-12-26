@@ -678,7 +678,3 @@ void obj_boss_stage_1(u8 number)
         }
     }
 }
-
-
-
-

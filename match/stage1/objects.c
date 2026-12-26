@@ -595,6 +595,11 @@ void angles_to_player_yz(Vector *place, s16 *to)
     to[1] = -slAtan(slSquart((player.position.y - place->y >> 16) * (player.position.y - place->y >> 16) + (player.position.z - place->z >> 16) * (player.position.z - place->z >> 16)) * 0x10000, dx);
 }
 
+void get_angles_to_player(Vector *place, ANGLE *to)
+{
+    angles_to_player(place, to);
+}
+
 void angles_between(Vector *from, Vector *to, s16 *two_angles)
 {
     s32 dy;

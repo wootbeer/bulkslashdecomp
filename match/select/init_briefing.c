@@ -199,6 +199,3 @@ void init_briefing(void)
     if (navigator != stage && !navigators_cleared[stage] && (stage != 6 || navigators_cleared_count == 6))
         menu_state.type_color = draw_kanji_text(briefing_letter_count * 2 + texts[stage] + 1, briefing_letter_count * 128 + 0x25E70000);
 }
-
-
-

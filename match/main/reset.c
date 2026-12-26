@@ -3,7 +3,7 @@
 /* What the startup code of the C library would call */
 extern void main(void);
 
-void sub_06004040(void)
+void run_main(void)
 {
     main();
 }

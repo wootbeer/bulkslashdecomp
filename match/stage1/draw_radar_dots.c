@@ -77,6 +77,3 @@ void draw_radar_dots(void)
 
   slDMACopy(radar_picture, 0x25C6F800, 2048);
 }
-
-
-

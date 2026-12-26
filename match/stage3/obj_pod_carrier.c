@@ -222,6 +222,3 @@ void obj_pod_carrier(s8 object)
         }
     }
 }
-
-
-

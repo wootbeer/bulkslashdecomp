@@ -168,4 +168,3 @@ void obj_last_boss_talk(s8 object)
         break;
     }
 }
-

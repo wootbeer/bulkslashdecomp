@@ -99,6 +99,3 @@ s32 fly_in_text(Box box, s32 from, s32 to, s32 color)
         }
     }
 }
-
-
-

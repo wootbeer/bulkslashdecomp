@@ -286,7 +286,7 @@ void obj_target_shield(s8 object)
 
 void obj_searchlight(s8 object)
 {
-    Point value = {112, 208, 224};
+    s16 value[3] = {112, 208, 224};
 
     if (objects[object].flags > 0) {
         objects[object].flags |= -32640;
@@ -294,7 +294,7 @@ void obj_searchlight(s8 object)
         objects[object].shape = 0;
         objects[object].radius = 1024;
         objects[object].model = 896;
-        objects[object].color = (*((s16 *)((u8 *)(&value) + objects[object].argument * 2)) + 1024) | 0x3800;
+        objects[object].color = (value[objects[object].argument] + 1024) | 0x3800;
         objects[object].sprite_flags = 516;
         objects[object].sprite_scale = slRandom() + 0x30000;
         objects[object].turn_order = 0;
@@ -318,7 +318,7 @@ void obj_searchlight(s8 object)
 
 void obj_floating_sign(s8 object)
 {
-    Point value = {72, 74, 76};
+    s16 value[3] = {72, 74, 76};
 
     if (objects[object].flags > 0) {
         objects[object].flags |= -0x7FC0;
@@ -329,7 +329,7 @@ void obj_floating_sign(s8 object)
         objects[object].radius = 32;
         objects[object].height = 512;
         objects[object].turn_order = 2;
-        objects[object].model = *((s16 *)((u8 *)(&value) + (objects[object].argument & 15) * 2));
+        objects[object].model = value[objects[object].argument & 15];
         objects[object].points = 10;
         objects[object].life = 128;
         objects[object].unknown_7A = 128;
@@ -403,7 +403,7 @@ void obj_ad_balloon(s8 object)
 
 void obj_blimp(s8 object)
 {
-    Point value = {81, 82, 83};
+    s16 value[3] = {81, 82, 83};
 
     if (objects[object].flags > 0) {
         objects[object].flags |= -0x7FC0;
@@ -412,7 +412,7 @@ void obj_blimp(s8 object)
         objects[object].shape = 0;
         objects[object].radius = 48;
         objects[object].turn_order = 7;
-        objects[object].model = *((s16 *)((u8 *)(&value) + (objects[object].argument & 15) * 2));
+        objects[object].model = value[objects[object].argument & 15];
         objects[object].points = 10;
         objects[object].life = 128;
         objects[object].unknown_7A = 128;

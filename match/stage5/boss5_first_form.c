@@ -334,5 +334,3 @@ void boss5_first_form(s8 object)
         object = objects[object].after;
     }
 }
-
-

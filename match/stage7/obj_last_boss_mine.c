@@ -79,5 +79,3 @@ void obj_last_boss_mine(s8 object)
         }
     }
 }
-
-

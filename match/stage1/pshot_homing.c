@@ -341,7 +341,3 @@ do {
   }
   player_shots[n].swing_frames++;
 }
-
-
-
-

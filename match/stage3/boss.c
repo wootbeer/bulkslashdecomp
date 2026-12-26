@@ -15,8 +15,7 @@ void draw_boss_gauge(object, value)
     s32 object;
     s32 value;
 {
-    struct 
-{ s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; u8 pad1[2]; s32 f12; } values;
+    struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; u8 pad1[2]; s32 f12; } values;
 
     values.f0 = 10;
     values.f2 = 2;
@@ -226,6 +225,15 @@ void free_boss_objects(void)
         if (objects[i].flags && objects[i].kind > 67)
             free_object_parts(i);
     }
+}
+
+void boss3_angles_between(Vector *from, Vector *place, ANGLE *to)
+{
+    s32 y;
+
+    *to = slAtan(place->x - from->x, place->z - from->z);
+    y = place->y - from->y;
+    to[1] = -slAtan(slSquart((place->x - from->x >> 16) * (place->x - from->x >> 16) + (place->z - from->z >> 16) * (place->z - from->z >> 16)) << 16, y);
 }
 
 void vector_to_roll_pitch(Vector *place, s16 *to)

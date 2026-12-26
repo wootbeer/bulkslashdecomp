@@ -15,8 +15,7 @@ void draw_ship_shield(number, value)
     s8 number;
     s32 value;
 {
-    struct 
-{ s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; u8 pad1[2]; s32 f12; } values;
+    struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; u8 pad1[2]; s32 f12; } values;
 
     values.f0 = 10;
     values.f2 = 2;

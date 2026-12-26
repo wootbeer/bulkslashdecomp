@@ -67,6 +67,3 @@ s32 boss4_part_falls(s8 object)
     }
     return 0;
 }
-
-
-

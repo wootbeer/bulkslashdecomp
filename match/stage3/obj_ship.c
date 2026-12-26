@@ -320,5 +320,3 @@ void obj_ship(s8 object)
             draw_ship_shield(object, 0);
     }
 }
-
-

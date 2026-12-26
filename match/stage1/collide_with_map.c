@@ -122,6 +122,3 @@ s32 collide_with_map(Vector *place, Vector *speed, u16 radius, u16 height)
     }
     return square | sides;
 }
-
-
-

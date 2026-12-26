@@ -1,32 +1,92 @@
 /* Prize */
 #include "menu.h"
 
-extern s16 menu_frames, ranking_result;
+extern s16 navigator, saved_words[21], ranking_result, menu_frames;
+extern RankingMenu menu_state;
+extern s32 best_score, VDP2_SCXIN0, VDP2_SCYIN0;
 extern u16 menu_pad_new;
-extern s32 best_score;
 extern Part parts[64];
-extern NameEntry menu_state;
-extern void free(), slScrMosSize(), slScrMosaicOn(), end_prize(), init_prize(), slSynch(), slTVOn();
-extern s32 read_menu_pad(), menu_frame(), soft_reset_asked(), start_color_offset_fade(), sound_play(), slSin(), slMulFX(), slCos();
+extern s32 clear_screens(), close_stage(), color_fade_task(), load_overlay(), send_palettes(), slDynamicFrame(), slScrAutoDisp();
+extern s32 start_color_fade(), read_menu_pad(), menu_frame(), soft_reset_asked(), start_color_offset_fade(), sound_play(), slSin(), slMulFX();
+extern s32 slCos();
+extern void read_section_again(), slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slScrMosSize(), slScrMosaicOn();
+extern void slScrTransparent(), slSetScrTVMode(), slSynch(), slTVOff(), slVRAMMode(), slTVOn();
+
+void init_prize(void)
+{
+    s32 picture;
+
+    slTVOff();
+    slSynch();
+    clear_screens();
+    slSetScrTVMode(24);
+    slDynamicFrame(1);
+    slVRAMMode(1);
+    slCharNbg0(16, 0);
+    slPageNbg0(0x25E40000, 0, 0);
+    slPlaneNbg0(1);
+    slMapNbg0(0x25E38000, 0x25E38000, 0x25E38000, 0x25E38000);
+    slScrTransparent(0);
+    slScrMosaicOn(1);
+    slScrMosSize(16, 16);
+    slBack1ColSet(0x25E7FFFE, 0x8000);
+    picture = (u32)best_score / 100000 - 1;
+    if (picture > 2)
+        picture = 2;
+    if (navigator >= 0) {
+        slScrAutoDisp(0x10000);
+        slSynch();
+        load_overlay("BVD.BIN", -1);
+        read_section_again((navigator * 3 + picture) * 3);
+        read_section_again((navigator * 3 + picture) * 3 + 1);
+        read_section_again((navigator * 3 + picture) * 3 + 2);
+        close_stage();
+        saved_words[navigator * 3 + picture] = 1;
+    } else {
+        slScrAutoDisp(0x10000);
+        slSynch();
+        load_overlay("BVD.BIN", -1);
+        read_section_again(63);
+        read_section_again(64);
+        read_section_again(65);
+        close_stage();
+        saved_words[21] = 1;
+    }
+    start_color_fade(1, 3072, 0x1200, 256, 0, 0);
+    color_fade_task();
+    send_palettes();
+    VDP2_SCXIN0 = (VDP2_SCYIN0 = 0);
+    menu_state.choice = 16;
+    ranking_result = 0;
+    slScrAutoDisp(1);
+}
 
 s32 prize_step(void)
 {
     s32 result;
 
-    if (*((s16 *)free) && !(menu_frames & 1)) {
-        slScrMosSize(*((u16 *)free), *((u16 *)free));
-        if (!(--(*((s16 *)free))))
+    if (menu_state.choice && !(menu_frames & 1)) {
+        slScrMosSize((u16)menu_state.choice, (u16)menu_state.choice);
+        if (!(--menu_state.choice))
             slScrMosaicOn(0);
     }
     read_menu_pad();
     if (~menu_pad_new & 3840)
-        if (*((s16 *)free))
+        if (menu_state.choice)
             result = 0;
         else
             result = 1;
     else
         result = 0;
     return result;
+}
+
+void end_prize(void)
+{
+    s32 i;
+
+    for (i = 0; i < 32; i++)
+        menu_frame();
 }
 
 void show_prize(void)
@@ -103,7 +163,7 @@ void part_letter_wheel(s16 number)
             parts[part].position.z = slMulFX(0x1540000, slSin(angle));
             part = parts[part].after;
         }
-        parts[number].work[2] = menu_state.letter;
+        parts[number].work[2] = (*((NameEntry *)(&menu_state))).letter;
     }
     if (parts[number].step) {
         if (parts[number].work[3] > 0)
@@ -112,50 +172,50 @@ void part_letter_wheel(s16 number)
             parts[number].angle.y = parts[number].work[1] - slMulFX(parts[number].work[0] << 14, -1638);
         if (++parts[number].work[0] > 4) {
             parts[number].step = 0;
-            parts[number].angle.y = menu_state.letter * -1638 - 0x4000;
-            menu_state.turning = 0;
+            parts[number].angle.y = (*((NameEntry *)(&menu_state))).letter * -1638 - 0x4000;
+            (*((NameEntry *)(&menu_state))).turning = 0;
         }
         for (part = parts[number].after; part >= 0; part = parts[part].after)
             parts[part].scale.x = (parts[part].scale.y = 0x10000);
         parts[number].work[7] = 0;
     } else {
         part = parts[number].after;
-        if (menu_state.letter)
-            for (i = 0; i < menu_state.letter; i++)
+        if ((*((NameEntry *)(&menu_state))).letter)
+            for (i = 0; i < (*((NameEntry *)(&menu_state))).letter; i++)
                 part = parts[part].after;
         parts[part].scale.x = (parts[part].scale.y = slSin(parts[number].work[7] & 0x7FFF) + 0x10000);
         parts[number].work[7] += 512;
     }
     if (!parts[number].step) {
-        if (parts[number].work[2] != menu_state.letter)
-            parts[number].angle.y = menu_state.letter * -1638 - 0x4000;
-        parts[number].work[2] = menu_state.letter;
-        if (menu_state.move) {
-            parts[number].work[1] = menu_state.letter * -1638 - 0x4000;
-            menu_state.letter += menu_state.move;
+        if (parts[number].work[2] != (*((NameEntry *)(&menu_state))).letter)
+            parts[number].angle.y = (*((NameEntry *)(&menu_state))).letter * -1638 - 0x4000;
+        parts[number].work[2] = (*((NameEntry *)(&menu_state))).letter;
+        if ((*((NameEntry *)(&menu_state))).move) {
+            parts[number].work[1] = (*((NameEntry *)(&menu_state))).letter * -1638 - 0x4000;
+            (*((NameEntry *)(&menu_state))).letter += (*((NameEntry *)(&menu_state))).move;
             i = 0;
-            if (menu_state.at != 3) {
-                if (menu_state.letter < 0)
-                    menu_state.letter = 39;
-                if (menu_state.letter > 39)
-                    menu_state.letter = 0;
+            if ((*((NameEntry *)(&menu_state))).at != 3) {
+                if ((*((NameEntry *)(&menu_state))).letter < 0)
+                    (*((NameEntry *)(&menu_state))).letter = 39;
+                if ((*((NameEntry *)(&menu_state))).letter > 39)
+                    (*((NameEntry *)(&menu_state))).letter = 0;
             } else {
-                if (menu_state.letter <= 37) {
-                    menu_state.move = 0;
-                    menu_state.letter = 39;
+                if ((*((NameEntry *)(&menu_state))).letter <= 37) {
+                    (*((NameEntry *)(&menu_state))).move = 0;
+                    (*((NameEntry *)(&menu_state))).letter = 39;
                     i = 1;
                 }
-                if (menu_state.letter > 39) {
-                    menu_state.move = 0;
-                    menu_state.letter = 38;
+                if ((*((NameEntry *)(&menu_state))).letter > 39) {
+                    (*((NameEntry *)(&menu_state))).move = 0;
+                    (*((NameEntry *)(&menu_state))).letter = 38;
                     i = 1;
                 }
             }
             if (!i) {
                 parts[number].step = 1;
                 parts[number].work[0] = 0;
-                parts[number].work[3] = menu_state.move;
-                menu_state.turning = 1;
+                parts[number].work[3] = (*((NameEntry *)(&menu_state))).move;
+                (*((NameEntry *)(&menu_state))).turning = 1;
                 sound_play(0);
             }
         }
@@ -164,7 +224,7 @@ void part_letter_wheel(s16 number)
 
 void part_name(s16 number)
 {
-    u8 *name = menu_state.name;
+    u8 *name = (*((NameEntry *) (&menu_state))).name;
     s32 i, x, part;
 
     if (parts[number].flags > 0) {
@@ -180,19 +240,19 @@ void part_name(s16 number)
             x += 0x400000;
         }
         parts[number].work[0] = 0;
-    } else if (parts[number].work[0] != menu_state.at) {
+    } else if (parts[number].work[0] != (*((NameEntry *)(&menu_state))).at) {
         part = number;
-        if (menu_state.at) {
-            for (i = 0; i < menu_state.at - 1; i++) {
+        if ((*((NameEntry *)(&menu_state))).at) {
+            for (i = 0; i < (*((NameEntry *)(&menu_state))).at - 1; i++) {
                 parts[part].hidden = 0;
                 part = parts[part].after;
             }
             parts[part].hidden = 0;
-            parts[part].model = name[menu_state.at - 1] - 49;
+            parts[part].model = name[(*((NameEntry *)(&menu_state))).at - 1] - 49;
             part = parts[part].after;
         }
         for (; part >= 0; part = parts[part].after)
             parts[part].hidden = -1;
-        parts[number].work[0] = menu_state.at;
+        parts[number].work[0] = (*((NameEntry *)(&menu_state))).at;
     }
 }

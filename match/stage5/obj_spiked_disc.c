@@ -79,5 +79,3 @@ void obj_spiked_disc(u8 object)
         scatter_object(object);
     }
 }
-
-

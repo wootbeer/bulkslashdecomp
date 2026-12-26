@@ -117,5 +117,3 @@ s32 push_out_of_floor_or_ceiling(Vector *place, Vector *push, s32 side)
     }
     return height;
 }
-
-

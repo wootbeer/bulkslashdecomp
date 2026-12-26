@@ -23,10 +23,8 @@ s32 push_from_corner(position, corner, slope, end_point)
     s16 *slope;
     Vector *end_point;
 {
-    struct 
-{ s32 x; s32 y; } d;
-    struct 
-{ s32 x; s32 y; } e;
+    struct { s32 x; s32 y; } d;
+    struct { s32 x; s32 y; } e;
     s32 t, result;
 
     d.x = slope[0] * 0x10000 + corner->x - position->x;

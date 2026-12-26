@@ -57,5 +57,3 @@ void shot_last_boss_snake(s8 shot)
         }
     }
 }
-
-

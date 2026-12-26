@@ -99,5 +99,3 @@ void draw_map(void)
     }
     slPopMatrix();
 }
-
-

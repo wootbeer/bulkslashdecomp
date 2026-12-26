@@ -128,4 +128,3 @@ void obj_dome_turret(u8 object)
         scatter_object(object);
     }
 }
-

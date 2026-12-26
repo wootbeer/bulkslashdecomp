@@ -153,5 +153,3 @@ void obj_elevator(u8 object)
         }
     }
 }
-
-

@@ -446,5 +446,3 @@ void obj_boss_7_3(s8 object)
     }
     boss_7_3_tail_task(object);
 }
-
-

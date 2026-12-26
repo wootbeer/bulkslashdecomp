@@ -3,18 +3,25 @@
 
 typedef struct { s16 unknown_0, unknown_2, choice; } EndingMenu;
 extern u8 textures[], VDP2_CRAM[], VDP2_VRAM[], staff_text[], staff_roll_lengths[], staff_roll_columns[], WORK_RAM_LOW[], navigators_cleared[];
-extern s8 SynchConst, briefing_target_low;
+extern s8 SynchConst, briefing_target_low, navigator_data_0[], navigator_words_0[], navigator_data_1[], navigator_words_1[], navigator_data_2[];
+extern s8 navigator_words_2[], navigator_data_3[], navigator_words_3[], navigator_data_4[], navigator_words_4[], navigator_data_5[];
+extern s8 navigator_words_5[], navigator_data_6[], navigator_words_6[];
 extern s32 texture_list, VDP2_SCXIN0, VDP2_SCYIN0, MsScreenDist;
 extern s16 ending_result, next_program, staff_roll_wait[], navigator, navigator_level, briefing_page_moving, menu_frames, stage, briefing_target;
 extern s16 briefing_target_turning, briefing_target_height, briefing_target_steps[], briefing_room;
 extern StaffRoll menu_state;
 extern Part parts[64];
-extern u16 stages_cleared;
+extern u16 stages_cleared, navigator_levels[];
+extern void run_ending(), slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slPriority(), slScrTransparent(), slSynch();
+extern void slTVOff(), draw_kanji(), slTVOn(), type_text();
 extern s32 ending_loop(), clear_screens(), draw_staff_kanji(), fill_text(), slScrAutoDisp(), cd_music_fade_out(), cd_music_stop();
 extern s32 cd_music_task(), draw_movie(), menu_frame(), cd_music_play(), play_ending_movie(), soft_reset_asked(), start_color_offset_fade();
 extern s32 slMulFX(), slCos(), slSin();
-extern void slBack1ColSet(), slCharNbg0(), slMapNbg0(), slPageNbg0(), slPlaneNbg0(), slPriority(), slScrTransparent(), slSynch(), slTVOff();
-extern void draw_kanji(), slTVOn();
+
+void ending_main(void)
+{
+    run_ending();
+}
 
 void run_ending(void)
 {
@@ -529,4 +536,60 @@ void part_navigator_names(s16 number)
         if (parts[number].work[1] < 0)
             parts[number].step = 0;
     }
+}
+
+void part_navigator_data(s16 number)
+{
+    s8 *pair1[2] = {navigator_data_0, navigator_words_0};
+    s8 *pair2[2] = {navigator_data_1, navigator_words_1};
+    s8 *pair3[2] = {navigator_data_2, navigator_words_2};
+    s8 *pair4[2] = {navigator_data_3, navigator_words_3};
+    s8 *pair5[2] = {navigator_data_4, navigator_words_4};
+    s8 *pair6[2] = {navigator_data_5, navigator_words_5};
+    s8 *pair7[2] = {navigator_data_6, navigator_words_6};
+    s8 *texts[7][2] = {{pair1[0], pair1[1]}, {pair2[0], pair2[1]}, {pair3[0], pair3[1]}, {pair4[0], pair4[1]}, {pair5[0], pair5[1]}, {pair6[0], pair6[1]}, {pair7[0], pair7[1]}};
+
+    if (parts[number].flags > 0) {
+        parts[number].flags |= 0x8080;
+        parts[number].draw_flags |= 0x300;
+        parts[number].position.x = -0x100000;
+        parts[number].position.y = 0x500000;
+        parts[number].position.z = (MsScreenDist >> 1) | 1;
+        parts[number].model = 44;
+        parts[number].color = 144;
+        parts[number].work[4] = 8;
+        parts[number].work[7] = -1;
+    }
+    if (parts[number].work[4]) {
+        parts[number].work[4]--;
+        parts[number].sprite_scale = parts[number].work[4] * 0x4000 + 0x10000;
+    }
+    if ((*((SelectMenu *)(&menu_state))).choice != parts[number].work[7]) {
+        (*((SelectMenu *)(&menu_state))).typing = 1;
+        (*((SelectMenu *)(&menu_state))).type_column = 0;
+        (*((SelectMenu *)(&menu_state))).type_row = 0;
+        (*((SelectMenu *)(&menu_state))).type_frames = 0;
+        (*((SelectMenu *)(&menu_state))).type_at = 0;
+        (*((SelectMenu *)(&menu_state))).type_color = 0;
+        parts[number].work[0] = 2;
+        parts[number].work[4] = 8;
+        fill_text(0x25E5E000, 64, 64, 2048);
+        parts[number].work[7] = (*((SelectMenu *)(&menu_state))).choice;
+        parts[number].frame = navigator_levels[parts[number].work[7]] >> 13;
+    }
+    if (menu_frames & 1)
+        if (parts[number].work[0] != 0) {
+            if (parts[number].work[0] == 2)
+                type_text(texts[(*((SelectMenu *)(&menu_state))).choice][0], 11, 4);
+            else
+                type_text(texts[(*((SelectMenu *)(&menu_state))).choice][1], 27, 22);
+            if (!(*((SelectMenu *)(&menu_state))).typing && --parts[number].work[0]) {
+                (*((SelectMenu *)(&menu_state))).typing = 1;
+                (*((SelectMenu *)(&menu_state))).type_column = 0;
+                (*((SelectMenu *)(&menu_state))).type_row = 0;
+                (*((SelectMenu *)(&menu_state))).type_frames = 0;
+                (*((SelectMenu *)(&menu_state))).type_at = 0;
+                (*((SelectMenu *)(&menu_state))).type_color = 0;
+            }
+        }
 }

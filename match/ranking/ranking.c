@@ -10,13 +10,18 @@ extern s16 menu_frames_left, menu_pad_new, VDP2_WCTLA;
 extern u16 stages_cleared, VDP2_SCXN2;
 extern RankingU rankings[];
 extern RankingMenu menu_state;
+extern void ranking_loop(), draw_ranking(), read_section_again(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slCharNbg2(), slColRate();
+extern void slColorCalc(), slColorCalcOn(), slInitSynch(), slMapNbg0(), slMapNbg1(), slMapNbg2(), slPageNbg0(), slPageNbg1(), slPageNbg2();
+extern void slPlaneNbg0(), slPlaneNbg1(), slPlaneNbg2(), slPriority(), slScrTransparent(), slScrWindow0(), slScrWindowMode(), slSetScrTVMode();
+extern void slSynch(), slTVOff(), slVRAMMode(), draw_ranking_line(), slTVOn();
 extern s32 name_entry(), show_ranking(), show_result(), sound_reset_requests(), clear_screens(), close_stage(), color_fade_task(), load_overlay();
 extern s32 send_palettes(), slDynamicFrame(), slScrAutoDisp(), start_color_fade(), read_menu_pad(), start_color_offset_fade(), menu_frame();
 extern s32 backup_init(), save_failed(), save_game(), soft_reset_asked();
-extern void draw_ranking(), read_section_again(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slCharNbg2(), slColRate(), slColorCalc();
-extern void slColorCalcOn(), slInitSynch(), slMapNbg0(), slMapNbg1(), slMapNbg2(), slPageNbg0(), slPageNbg1(), slPageNbg2(), slPlaneNbg0();
-extern void slPlaneNbg1(), slPlaneNbg2(), slPriority(), slScrTransparent(), slScrWindow0(), slScrWindowMode(), slSetScrTVMode(), slSynch();
-extern void slTVOff(), slVRAMMode(), draw_ranking_line(), free(), slTVOn();
+
+void ranking_main(void)
+{
+    ranking_loop();
+}
 
 void ranking_loop(void)
 {
@@ -206,9 +211,9 @@ void ranking_step(void)
         if (!(menu_pad_new & 2048))
             ranking_result = -1;
     }
-    if (*((s16 *)free)) {
+    if (menu_state.choice) {
         VDP2_SCYIN1 -= 0x10000;
-        (*((s16 *)free))--;
+        menu_state.choice--;
     }
 }
 

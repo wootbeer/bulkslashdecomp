@@ -164,6 +164,3 @@ void obj_heavy_turret(s8 object)
         object = objects[object].after;
     }
 }
-
-
-

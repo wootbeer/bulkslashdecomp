@@ -61,6 +61,3 @@ void obj_drone_laser(s8 object)
         objects[beam].sprite_scale ^= 0x8000;
     }
 }
-
-
-

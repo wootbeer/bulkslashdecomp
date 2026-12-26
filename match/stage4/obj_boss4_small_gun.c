@@ -55,6 +55,3 @@ void obj_boss4_small_gun(s8 object)
         }
     }
 }
-
-
-

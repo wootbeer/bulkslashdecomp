@@ -8,9 +8,10 @@ extern Object objects[112];
 extern s16 highest_y, message_wanted, room, targets_left;
 extern Target targets[16];
 extern s8 object_destroyed[];
-extern s32 check_map(), get_map_height(), put_on_ground(), free_object_parts(), scatter_object(), say_line(), slMulFX(), slSin(), sound_play();
-extern s32 new_flyby(), angles_to_vector(), stop_color_fade(), start_masked_color_fade(), start_color_fade(), slPushUnitMatrix(), slPopMatrix();
-extern s32 slCalcPoint(), rotate_matrix(), new_object(), fill_map_heights();
+extern s32 check_map(), angles_to_vector(), get_map_height(), put_on_ground(), free_object_parts(), scatter_object(), say_line(), slMulFX();
+extern s32 slSin(), sound_play(), new_flyby(), stop_color_fade(), start_masked_color_fade(), start_color_fade(), slPushUnitMatrix();
+extern s32 slPopMatrix(), slCalcPoint(), rotate_matrix(), new_object(), fill_map_heights();
+extern u32 slSquart();
 extern void slLoadTranslate();
 
 void set_vector(Vector *x_y_z, s32 number)
@@ -90,6 +91,38 @@ s32 put_on_wall(object)
     objects[object].position.x &= -0x100000;
     objects[object].position.z &= -0x100000;
     return i;
+}
+
+s32 distance_to_wall(from, yaw, pitch)
+    Vector *from;
+    s16 yaw;
+    s16 pitch;
+{
+    s32 i;
+    Vector place, step;
+    Point away;
+
+    angles_to_vector(yaw, pitch, 0x100000, &step);
+    place.x = from->x;
+    place.y = from->y;
+    place.z = from->z;
+    for (i = 0; i <= 31; i++) {
+        place.x = place.x + step.x;
+        place.y += step.y;
+        place.z += step.z;
+        if (check_map(&place))
+            break;
+    }
+    if (step.x < 0)
+        place.x = place.x - step.x;
+    if (step.y < 0)
+        place.y -= step.y;
+    if (step.z < 0)
+        place.z -= step.z;
+    away.x = (u32)((place.x & -0x100000) - from->x) >> 16;
+    away.y = (u32)((place.y & -0x100000) - from->y) >> 16;
+    away.z = (u32)((place.z & -0x100000) - from->z) >> 16;
+    return slSquart((s16)away.x * (s16)away.x + (s16)away.y * (s16)away.y + (s16)away.z * (s16)away.z) * 0x10000;
 }
 
 void put_on_ceiling(Vector *position)

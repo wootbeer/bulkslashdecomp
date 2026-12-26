@@ -103,6 +103,3 @@ void obj_hatch_turret(s8 object)
         }
     }
 }
-
-
-

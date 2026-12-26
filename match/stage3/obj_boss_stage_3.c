@@ -556,5 +556,3 @@ void obj_boss_stage_3(u8 object)
             camera_wanted = 0;
     }
 }
-
-

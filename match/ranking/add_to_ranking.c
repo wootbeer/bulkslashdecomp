@@ -32,6 +32,3 @@ void add_to_ranking(u16 place, s32 score, s8 *name)
     rankings[i].name[2] = name[2];
     rankings[i].name[3] = 0;
 }
-
-
-

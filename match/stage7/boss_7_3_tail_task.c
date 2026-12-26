@@ -49,5 +49,3 @@ void boss_7_3_tail_task(s8 part)
     }
     slPopMatrix();
 }
-
-

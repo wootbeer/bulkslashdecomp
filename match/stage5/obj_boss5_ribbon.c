@@ -111,5 +111,3 @@ void obj_boss5_ribbon(s8 object)
             boss5_ribbon_colors(++objects[object].work[8] & 7);
     }
 }
-
-

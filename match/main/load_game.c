@@ -40,6 +40,3 @@ s16 load_game(void)
     }
     return result;
 }
-
-
-

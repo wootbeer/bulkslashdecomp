@@ -122,6 +122,3 @@ void obj_asteroids(s8 object)
         }
     }
 }
-
-
-

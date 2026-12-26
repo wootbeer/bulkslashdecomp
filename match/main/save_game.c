@@ -42,6 +42,3 @@ s16 save_game(void)
     }
     return result;
 }
-
-
-

@@ -12,6 +12,3 @@ void boss4_gun_raise(s8 object, s32 height)
     slGetTranslate(&objects[object].position);
     slPopMatrix();
 }
-
-
-

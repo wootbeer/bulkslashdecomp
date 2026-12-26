@@ -159,3 +159,8 @@ The compiler can say why: `-dl -dg -dL` write what the register and loop passes 
   `>> 16 >> 4` is not `>> 20`.
 - An empty `if` leaves its `tst`. `if (kind) switch (kind)` tests twice.
 - A text that two routines have is there once if they are in the same file: they were in the original.
+- A routine's result that nobody uses still takes r0 at the call, and that can change registers and stack slots all over the
+  routine (`part_navigator_data`: with `fill_text` as `void` the whole routine came out different, as `s32` it is the same). So check first
+  what each called routine is declared to return.
+- When registers differ and the C doesn't seem to: `cc1 -dumpbase A -dl -dg` writes what the compiler thinks (`A.LRE`: how
+  often each variable is used; `A.GRE`: which register each gets, and which are taken away again and for which instruction).

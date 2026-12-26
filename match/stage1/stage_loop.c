@@ -631,6 +631,3 @@ void stage_loop(void)
         } while (pad_new & 2048);
     }
 }
-
-
-

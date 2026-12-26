@@ -6,8 +6,8 @@ extern s16 briefing_lines_left, briefing_row, menu_frames, select_result;
 extern s32 VDP2_SCYIN0;
 extern SelectMenu menu_state;
 extern u16 menu_pad_new, menu_pad_now;
-extern void free(), menu_frame(), init_briefing(), slSynch(), slTVOn();
 extern s32 put_kanji_16(), slLocate(), load_animation(), read_menu_pad(), sound_play(), soft_reset_asked(), start_color_offset_fade();
+extern void menu_frame(), init_briefing(), slSynch(), slTVOn();
 
 void briefing_type(void)
 {
@@ -16,7 +16,7 @@ void briefing_type(void)
     s32 text, briefing_row_now, briefing_letter_now, value, value2, briefing_column_now;
 
     text = slLocate(2, 6);
-    if (!briefing_wait[0] && !(--(*((s16 *)free)))) {
+    if (!briefing_wait[0] && !(--menu_state.step)) {
         briefing_column_now = text + briefing_column * 4;
         briefing_row_now = briefing_column_now + briefing_row * 256;
         briefing_letter_now = briefing_letter;
@@ -36,7 +36,7 @@ void briefing_type(void)
                 *briefing_lines_left2 = value;
             }
         }
-        *((s16 *)free) = 4;
+        menu_state.step = 4;
     }
     if (briefing_letter >= briefing_letter_count) {
         if (briefing_lines_wanted) {

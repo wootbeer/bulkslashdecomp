@@ -95,5 +95,3 @@ void obj_boss5_beam(s8 object)
     objects[part].position.x = (objects[part].radius << 16) + 0xC0000;
     objects[object].angle.x += 3072;
 }
-
-

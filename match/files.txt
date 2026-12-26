@@ -36,6 +36,7 @@ select
 movie
 06026000 movie
 stage2
+06026000 player_inside
 06044B40 stage_objects
 0604787C boss
 stage3

@@ -160,6 +160,3 @@ s32 push_player_from_walls(Vector *place, Vector *push, s32 along_x, s32 water)
         hit = 1;
     return hit;
 }
-
-
-

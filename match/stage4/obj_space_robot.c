@@ -124,5 +124,3 @@ void obj_space_robot(s8 object)
         scatter_in_space(object);
     }
 }
-
-

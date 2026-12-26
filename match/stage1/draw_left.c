@@ -9,19 +9,16 @@ extern s32 fly_in_text();
 
 void draw_left(void)
 {
-    struct { s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } local;
-    s8 local12[5] = "LEFT";
+    Box box;
+    s8 first[5] = "LEFT";
 
     message_frames = 4;
     message_wait = 12;
-    local.f0 = 14;
-    local.f2 = 11;
-    local.f4 = 12;
-    local.f6 = 3;
-    local.f8 = message_characters;
-    draw_letters(local12, message_characters, 12);
-    fly_in_text(*(Block12 *)&local, 4, 4, 0);
+    box.x = 14;
+    box.y = 11;
+    box.width = 12;
+    box.height = 3;
+    box.text = message_characters;
+    draw_letters(first, message_characters, 12);
+    fly_in_text(box, 4, 4, 0);
 }
-
-
-

@@ -9,12 +9,22 @@ extern s16 next_program, menu_choice, title_choice, menu_moving, menu_frames, ga
 extern s16 title_time_left, movie_asked;
 extern Part parts[64];
 extern u16 menu_pad_new;
+extern void title_run(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slMapNbg0(), slMapNbg1(), slPageNbg0(), slPageNbg1(), slPlaneNbg0();
+extern void slPlaneNbg1(), slPriority(), slScrTransparent(), slSetScrTVMode(), slSpriteColMode(), slSpriteType(), slSynch(), slTVOff();
+extern void slVRAMMode(), cd_music_task(), slTVOn();
 extern s32 allow_soft_reset(), title_loop(), new_part(), slMulFX(), clear_screens(), color_fade_task(), send_palettes(), slDynamicFrame();
 extern s32 slScrAutoDisp(), start_color_fade(), read_menu_pad(), sound_play(), cd_music_fade_out(), cd_music_stop(), menu_frame();
 extern s32 cd_music_play(), options_menu(), start_color_offset_fade();
-extern void slBack1ColSet(), slCharNbg0(), slCharNbg1(), slMapNbg0(), slMapNbg1(), slPageNbg0(), slPageNbg1(), slPlaneNbg0(), slPlaneNbg1();
-extern void slPriority(), slScrTransparent(), slSetScrTVMode(), slSpriteColMode(), slSpriteType(), slSynch(), slTVOff(), slVRAMMode();
-extern void cd_music_task(), slTVOn();
+
+void title_main(void)
+{
+    title_run();
+}
+
+void title_main_2(void)
+{
+    title_run();
+}
 
 void title_run(void)
 {

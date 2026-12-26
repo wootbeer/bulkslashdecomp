@@ -5,7 +5,8 @@ extern u8 movie_work[];
 extern s32 stream_group;
 extern u16 navigator;
 extern s16 movie_sprite[];
-extern void init_cinepak(), movie_vblank(), open_stream_group(), set_movie_sprite(), slIntFunction(), slSynch(), STM_Reset(), draw_movie();
+extern void init_cinepak(), movie_vblank(), open_stream_group(), set_movie_sprite(), slIntFunction(), slSynch(), STM_Reset(), STM_Close();
+extern void draw_movie();
 extern s32 install_vblank(), STM_Init(), STM_OpenGrp(), STM_SetExecGrp(), STM_SetLoop(), play_ending_movie(), slSetSprite();
 
 void init_movies(void)
@@ -32,6 +33,12 @@ void open_stream_group(void)
         STM_SetLoop(stream_group, -1, 0x7FFFFFFF);
         STM_SetExecGrp(stream_group);
     }
+}
+
+void movie_stream_close(stream)
+    s32 stream;
+{
+    STM_Close(stream);
 }
 
 s32 play_all_movies(void)

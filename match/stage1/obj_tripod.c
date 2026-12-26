@@ -244,8 +244,3 @@ void obj_tripod(s8 number)
     }
     slPopMatrix();
 }
-
-
-
-
-

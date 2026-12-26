@@ -66,6 +66,3 @@ void draw_sparks(void)
             }
     slPopMatrix();
 }
-
-
-

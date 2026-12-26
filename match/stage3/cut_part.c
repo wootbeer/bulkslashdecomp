@@ -32,6 +32,3 @@ void cut_part(s32 object)
     for (j = 0; j <= 2; j++)
         objects[object].position[j] = objects[object].place[j];
 }
-
-
-

@@ -25,5 +25,3 @@ s32 boss_7_1_launcher_task(s32 object, s32 launcher)
     }
     return launcher;
 }
-
-

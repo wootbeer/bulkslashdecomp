@@ -235,5 +235,3 @@ voice_choice = step_number(voice_choice, move, last); }
         menu_frame();
     title_result = -1;
 }
-
-

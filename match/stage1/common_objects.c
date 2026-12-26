@@ -12,8 +12,7 @@ extern s32 stop_color_fade(), slSin(), put_on_ground(), free_object_parts();
 
 void obj_explosion(u8 number)
 {
-    struct 
-{ s16 model; s16 color; s16 count; u16 sound; } kinds[5] = { { 0x200, 0x100, 9, 28}, { 0x209, 0x100, 8, 27}, { 0x211, 0x100, 8, 26}, { 0x219, 0x100, 8, 25}, { 0x2B0, 0x1B0, 4, 0}};
+    struct { s16 model; s16 color; s16 count; u16 sound; } kinds[5] = { { 0x200, 0x100, 9, 28}, { 0x209, 0x100, 8, 27}, { 0x211, 0x100, 8, 26}, { 0x219, 0x100, 8, 25}, { 0x2B0, 0x1B0, 4, 0}};
     Vector vector;
     s32 kind;
     s16 swap, count;

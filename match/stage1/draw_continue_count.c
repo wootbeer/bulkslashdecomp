@@ -12,25 +12,22 @@ extern s32 text_locate();
 
 void draw_continue_count(void)
 {
-    s16 v25, v26;
-    struct { s16 f0; s16 f2; s16 f4; s16 f6; s32 f8; } local;
-    s8 local12[4];
+    s16 width, height;
+    Box box;
+    s8 digits[4];
 
-    local12[0] = continue_count_low + 48;
-    local12[1] = 0;
+    digits[0] = continue_count_low + 48;
+    digits[1] = 0;
     message_frames = 8;
     message_wait = -1;
-    local.f0 = 30;
-    local.f2 = 11;
-    local.f4 = 3;
-    local.f6 = 3;
-    local.f8 = message_characters;
-    draw_letters(local12, message_characters, 3);
-    fly_in_text(*(Block12 *)&local, 5, 0, 0);
-    v25 = local.f4;
-    v26 = local.f6;
-    fill_text(text_locate((u8)local.f0, (u8)local.f2), v26, v25, 0);
+    box.x = 30;
+    box.y = 11;
+    box.width = 3;
+    box.height = 3;
+    box.text = message_characters;
+    draw_letters(digits, message_characters, 3);
+    fly_in_text(box, 5, 0, 0);
+    width = box.width;
+    height = box.height;
+    fill_text(text_locate((u8)box.x, (u8)box.y), height, width, 0);
 }
-
-
-

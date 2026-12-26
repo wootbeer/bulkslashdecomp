@@ -70,5 +70,3 @@ void obj_boss_7_3_ball(s8 object)
         objects[object].angle.y += 3072;
     }
 }
-
-

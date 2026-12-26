@@ -42,5 +42,3 @@ void read_all_saves(void)
         }
     }
 }
-
-

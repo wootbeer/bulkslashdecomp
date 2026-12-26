@@ -57,6 +57,3 @@ void boss_bend_tube(s32 from, s32 to, s32 part)
     }
     slPopMatrix();
 }
-
-
-

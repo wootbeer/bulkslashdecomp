@@ -316,6 +316,3 @@ void obj_train(s8 object)
         }
     }
 }
-
-
-

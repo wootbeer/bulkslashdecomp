@@ -1037,11 +1037,11 @@ void pshot_jet_flame(u8 shot)
 
 void pshot_napalm(u8 shot)
 {
-    Point value;
+    s16 values[3];
 
-    value.x = 0;
-    value.y = 0x1000;
-    value.z = -0x1000;
+    values[0] = 0;
+    values[1] = 0x1000;
+    values[2] = -0x1000;
     if (player_shots[shot].flags > 0) {
         player_shots[shot].flags |= -0x8000;
         player_shots[shot].hits |= -0x8000;
@@ -1049,7 +1049,7 @@ void pshot_napalm(u8 shot)
         player_shots[shot].model = 1;
         player_shots[shot].damage = 2;
         player_shots[shot].turn_order = 7;
-        player_shots[shot].angle.y = (s16)(*((s16 *)((u8 *)(&value) + player_shots[shot].argument * 2)) + 0x4000) - player.yaw;
+        player_shots[shot].angle.y = (s16)(values[player_shots[shot].argument] + 0x4000) - player.yaw;
         player_shots[shot].angle.z = player.pitch + player.tilt;
         angles_to_vector(player_shots[shot].angle.y, player_shots[shot].angle.z, WORK_RAM_LOW, &player_shots[shot].speed);
         player_shots[shot].scale.z = 0x20000;

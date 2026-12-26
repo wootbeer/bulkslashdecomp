@@ -222,5 +222,3 @@ void obj_wall_crawler(u8 object)
         }
     }
 }
-
-

@@ -93,5 +93,3 @@ void obj_stinger(s8 object)
             scatter_in_space(object);
     }
 }
-
-

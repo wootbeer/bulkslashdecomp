@@ -84,6 +84,3 @@ void obj_carrier_rocket(s8 object)
         explode_object(object);
     }
 }
-
-
-

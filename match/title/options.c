@@ -118,10 +118,9 @@ void draw_options(void)
 void draw_difficulty(index)
     s32 index;
 {
-    struct 
-{ s32 f0; s32 f4; s32 f8; } value[3] = { { "EASY  ", 20, 3}, { "NORMAL", 20, 3}, { "HARD  ", 20, 3}};
+    struct { s32 text; s32 x; s32 y; } value[3] = { { "EASY  ", 20, 3}, { "NORMAL", 20, 3}, { "HARD  ", 20, 3}};
 
-    draw_menu_text(value[index].f0, text_at(0x25E30000, (u8)(value[index].f4 * 2), (u8)(value[index].f8 * 4)), 0);
+    draw_menu_text(value[index].text, text_at(0x25E30000, (u8)(value[index].x * 2), (u8)(value[index].y * 4)), 0);
 }
 
 void draw_music_number(which)
@@ -155,16 +154,14 @@ void draw_unused_number(s32 number)
 void draw_stereo(index)
     s32 index;
 {
-    struct 
-{ s32 f0; s32 f4; s32 f8; } value[2] = { { "MONORAL", 20, 4}, { "STEREO ", 20, 4}};
+    struct { s32 text; s32 x; s32 y; } value[2] = { { "MONORAL", 20, 4}, { "STEREO ", 20, 4}};
 
-    draw_menu_text(value[index].f0, text_at(0x25E30000, (u8)(value[index].f4 * 2), (u8)(value[index].f8 * 4)), 0);
+    draw_menu_text(value[index].text, text_at(0x25E30000, (u8)(value[index].x * 2), (u8)(value[index].y * 4)), 0);
 }
 
 void draw_unused_option(s32 number)
 {
-    struct 
-{ s8 *text; s32 x; s32 y; } options[4] = { { "A", 20, 5}, { "B", 20, 5}, { "C", 20, 5}, { "D", 20, 5}};
+    struct { s8 *text; s32 x; s32 y; } options[4] = { { "A", 20, 5}, { "B", 20, 5}, { "C", 20, 5}, { "D", 20, 5}};
 
     draw_menu_text(options[number].text, text_at(0x25E30000, (u8)(options[number].x * 2), (u8)(options[number].y * 4)), 0);
 }

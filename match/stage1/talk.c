@@ -315,9 +315,9 @@ void navigator_task(void)
 
 s32 stop_navigator(void)
 {
-    if (*((s16 *)((u8 *)(&navigator_on)))) {
-        stage_log_level = *((s16 *)((u8 *)((u8 *)(&navigator_on)) + 12));
-        *((s16 *)((u8 *)(&navigator_on))) = 0;
+    if (navigator_on.on) {
+        stage_log_level = navigator_on.level;
+        navigator_on.on = 0;
     }
     voice_close();
     fill_text(slLocate(2, 66), 11, 9, 0);
@@ -442,8 +442,7 @@ void reload_navigator(void)
 
 void draw_kanji(u8 *text, u8 *to)
 {
-    struct 
-{ s32 row; s32 column; } at;
+    struct { s32 row; s32 column; } at;
     u8 *dot;
     u16 *font;
     s32 x, y, bit;

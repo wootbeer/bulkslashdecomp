@@ -131,5 +131,3 @@ void obj_boss_7_1_arm(u8 object)
         scatter_object(object);
     }
 }
-
-

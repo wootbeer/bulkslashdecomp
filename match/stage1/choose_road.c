@@ -68,9 +68,3 @@ s32 choose_road(s8 number, s32 forward)
     x ^= 2;
     return x;
 }
-
-
-
-
-
-

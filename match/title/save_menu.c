@@ -1,7 +1,7 @@
 /* Save menu */
 #include "menu.h"
 
-typedef struct { s8 f0[8]; } Of_save_levels;
+typedef struct { s8 of[8]; } SaveLevels;
 /* 13 of 276 words differ of 350 bytes,  */
 extern s16 menu_choice, current_save, VDP2_SCXN2, VDP2_SCYN2, VDP2_SCXN3, VDP2_SCYN3, save_message_shown, menu_frames;
 extern u8 save_text_which[], save_text_none[], save_text_full[], save_text_broken[], save_text_loaded[], save_text_saved[];
@@ -129,7 +129,7 @@ void draw_save_score(s32 number)
 void draw_save_navigators(s32 number)
 {
     s16 *text2;
-    Of_save_levels *save_level;
+    SaveLevels *save_level;
     s16 values[8];
     s32 text, i;
 
@@ -144,13 +144,13 @@ void draw_save_navigators(s32 number)
     text2 = text_at(0x25E30000, 17, (u8)(number * 6 + 5));
     text = text_at(0x25E30000, 17, (u8)(number * 6 + 6));
     for (i = 0; i <= 6; i++) {
-        save_level = &((Of_save_levels *)save_levels)[number];
-        if (save_level->f0[i] >= 0) {
+        save_level = &((SaveLevels *)save_levels)[number];
+        if (save_level->of[i] >= 0) {
             *text2 = 393;
             text2++;
             *text2 = 394;
             text2++;
-            *text2 = save_level->f0[i] + 0x118B;
+            *text2 = save_level->of[i] + 0x118B;
             text2++;
             put_picture(text, 3, 3, (u16)values[i]);
             text += 6;

@@ -703,5 +703,3 @@ void obj_boss_stage_2(s8 object)
         objects[part].work[19] = count;
     }
 }
-
-

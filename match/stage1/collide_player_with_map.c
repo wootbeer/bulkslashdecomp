@@ -68,7 +68,3 @@ s32 collide_player_with_map(Vector *from, Vector *place)
         bottom = top;
     return bottom;
 }
-
-
-
-

@@ -29,5 +29,3 @@ s32 gallery_step(void)
     }
     return 1;
 }
-
-

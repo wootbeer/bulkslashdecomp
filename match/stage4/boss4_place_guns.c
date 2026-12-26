@@ -64,6 +64,3 @@ void boss4_place_guns(s8 object)
     }
     slPopMatrix();
 }
-
-
-
