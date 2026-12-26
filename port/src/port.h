@@ -25,6 +25,7 @@ extern const Program *overlay;
 /* main.c */
 void fail(const char *format, ...) PRINTF_LIKE;
 void frame_shown(int blanks);                       /* waits until it is time for the next picture */
+void wait_blank(void);                              /* lets a 60th of a second go by with nothing new shown */
 void quit_game(void);
 u32 host_call(u32 which, u32 a, u32 b, u32 c, u32 d);
 u16 pad_buttons(void);                              /* as the Saturn's: 0 is pressed */
@@ -60,6 +61,12 @@ extern Quad *quads;                                 /* in the order to draw them
 extern int quad_count;
 extern Window windows[2];
 extern int screen_width, screen_height;             /* in VDP1's dots */
+
+/* gfs.c */
+int file_read(int id, u32 offset, void *to, u32 size);      /* any bytes of a file */
+
+/* movie.c */
+void movie_sound(s16 *to, int samples);             /* adds a film's sound */
 
 /* sound.c */
 int sound_open(void);

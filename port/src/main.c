@@ -130,13 +130,24 @@ static void events(void)
 
 /* ---- frames ---- */
 
-void frame_shown(int blanks)
+static void time_goes_on(int blanks)
 {
     Uint64 now;
 
-    events();
     sound_frame(blanks);
+    if (hurry)
+        return;
     now = SDL_GetTicksNS();
+    next_frame += (Uint64)blanks * 1001000000ull / 60;      /* 59.94 a second */
+    if (next_frame + 100000000ull < now)                    /* far behind: don't rush after it */
+        next_frame = now;
+    if (next_frame > now)
+        SDL_DelayPrecise(next_frame - now);
+}
+
+void frame_shown(int blanks)
+{
+    events();
     if (!hurry || shown == last || window)
         render_frame();
     if (shown++ == last) {
@@ -144,13 +155,13 @@ void frame_shown(int blanks)
             fail("%s can't be written", settings.shot);
         quit_game();
     }
-    if (hurry)
-        return;
-    next_frame += (Uint64)blanks * 1001000000ull / 60;      /* 59.94 a second */
-    if (next_frame + 100000000ull < now)                    /* far behind: don't rush after it */
-        next_frame = now;
-    if (next_frame > SDL_GetTicksNS())
-        SDL_DelayPrecise(next_frame - SDL_GetTicksNS());
+    time_goes_on(blanks);
+}
+
+void wait_blank(void)
+{
+    events();
+    time_goes_on(1);
 }
 
 static void load_main(void)

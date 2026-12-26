@@ -31,13 +31,15 @@ Keys: arrows, Enter (Start), Z X C (A B C), A S D (X Y Z), Q W (L R); F11: full 
 - `src/sound.c` gives the game's commands to Sega's sound driver, which runs from the player's disc on a 68000
   (`src/m68k.c`) with the sound chip in `src/scsp.c`. The voices (`PCM_`) are played by `sound.c` itself.
   `tests/m68k.py` compares the 68000 with Musashi. `--wav FILE` records what is played.
+- `src/movie.c` plays the films with the decoder in `src/cinepak.c`. `tests/film.py` compares it with ffmpeg's.
 
 ## State
 - [x] Title, menu, stage select, briefing, demos; stages 1 to 3 start and can be played
-- [ ] Stages 4 to 7, bosses, ending, ranking: not tried yet
-- [ ] Saves: written, not tried yet
+- [x] Ending, staff roll, the navigators' films, ranking (reached by skipping the stages)
+- [ ] Stages 4 to 7, bosses: not tried yet
+- [ ] Saves: the game writes one and finds it again; the save menus are not tried yet
 - [x] Sound effects, songs, voices and CD music (measured, not compared with a real Saturn by ear)
-- [ ] Films
+- [x] Films: every picture is the same as ffmpeg's, sound and length are right
 - [ ] The English version, and `.chd` images
 - [ ] Windows, Steam Deck, Android
 - [ ] Modern features: widescreen, smoother motion. `--smooth-mesh` is a first one

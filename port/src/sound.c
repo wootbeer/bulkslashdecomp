@@ -300,6 +300,7 @@ void sound_frame(int blanks)
         read_music(cd, samples);
         scsp_run(s, samples, cd);
         add_voice(s, samples);
+        movie_sound(s, samples);
         deliver(s, samples);
     }
 }

@@ -34,6 +34,24 @@ static u32 read_file(const DiscFile *f, u32 sector, u32 to, u32 size)
     return done;
 }
 
+int file_read(int id, u32 offset, void *to, u32 size)
+{
+    u8 d[SECTOR], *p = to;
+
+    if (id < 0 || id >= disc_file_count || offset > disc_files[id].size || size > disc_files[id].size - offset)
+        return 0;
+    while (size) {
+        const u32 from = offset % SECTOR, n = size < SECTOR - from ? size : SECTOR - from;
+        if (!disc_read(disc_files[id].first + offset / SECTOR, d))
+            return 0;
+        memcpy(p, d + from, n);
+        p += n;
+        offset += n;
+        size -= n;
+    }
+    return 1;
+}
+
 u32 GFS_Init(u32 max, u32 work, u32 dir)
 {
     (void)max; (void)work; (void)dir;
