@@ -1,0 +1,39 @@
+# The port
+
+`port/` turns the matched C into a program for today's computers, with SDL3 and its GPU interface (Vulkan).
+
+## Building
+Needs Python 3 with `pycparser`, CMake 3.20, a C compiler, and your disc set up as in the README.
+```
+python tools/build.py
+python port/tools/translate.py
+cmake -S port -B build/port
+cmake --build build/port --config Release
+```
+CMake uses an installed SDL3, or fetches 3.2.20. So far this was only built and run on Linux.
+
+## Running
+`bulkslash DISC.cue` (or .bin, .iso). With a `.bin` alone there is no CD music: name the `.cue`.
+
+Keys: arrows, Enter (Start), Z X C (A B C), A S D (X Y Z), Q W (L R); F11: full screen. Pads work too.
+`--help` lists the options; `--no-window --fast --keys 200:s --frames 400 --shot a.bmp` is for tests.
+
+## How it works
+- `port/tools/translate.py` makes `port/gen/` (never committed) from `match/`. All variables stay at their Saturn
+  addresses, high byte first, in one block of memory (`src/memory.h`); data comes from the player's disc at run time.
+- `src/hle.h` lists the library routines that have C of our own. The other routines of Sega's libraries (102 of them)
+  are run from the player's disc by a small SH-2, `src/sh2.c`. They are to be replaced one by one. The game's own code
+  never runs that way.
+- `src/sgl.c` does what SGL did each frame, and on the second CPU: models, sprites, sorting.
+- `src/render.c` and `shaders/` draw: VDP1's quads at the window's size, then VDP2's screens in one pass.
+  After changing a shader run `python port/tools/compile_shaders.py`.
+
+## State
+- [x] Title, menu, stage select, briefing, demos; stages 1 to 3 start and can be played
+- [ ] Stages 4 to 7, bosses, ending, ranking: not tried yet
+- [ ] Saves: written, not tried yet
+- [ ] Sound effects, songs and voices (CD music is there, not listened to yet)
+- [ ] Films
+- [ ] The English version, and `.chd` images
+- [ ] Windows, Steam Deck, Android
+- [ ] Modern features: widescreen, smoother motion. `--smooth-mesh` is a first one

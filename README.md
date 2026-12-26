@@ -14,7 +14,7 @@ There is nothing to play yet. What is left is in [docs/PLAN.md](docs/PLAN.md).
 - [x] Names for all 5,556 routines of its 14 programs (one that seven stages share counts seven times), and for every variable that the C uses. The libraries have Sega's own names
 - [x] Readable C for all of the game's own routines, that compiles to the same bytes with the game's own compiler
       ([match/](match)). Sega's libraries stay as they are
-- [ ] The port
+- [ ] The port: started, the first stages are playable (see [docs/PORT.md](docs/PORT.md))
 
 ## Game Files
 Put your disc image in `gamefiles/`: `.chd`, `.bin` (track 1) or `.iso`. The project is made from the original Japanese disc;

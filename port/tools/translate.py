@@ -271,6 +271,7 @@ class Routine:
         self.g, self.f, self.node, self.program, self.source, self.name = gen, file, node, program, source, name
         self.where = where          # {address in the source program: address in this one}
         self.scopes, self.locals, self.frame, self.temps, self.used = [{}], [], 0, 0, set()
+        self.alone, self.last = None, False
         self.memory = set()         # locals whose address is taken
         self.find_memory(node.body)
 
@@ -642,6 +643,11 @@ class Routine:
             code = f'call_at({", ".join([self.raw(v)] + [self.raw(a) for a in args] + ["0u"] * (8 - len(args)))})'
         t = t[1]
         code = self.wrap(first, code)
+        if n is not self.alone:
+            if direct:
+                self.g.used.add(self.g.called)
+        elif self.last:                     # what a routine without a return leaves in r0
+            code = f'last = {code}'
         if t[0] == 'v':
             return Value(code, U32, True)
         return Value(code if t == U32 else cast(t, code, True), t, True)
@@ -709,9 +715,11 @@ class Routine:
             return [f'{pad}{n.name}_:'] + self.body(n.stmt, depth)
         if isinstance(n, A.Return):
             if n.expr is None:
-                return [f'{pad}RETURN(0u);']
+                self.falls = True
+                return [f'{pad}RETURN({"last" if self.last else "0u"});']
             t = self.returns if self.returns[0] != 'v' else S32
             return [f'{pad}RETURN({self.raw(self.convert(self.value(n.expr), t))});']
+        self.alone = n
         return [f'{pad}{self.value(n).code};']
 
     def declare(self, d, pad):
@@ -790,6 +798,7 @@ class Routine:
                     before.append(f'    copy(fp + {v[1]}u, a{i}, {t[1].size}u);')
                     continue
             before.append('    ' + self.store(v if v[0] == 'var' else ('mem', f'(fp + {v[1]}u)', t, False), Value(f'a{i}', U32)).code + ';')
+        self.falls = not ends(self.node.body)
         self.scopes.append({})
         lines = []
         for s in self.node.body.block_items or ():
@@ -804,6 +813,8 @@ class Routine:
         for k, ns in kinds.items():
             for i in range(0, len(ns), 8):
                 out.append(f'    {k} ' + ', '.join(f'{x} = 0' for x in ns[i:i + 8]) + ';')
+        if self.last:
+            out.append('    u32 last = 0;')
         for i in range(0, self.temps, 10):
             out.append('    u32 ' + ', '.join(f't{k + 1}' for k in range(i, min(self.temps, i + 10))) + ';')
         text = '\n'.join(out + before + lines)
@@ -815,7 +826,20 @@ class Routine:
                 return f'{{ const u32 result = {x}; guest_sp = fp + {frame}u; return result; }}'
             return f'{{ {done}{x}; }}' if frame else f'return {x};'
         text = re.sub(r'RETURN\((.*)\);(?=\n|$)', ret, text)
-        return len(params), text + ('\n    guest_sp = fp + %du;' % frame if frame else '') + '\n    return 0;\n}\n'
+        return len(params), text + ('\n    guest_sp = fp + %du;' % frame if frame else '') + ('\n    return last;\n}\n' if self.last else '\n    return 0;\n}\n')
+
+
+def ends(n):
+    """Does a statement never go on to the next one?"""
+    if isinstance(n, A.Compound):
+        return bool(n.block_items) and ends(n.block_items[-1])
+    if isinstance(n, A.If):
+        return bool(n.iffalse) and ends(n.iftrue) and ends(n.iffalse)
+    if isinstance(n, (A.While, A.DoWhile, A.For)):
+        return n.cond is None or isinstance(n.cond, A.Constant)
+    if isinstance(n, A.Label):
+        return ends(n.stmt)
+    return isinstance(n, (A.Return, A.Goto))
 
 
 def ctype(t):
@@ -877,9 +901,9 @@ class Generator:
         for m in re.finditer(r'(?m)^u32 (\w+)\(([^)]*)\);', open(HLE).read()):
             self.hle[m[1]] = 0 if m[2].strip() in ('', 'void') else m[2].count(',') + 1
         self.from_disc = {}
-        self.guess, self.missing, self.texts, self.next, self.maps = [], {}, {}, STRINGS, {}
+        self.used, self.called, self.guess, self.missing, self.texts, self.next, self.maps = set(), '', [], {}, {}, STRINGS, {}
         self.routines = {p: {} for p in modules.FILES}      # {address: (name, source program, file)}
-        self.arity = {}
+        self.arity, self.lasts = {}, []
         self.choose()
 
     def lookup(self, program, name):
@@ -958,6 +982,7 @@ class Generator:
         if name == 'overlay_start':
             return f'call_at(0x{self.lookup(r.source, name):08X}u' + ', 0u' * 8 + ')'
         label, count = self.target(r, name)
+        self.called = label
         if count is None:
             a = self.lookup(r.source, label)
             if a is not None and r.program != r.source and not names_.resident(a):
@@ -983,7 +1008,7 @@ class Generator:
         os.makedirs(GEN, exist_ok=True)
         errors, total = [], 0
         head = ['/* Made by port/tools/translate.py from match/: change that, not this. */', '#include "game.h"', '']
-        tables, lines = [], []
+        tables, falls, outs = [], [], {}
         for p in modules.FILES:
             out, protos, entries = [], [], []
             for a, (n, q, b) in sorted(self.routines[p].items()):
@@ -995,6 +1020,8 @@ class Generator:
                 r = Routine(self, f, f.functions[n], p, q, n, where)
                 try:
                     count, text = r.write()
+                    if r.falls:
+                        falls.append((len(out), a, n, p, q, f, where, r.returns != VOID))
                 except Error as e:
                     errors.append(f'{p}/{n} ({os.path.relpath(f.path, MATCH)}): {e}')
                     self.routines[p][a] = (n, q, b)
@@ -1009,8 +1036,20 @@ class Generator:
                 total += 1
             extra = f'#include "{p}.h"\n' + ('#include "main.h"\n' if p != 'main' else '')
             write(os.path.join(GEN, p + '.h'), '\n'.join(head[:1] + protos) + '\n')
-            write(os.path.join(GEN, p + '.c'), '\n'.join(head[:2]) + '\n' + extra + '\n' + '\n'.join(out))
+            outs[p] = '\n'.join(head[:2]) + '\n' + extra + '\n', out
             tables.append((p, entries))
+        # a result that is used, of a routine that doesn't always give one: what its last call left there
+        for i, a, n, p, q, f, where, gives in falls:
+            if gives or self.label(p, n) in self.used:
+                r = Routine(self, f, f.functions[n], p, q, n, where)
+                r.last = True
+                text = r.write()[1]
+                if '(last = ' not in text and ' last = call' not in text and self.label(p, n) in self.used:
+                    print('  no result, but it is used:', self.label(p, n))
+                outs[p][1][i] = f'/* {a:08X} */\n{text}'
+                self.lasts.append(self.label(p, n))
+        for p, (start, out) in outs.items():
+            write(os.path.join(GEN, p + '.c'), start + '\n'.join(out))
         t = head[:2] + [f'#include "{p}.h"' for p in modules.FILES] + ['']
         for p, entries in tables:
             t.append(f'static const Routine {p}_routines[] = {{')
@@ -1040,6 +1079,7 @@ class Generator:
         for g in self.guess[:20]:
             print('  address by its neighbour:', *g)
         print(' ', len(self.guess), 'by neighbour')
+        print('  results left by the last call:', len(self.lasts))
         return bool(errors)
 
 

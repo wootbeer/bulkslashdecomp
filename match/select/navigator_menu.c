@@ -97,6 +97,7 @@ s32 next_cleared_navigator(s16 number, s16 value)
         if (number < 0)
             number = 7;
     } while (!(number <= 6 && navigators_cleared[number]) && number != 7);
+    return number;
 }
 
 void init_navigator_menu(void)
