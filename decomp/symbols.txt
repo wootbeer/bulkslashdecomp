@@ -1449,6 +1449,7 @@
 0602AD68 start_animation        ; (which)
 0602ADAC load_animation         ; (which, frame): unpacks it and sends it to the VDP2
 06039D00 animation_size
+06090000 animation_buffer       ; where a picture is unpacked
 06039D04 animation_frames_left
 06039D08 animation_data
 06039D0C animation_to

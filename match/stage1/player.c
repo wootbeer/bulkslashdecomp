@@ -3,7 +3,7 @@
 
 typedef struct { s16 f0; u8 pad0[14]; } Of_button_down_2;
 typedef struct { u16 f0; u8 pad0[6]; } Of_player_animations;
-typedef struct { s8 *models; s32 unknown_4; } PlayerAnimation;
+typedef struct { void *models; u16 frames, sound; } Animation;
 typedef struct { s32 picture; u16 count; s16 size, address; } PlayerPicture;
 typedef struct { u16 picture, unknown_2, color, unknown_6, unknown_8; } SpriteLook;
 typedef struct { FIXED x, y, z, scale; } SpritePlace;
@@ -20,7 +20,7 @@ extern Of_button_down_2 button_down_2[];
 extern Camera cameras[4];
 extern Of_player_animations player_animations[];
 extern Target targets[16];
-extern PlayerAnimation player_animation_models[];
+extern Animation player_animation_models[];
 extern PlayerPicture player_pictures[];
 extern SpriteLook player_look[], player_look_2[];
 extern s32 slAtan(), slSquart(), new_player_effect(), new_spark(), angles_to_vector(), slMulFX(), slSquartFX(), sound_play_at(), angles_between();
@@ -839,6 +839,22 @@ void rotate_by_yaw(place, place2)
     place2->z = product2 + slMulFX(cosine, place->z);
 }
 
+void set_player_animation(number, how)
+    u16 number;
+    s32 how;
+{
+    player.animation = number;
+    player.unknown_B2 = -1;
+    player.unknown_B4 = player_animation_models[number].sound >> 1;
+    player.frames = player_animation_models[number].frames;
+    player.unknown_AA = how;
+    if ((s16)how >= 0)
+        player.frame = 0;
+    else
+        player.frame = player.frames - 1;
+    player.held_picture = (player.held_frames = (player.unknown_BE = 0));
+}
+
 s32 player_animation_step(void)
 {
     s32 r, frame;
@@ -877,15 +893,6 @@ s32 player_animation_step(void)
         }
     }
     return r;
-}
-
-void player_picture_step(void)
-{
-    player.model = player_animation_models[player.animation].models[player.frame];
-    if (player.held_frames) {
-        player.model = player.held_picture;
-        player.held_frames--;
-    }
 }
 
 void load_player_picture(void)

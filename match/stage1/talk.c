@@ -1,6 +1,7 @@
 /* Talk */
 #include "stage.h"
 
+typedef struct { s16 f0; s16 f2; s16 f4; u8 pad0[2]; s16 f8; s16 f10; s16 f12; u8 pad1[2]; s32 f16; s16 f20; s16 f22; s16 f24; s16 f26; s16 f28; s16 f30; s16 f32; s16 f34; s16 f36; s16 f38; s16 f40; s16 f42; s16 f44; s16 f46; s16 f48; s16 f50; s16 f52; s16 f54; s16 f56; s16 f58; u8 pad2[2]; s16 f62; s16 f64; } Of_navigator_on;
 extern u8 face_files[], voice_files[], face_colors_shown[], *talk_texts[];
 extern s8 line_priorities[], face_talk_frames_moving[][4], face_talk_frames[][24], palette_changed[], talk_request_low;
 extern Navigator navigator_on;
@@ -12,9 +13,9 @@ extern StageLog stage_log;
 extern u16 pad_now[], camera_wanted;
 extern s32 warning_times[], time_left, score, talk_file_head;
 extern Camera cameras[4];
-extern s32 load_file(), voice_open(), voice_stop(), voice_frames_left(), put_picture_256(), slLocate(), fill_text(), slRandom(), voice_close();
-extern s32 slDivFX(), read_section_again(), draw_panel_frame(), music_fade_to(), start_color_fade(), start_navigator();
-extern void end_line(), start_face_at(), load_face(), line_task(), kanji_place(), slScrMosaicOn(), slScrPosNbg0(), slScrPosNbg1(), talk_step();
+extern s32 load_file(), voice_open(), voice_stop(), voice_frames_left(), slTransferEntry(), put_picture_256(), slLocate(), fill_text();
+extern s32 slRandom(), voice_close(), slDivFX(), read_section_again(), draw_panel_frame(), music_fade_to(), start_color_fade(), start_navigator();
+extern void start_face_at(), slDMACopy(), slDMAWait(), line_task(), kanji_place(), slScrMosaicOn(), slScrPosNbg0(), slScrPosNbg1(), talk_step();
 extern s16 draw_kanji_text();
 
 s32 load_faces(navigator)
@@ -46,6 +47,17 @@ void start_line(line2, argument)
         navigator_on.dim = -1;
 }
 
+void end_line(void)
+{
+    (*((Of_navigator_on *)(&navigator_on))).f38 = 0;
+    (*((Of_navigator_on *)(&navigator_on))).f40 = 0;
+    (*((Of_navigator_on *)(&navigator_on))).f44 = 0;
+    (*((Of_navigator_on *)(&navigator_on))).f42 = 0;
+    (*((Of_navigator_on *)(&navigator_on))).f2 = ((*((Of_navigator_on *)(&navigator_on))).f4 = 0);
+    if (!(*((Of_navigator_on *)(&navigator_on))).f46 && !(*((Of_navigator_on *)(&navigator_on))).f52)
+        (*((Of_navigator_on *)(&navigator_on))).f20 = -1;
+}
+
 void stop_lines(void)
 {
     navigator_on.asked = (navigator_on.asked_choice = (navigator_on.asked_priority = 0));
@@ -74,6 +86,54 @@ s32 line_talking(void)
 s32 get_face_frames(s16 face)
 {
     return *((u16 *)(*((u16 *)(face * 2 + 539427330)) + 0x20270200));
+}
+
+void load_face(s16 face, s16 frame)
+{
+    u8 *base;
+    u8 *list;
+    u16 *p;
+    s8 *from;
+    s8 *to;
+    s32 count, n, i, run;
+
+    list = (u8 *)((u16 *)0x20270202)[face];
+    base = (u8 *)0x20270200;
+    list += (s32)base;
+    p = (u16 *)(list + frame * 6 + 4);
+    from = (s8 *)(*(p++) << 16);
+    from += (s32)(base + *p);
+    if (!(*((u16 *)(list + frame * 6 + 2)))) {
+        slDMAWait();
+        slDMACopy(from, 0x26090000, 0x18C0);
+        slTransferEntry(0x26090000, 0x25E6E000, 0x18C0);
+    } else {
+        to = (s8 *)0x26090000;
+        do {
+            if (*from < 0) {
+                count = (*(from++) & 127) + 1;
+                for (n = 0; n < count;) {
+                    if (*from < 0) {
+                        run = (*(from++) & 127) + 1;
+                        n++;
+                        for (i = 0; i < run; i++)
+                            *(to++) = *from;
+                        from++;
+                        n++;
+                    } else {
+                        run = *(from++) + 1;
+                        n++;
+                        for (i = 0; i < run; i++) {
+                            *(to++) = *(from++);
+                            n++;
+                        }
+                    }
+                }
+            } else
+                to += *(from++) + 1;
+        } while ((u32)to < 0x260918C0);
+        slTransferEntry(0x26090000, 0x25E6E000, 0x18C0);
+    }
 }
 
 void open_face_window(void)
@@ -495,6 +555,67 @@ s32 get_talk_frames(picture)
 
     talk_file_head = (head[0] << 16) + (u16)head[1];
     return *((u16 *)(*((u16 *)(picture * 2 + 0x2027000A)) + 0x20270000));
+}
+
+void load_talk_picture(which, frame)
+    s16 which;
+    s16 frame;
+{
+    u8 *base;
+    u8 *list;
+    u16 *p;
+    s8 *from;
+    s8 *to;
+    s16 count, n, i, run;
+    s8 value;
+
+    list = (u8 *)((u16 *)0x2027000A)[which];
+    base = (u8 *)0x20270000;
+    list += (s32)base;
+    p = (u16 *)(list + frame * 6 + 4);
+    from = (s8 *)(*(p++) << 16);
+    from += (s32)(base + *p);
+    n = *((s16 *)(list + frame * 6 + 2));
+    if (n >= 0)
+        if (!n) {
+            slDMAWait();
+            slDMACopy(from, 0x25E6E000, talk_file_head);
+        } else {
+            to = (s8 *)0x25E6E000;
+            do {
+                count = *((u8 *)from) + 1;
+                value = from[1];
+                for (n = 0; n < count; n++)
+                    *(to++) = value;
+                from += 2;
+            } while ((u32)to < (u32)(talk_file_head + 0x25E6E000));
+        }
+    else {
+        to = (s8 *)0x25E6E000;
+        do {
+            if (*from < 0) {
+                count = (s8)(*(from++) & 127) + 1;
+                for (n = 0; n < count;) {
+                    if (*from < 0) {
+                        run = (s8)(*(from++) & 127) + 1;
+                        n++;
+                        for (i = 0; i < run; i++)
+                            *(to++) = *from;
+                        from++;
+                        n++;
+                    } else {
+                        run = *(from++) + 1;
+                        n++;
+                        for (i = 0; i < run; i++) {
+                            *(to++) = *(from++);
+                            n++;
+                        }
+                    }
+                }
+            } else
+                to += *(from++) + 1;
+        } while ((u32)to < (u32)(talk_file_head + 0x25E6E000));
+    }
 }
 
 void clear_talk_picture(void)

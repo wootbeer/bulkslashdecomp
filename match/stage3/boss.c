@@ -2,13 +2,13 @@
 #include "stage.h"
 
 extern Object objects[112];
-extern s16 boss_pose_angles[][27];
+extern s16 boss_pose_angles[][27], frame_count;
 extern FIXED boss_pose_places[][24];
 extern Shot shots[64];
 extern u16 strength;
-extern s32 clear_gauge(), draw_gauge(), slDivFX(), slMulFX(), new_object(), explode_object(), free_object_parts(), slAtan(), slSquart();
-extern s32 get_map_height(), angles_to_vector(), new_shot(), slRandom(), check_far(), check_map(), distance_to_player(), get_angles_to_player();
-extern s32 turn_angle();
+extern s32 clear_gauge(), draw_gauge(), slDivFX(), slMulFX(), angles_to_player(), new_object(), explode_object(), free_object_parts(), slAtan();
+extern s32 slSquart(), get_map_height(), angles_to_vector(), new_shot(), slRandom(), check_far(), check_map(), distance_to_player();
+extern s32 get_angles_to_player(), turn_angle();
 extern void cut_part();
 
 void draw_boss_gauge(object, value)
@@ -133,6 +133,44 @@ void boss_clear_pose(number)
 {
     objects[number].work[17] = (objects[number].work[18] = 0);
     objects[number].work[20] = (objects[number].work[21] = -1);
+}
+
+void boss_turn_head(object)
+    s32 object;
+{
+    s16 yaw, pitch, before;
+    s32 turn;
+
+    yaw = objects[object].angle.y;
+    pitch = objects[object].angle.z;
+    object = objects[object].work[1];
+    if (!(frame_count & 7))
+        angles_to_player(&objects[object].matrix.place, &objects[object].work[8]);
+    turn = objects[object].work[8] - yaw;
+    turn = (s16)(turn - objects[object].angle.y);
+    if (turn >= 0) {
+        before = objects[object].angle.y;
+        objects[object].angle.y = (turn <= 512) ? (before + turn) : (before + 512);
+        if (objects[object].angle.y > 0x4000)
+            objects[object].angle.y = 0x4000;
+    } else {
+        before = objects[object].angle.y;
+        objects[object].angle.y = (turn >= -512) ? (before + turn) : (before - 512);
+        if (objects[object].angle.y < -0x4000)
+            objects[object].angle.y = -0x4000;
+    }
+    turn = objects[object].work[9] - pitch - objects[object].angle.z;
+    if (turn >= 0) {
+        before = objects[object].angle.z;
+        objects[object].angle.z = (turn <= 512) ? (before + turn) : (before + 512);
+        if (objects[object].angle.z > 0x2000)
+            objects[object].angle.z = 0x2000;
+    } else {
+        before = objects[object].angle.z;
+        objects[object].angle.z = (turn >= -512) ? (before + turn) : (before - 512);
+        if (objects[object].angle.z < -0x1000)
+            objects[object].angle.z = -0x1000;
+    }
 }
 
 void step_two_angles(ANGLE *angles, ANGLE *wanted, s16 limit)

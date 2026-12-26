@@ -27,9 +27,9 @@ WAYS = ['flip', 'keep', 'once', 'int', 'raw', 'apart', 'regs', 'apart2', 'calls'
 
 
 def is_c(w, program, a):
-    """Made by the compiler, not by hand: with a frame, or nothing strange"""
+    """Made by the compiler, not by hand: it sets up a frame. That can come late, after other instructions"""
     p = w.progs[program]
-    return any(p.map.ins[x].word == 0x6EF3 for x in p.body[a][:24])
+    return any(p.map.ins[x].word == 0x6EF3 for x in p.body[a])
 
 
 # from here on a program is Sega's libraries (SGL, CPK, STM) and the C library

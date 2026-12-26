@@ -3,16 +3,16 @@
 
 extern s32 animation_data, animation_size, animation_to, VDP2_SCXIN0, VDP2_SCYIN0, VDP2_SCXIN1, VDP2_SCYIN1;
 extern s16 animation_frames_left, menu_item, briefing_time, VDP2_SCXN2, VDP2_SCYN2, navigator, select_result, menu_frames, menu_pad_new;
-extern u8 navigators_cleared[];
+extern u8 animation_buffer[], navigators_cleared[];
 extern SelectMenu menu_state;
 extern u16 stages_cleared;
-extern s32 clear_screens(), color_fade_task(), fill_text(), new_part(), put_picture_256(), send_palettes(), slDynamicFrame(), slScrAutoDisp();
-extern s32 start_color_fade(), voice_open(), read_menu_pad(), sound_play(), voice_play(), voice_close(), soft_reset_asked(), stage_menu();
-extern s32 start_color_offset_fade();
-extern void load_animation(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slCharNbg2(), slColRate(), slColorCalc(), slColorCalcOn(), slMapNbg0();
-extern void slMapNbg1(), slMapNbg2(), slPageNbg0(), slPageNbg1(), slPageNbg2(), slPlaneNbg0(), slPlaneNbg1(), slPlaneNbg2(), slPriority();
-extern void slScrTransparent(), slSetScrTVMode(), slSpriteCCalcCond(), slSpriteCCalcNum(), slSpriteColMode(), slSpriteType(), slSynch();
-extern void slTVOff(), slVRAMMode(), menu_frame(), slTVOn();
+extern void slDMACopy(), slDMAWait(), slBack1ColSet(), slCharNbg0(), slCharNbg1(), slCharNbg2(), slColRate(), slColorCalc(), slColorCalcOn();
+extern void slMapNbg0(), slMapNbg1(), slMapNbg2(), slPageNbg0(), slPageNbg1(), slPageNbg2(), slPlaneNbg0(), slPlaneNbg1(), slPlaneNbg2();
+extern void slPriority(), slScrTransparent(), slSetScrTVMode(), slSpriteCCalcCond(), slSpriteCCalcNum(), slSpriteColMode(), slSpriteType();
+extern void slSynch(), slTVOff(), slVRAMMode(), menu_frame(), slTVOn();
+extern s32 slTransferEntry(), clear_screens(), color_fade_task(), fill_text(), new_part(), put_picture_256(), send_palettes(), slDynamicFrame();
+extern s32 slScrAutoDisp(), start_color_fade(), voice_open(), read_menu_pad(), sound_play(), voice_play(), voice_close(), soft_reset_asked();
+extern s32 stage_menu(), start_color_offset_fade();
 
 void start_animation(s16 which)
 {
@@ -24,6 +24,68 @@ void start_animation(s16 which)
     animation_data_now = which * 2 + 10;
     value = *((u16 *)(animation_data_now + animation_data));
     animation_frames_left = *((s16 *)(value + animation_data));
+}
+
+void load_animation(s16 which, s16 frame)
+{
+    u8 *base;
+    u8 *list;
+    u16 *p;
+    s8 *from;
+    s8 *to;
+    s16 count, n, i, run;
+    s8 value;
+    s32 at;
+
+    list = (u8 *)animation_data + *((u16 *)((at = which * 2 + 10) + animation_data));
+    p = (u16 *)(list + frame * 6 + 4);
+    from = (s8 *)(*(p++) << 16);
+    from += animation_data;
+    from += *p;
+    n = *((s16 *)(list + frame * 6 + 2));
+    if (n >= 0)
+        if (!n) {
+            slDMAWait();
+            slDMACopy(from, animation_buffer, animation_size);
+        } else {
+            to = (s8 *)animation_buffer;
+            do {
+                count = *((u8 *)from) + 1;
+                value = from[1];
+                for (n = 0; n < count; n++)
+                    *(to++) = value;
+                from += 2;
+            } while ((u32)to < (u32)(animation_size + (s32)animation_buffer));
+        }
+    else {
+        to = (s8 *)animation_buffer;
+        do {
+            if (*from < 0) {
+                count = (s8)(*(from++) & 127) + 1;
+                for (n = 0; n < count;) {
+                    if (*from < 0) {
+                        run = (s8)(*(from++) & 127) + 1;
+                        n++;
+                        for (i = 0; i < run; i++)
+                            *(to++) = *from;
+                        from++;
+                        n++;
+                    } else {
+                        run = *(from++) + 1;
+                        n++;
+                        for (i = 0; i < run; i++) {
+                            *(to++) = *(from++);
+                            n++;
+                        }
+                    }
+                }
+            } else
+                to += *(from++) + 1;
+        } while ((u32)to < (u32)(animation_size + (s32)animation_buffer));
+    }
+    slTransferEntry(animation_buffer, animation_to, (u16)animation_size);
+    if (!(--(*((u16 *)(&animation_frames_left)))))
+        *((u16 *)(&animation_frames_left)) = -1;
 }
 
 s32 next_cleared_navigator(s16 number, s16 value)

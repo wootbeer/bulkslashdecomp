@@ -8,10 +8,10 @@ extern Target targets[16];
 extern s8 object_destroyed[], bomb_objects[];
 extern u8 bomb_shield_blank[], bomb_shield_text[];
 extern s16 message_wanted, targets_left;
-extern s32 distance_to_player(), slCalcPoint(), slDivFX(), slMulFX(), slPopMatrix(), slPushUnitMatrix(), slRandom(), free_object_parts();
-extern s32 angles_between(), check_far(), explode_object(), new_object(), new_shot(), rotate_matrix(), turn_angle(), get_angles_to_player();
-extern s32 put_on_ground(), slGetTranslate(), slTranslate(), check_map(), slSin(), abs(), clear_gauge(), free_later_parts(), music_fade_to();
-extern s32 say_line(), text_locate(), slow_down(), distance(), draw_gauge();
+extern s32 distance_to_player(), slCalcPoint(), slDivFX(), slMulFX(), slPopMatrix(), slPushUnitMatrix(), slRandom(), check_map();
+extern s32 explode_object(), free_object_parts(), angles_between(), check_far(), new_object(), new_shot(), rotate_matrix(), turn_angle();
+extern s32 get_angles_to_player(), put_on_ground(), slGetTranslate(), slTranslate(), slSin(), abs(), clear_gauge(), free_later_parts();
+extern s32 music_fade_to(), say_line(), text_locate(), slow_down(), distance(), draw_gauge();
 extern void slLoadTranslate(), slRotY(), slRotZ(), slUnitTranslate(), slPrint(), slRotX();
 
 void get_player_position(not_used, x_y_z)
@@ -96,6 +96,15 @@ void scatter_in_space(object)
         objects[object].age = (slRandom() & 15) - 32;
         object = next;
     } while (object >= 0);
+}
+
+void obj_space_debris(u8 object)
+{
+    objects[object].position.x += objects[object].speed.x;
+    objects[object].position.y += objects[object].speed.y;
+    objects[object].position.z += objects[object].speed.z;
+    if (!objects[object].age || check_map(&objects[object].position))
+        explode_object(object);
 }
 
 void obj_gone(s8 object)
