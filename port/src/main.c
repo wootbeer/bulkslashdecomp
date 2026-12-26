@@ -19,6 +19,13 @@ static int shown, last = -1, hurry;         /* hurry: without waiting */
 static const char *script;                  /* FRAME:BUTTONS,... presses them for 4 frames, for tests */
 static jmp_buf out;
 
+#ifdef PILOT                                /* tests/pilot.c plays by itself */
+extern int pilot_stage, pilot_hit, pilot_every;
+extern const char *pilot_folder;
+int pilot_frame(void);
+u16 pilot_buttons(void);
+#endif
+
 void fail(const char *format, ...)
 {
     char text[1024];
@@ -91,6 +98,9 @@ u16 pad_buttons(void)
     u16 pressed = scripted();
     size_t i;
 
+#ifdef PILOT
+    pressed |= pilot_buttons();
+#endif
     for (i = 0; i < SDL_arraysize(keys); i++)
         if (down[keys[i].key])
             pressed |= keys[i].bit;
@@ -148,6 +158,14 @@ static void time_goes_on(int blanks)
 void frame_shown(int blanks)
 {
     events();
+#ifdef PILOT
+    if (pilot_frame()) {
+        char path[1024];
+        SDL_snprintf(path, sizeof path, "%s/%06d.bmp", pilot_folder, shown);
+        render_frame();
+        render_save(path);
+    }
+#endif
     if (!hurry || shown == last || window)
         render_frame();
     if (shown++ == last) {
@@ -212,6 +230,16 @@ int main(int count, char **args)
             last = atoi(next), i++;
         else if (!strcmp(a, "--scale"))
             settings.scale = SDL_clamp(atoi(next), 1, 16), i++;
+#ifdef PILOT
+        else if (!strcmp(a, "--pilot"))
+            pilot_stage = SDL_atoi(next) - 1, i++;
+        else if (!strcmp(a, "--pilot-hit"))
+            pilot_hit = SDL_atoi(next), i++;
+        else if (!strcmp(a, "--pilot-every"))
+            pilot_every = SDL_atoi(next), i++;
+        else if (!strcmp(a, "--pilot-folder"))
+            pilot_folder = next, i++;
+#endif
         else if (!strcmp(a, "--keys"))
             script = next, i++;
         else if (a[0] == '-') {

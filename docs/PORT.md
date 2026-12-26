@@ -34,12 +34,21 @@ Keys: arrows, Enter (Start), Z X C (A B C), A S D (X Y Z), Q W (L R); F11: full 
 - `src/movie.c` plays the films with the decoder in `src/cinepak.c`. `tests/film.py` compares it with ffmpeg's.
 
 ## State
-- [x] Title, menu, stage select, briefing, demos; stages 1 to 3 start and can be played
-- [x] Ending, staff roll, the navigators' films, ranking (reached by skipping the stages)
-- [ ] Stages 4 to 7, bosses: not tried yet
+- [x] Title, menu, stage select, briefing, demos; all seven stages, won with their bosses by the pilot (below)
+- [x] Ending, staff roll, the navigators' films, ranking
 - [ ] Saves: the game writes one and finds it again; the save menus are not tried yet
 - [x] Sound effects, songs, voices and CD music (measured, not compared with a real Saturn by ear)
 - [x] Films: every picture is the same as ffmpeg's, sound and length are right
 - [ ] The English version, and `.chd` images
 - [ ] Windows, Steam Deck, Android
 - [ ] Modern features: widescreen, smoother motion. `--smooth-mesh` is a first one
+
+## The pilot
+A build for tests that plays a stage by itself: it flies to each target and hits what the player's shots could hit.
+Its energy and time don't run out, walls don't stop it; the enemies, bosses and the stage's end are the game's.
+
+    python port/tests/pilot_addresses.py
+    cmake -S port -B build/pilot -DPILOT=ON
+    build/pilot/bulkslash --no-window --fast --keys 200:s,300:s,400:s,500:s,600:s,700:a,... --pilot 4 --frames 6000 DISC
+
+`--pilot-hit N`: how hard it hits (24); `--pilot-every N --pilot-folder DIR`: a picture every N frames.

@@ -465,6 +465,10 @@ class Routine:
             return Value(n.value.rstrip('fF') + 'f', FLOAT)
         v = int(re.sub('[uUlL]', '', n.value), 0) if not re.fullmatch('0[0-7]+', n.value) else int(n.value, 8)
         t = U32 if 'u' in n.value.lower().replace('0x', '') or v >> 31 else S32
+        if self.where.get(v, v) != v and n.value.lower().startswith('0x') and v > 0x06000000:
+            # an address that C gives as a number, in a routine from another program: here it is another one
+            self.g.moved.add((self.name, v))
+            v = self.where[v]
         return Value(literal(v, t), t, const=v)
 
     def x_ID(self, n):
@@ -903,7 +907,7 @@ class Generator:
         self.from_disc = {}
         self.used, self.called, self.guess, self.missing, self.texts, self.next, self.maps = set(), '', [], {}, {}, STRINGS, {}
         self.routines = {p: {} for p in modules.FILES}      # {address: (name, source program, file)}
-        self.arity, self.lasts = {}, []
+        self.arity, self.lasts, self.moved = {}, [], set()
         self.choose()
 
     def lookup(self, program, name):
@@ -1080,6 +1084,7 @@ class Generator:
             print('  address by its neighbour:', *g)
         print(' ', len(self.guess), 'by neighbour')
         print('  results left by the last call:', len(self.lasts))
+        print('  numbers that are addresses, moved:', ', '.join(f'{n} {v:08X}' for n, v in sorted(self.moved)))
         return bool(errors)
 
 
