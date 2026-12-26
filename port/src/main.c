@@ -134,13 +134,16 @@ static void events(void)
             continue;
         if (e.type == SDL_EVENT_QUIT) {
             if (window)
-                settings_write();                       /* the window's size too */
+                settings_write_window();
             quit_game();
         }
         if (e.type == SDL_EVENT_WINDOW_RESIZED && !(SDL_GetWindowFlags(window) & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED))) {
             settings.window_width = e.window.data1;
             settings.window_height = e.window.data2;
         }
+        if (e.type == SDL_EVENT_AUDIO_DEVICE_ADDED || e.type == SDL_EVENT_AUDIO_DEVICE_REMOVED ||
+            e.type == SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED)
+            sound_devices();
         if (e.type == SDL_EVENT_GAMEPAD_ADDED && !gamepad)
             gamepad = SDL_OpenGamepad(e.gdevice.which);
         if (e.type == SDL_EVENT_GAMEPAD_REMOVED && gamepad && e.gdevice.which == SDL_GetGamepadID(gamepad)) {
@@ -149,7 +152,7 @@ static void events(void)
         }
         if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat &&
             (e.key.scancode == SDL_SCANCODE_F11 || (e.key.scancode == SDL_SCANCODE_RETURN && e.key.mod & SDL_KMOD_ALT)))
-            settings.full_screen ^= 1, settings_write();
+            settings.full_screen ^= 1, settings_write_window();
     }
     if (window && settings.full_screen != ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0)) {
         SDL_SetWindowFullscreen(window, settings.full_screen);
@@ -157,6 +160,8 @@ static void events(void)
         if (settings.full_screen != ((SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0))
             settings.full_screen ^= 1;                  /* it can't be */
     }
+    if (window && SDL_CursorVisible() == (settings.full_screen != 0))       /* the pointer is of no use there */
+        settings.full_screen ? SDL_HideCursor() : SDL_ShowCursor();
 }
 
 /* ---- frames ---- */

@@ -59,7 +59,7 @@ static const Line lines[] = {
     { VOLUME, "Effects", "effects_volume", "", &settings.effects_volume, 0, 10, NULL },
     { VOLUME, "Voices", "voice_volume", "The navigators", &settings.voice_volume, 0, 10, NULL },
     { SOUND, "Effects at once", "more_effects", "The Saturn's game plays only two", &settings.more_effects, 0, 1, many },
-    { SOUND, "Speakers", "speakers", "Effects from where they are", &settings.speakers, 0, 4, speakers },
+    { SOUND, "Speakers", "speakers", "All around: with all effects", &settings.speakers, 0, 4, speakers },
     { SOUND, "Echo", "echo", "Of streets, tunnels and halls", &settings.echo, 0, 2, strengths },
     { SOUND, "Deep bass", "bass", "Explosions and music", &settings.bass, 0, 2, strengths },
     { SOUND, "Clear sound", "clear", "Finer than the Saturn's chip", &settings.clear, 0, 1, off_on },
@@ -129,6 +129,18 @@ void settings_write(void)
     path_of(path, sizeof path);
     if (!SDL_SaveFile(path, text, n))
         fprintf(stderr, "bulkslash: the settings can't be kept: %s\n", SDL_GetError());
+}
+
+void settings_write_window(void)
+{
+    const Settings now = settings;
+
+    settings_read();
+    settings.window_width = now.window_width;
+    settings.window_height = now.window_height;
+    settings.full_screen = now.full_screen;
+    settings_write();
+    settings = now;
 }
 
 int menu_shown(void) { return shown; }

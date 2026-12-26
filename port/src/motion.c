@@ -363,7 +363,7 @@ void motion_next(void)
 /* ---- the ground and the sky: VDP2's turning screens ---- */
 
 static float number(u32 a, int bits) { return (float)((s32)(r32u(a) << (32 - bits)) >> (32 - bits) >> 6) / 1024.0f; }
-static float whole(u32 a) { return (float)((s32)(r16u(a) << 18) >> 18); }
+static float whole(u32 a) { return (float)((s32)((u32)r16u(a) << 18) >> 18); }
 
 static void read_turning(Turning *t, u32 a)
 {

@@ -295,13 +295,24 @@ int sound_open(void)
 {
     SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, SCSP_RATE }, has;
 
-    if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
+    if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO))
         return 0;
     if (SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &has, NULL))
         room_system(has.channels);
     spec.channels = out_channels = room_channels();
     out = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
     return out && SDL_ResumeAudioStreamDevice(out);
+}
+
+/* Others were plugged in or pulled out, or the player chose others in the system */
+void sound_devices(void)
+{
+    SDL_AudioSpec has;
+
+    if (!out)
+        sound_open();
+    else if (SDL_GetAudioDeviceFormat(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &has, NULL))
+        room_system(has.channels);          /* deliver() does the rest */
 }
 
 /* While the game stands still */

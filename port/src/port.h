@@ -108,6 +108,7 @@ int sound_record(const char *path);
 void sound_close(void);
 void sound_frame(int blanks);                       /* the sound that goes with a picture */
 void sound_pause(int on);
+void sound_devices(void);   /* after a change of them */
 void music_play(u32 sector, u32 count);             /* CD audio */
 void music_stop(void);
 
