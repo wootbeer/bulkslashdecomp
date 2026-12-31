@@ -4,6 +4,7 @@
 
 ### Added
 - A community build for the Anbernic RG DS Plus, with the radar on the second screen (`port/handheld`). Made and maintained by KClough.
+- `log.txt` says where the game crashed, and the last start's log is kept as `before-log.txt`.
 
 ### Fixed
 - After a pause, the sound could crackle for some seconds: its buffer wasn't filled up again.

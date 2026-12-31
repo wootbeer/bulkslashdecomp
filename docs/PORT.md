@@ -50,7 +50,8 @@ still worked out for 320 dots.
 ## Files it writes
 In `data` beside the program (or `--data FOLDER`): `settings.txt`, `disc.txt`, the saves `BUL_SLA__0N.bup`, `log.txt` and, if turned
 on, `performance.txt`. If the program's folder is read-only: `%APPDATA%\Bulk Slash` or `~/.local/share/Bulk Slash`. A save that can't be
-read is kept as `.damaged`.
+read is kept as `.damaged`. The last start's log is kept as `before-log.txt`. After a crash the log ends with where it was;
+`port/tools/crash.py PROGRAM LOG` names the routines, with the program of the same release.
 
 ## Tests
 The pilot build plays a stage by itself:

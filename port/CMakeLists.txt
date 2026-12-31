@@ -97,7 +97,7 @@ if(WIN32)
         target_link_options(bulkslash PRIVATE /STACK:8388608)
     else()
         target_link_options(bulkslash PRIVATE -static -Wl,--stack,8388608)
-        set_target_properties(bulkslash PROPERTIES LINK_FLAGS_RELEASE -s)
+        set_target_properties(bulkslash PROPERTIES LINK_FLAGS_RELEASE -Wl,--strip-debug)        # as for Android
     endif()
 endif()
 target_compile_definitions(bulkslash PRIVATE BULKSLASH_VERSION="${PROJECT_VERSION}")

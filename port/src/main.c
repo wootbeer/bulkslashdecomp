@@ -51,7 +51,7 @@ static int starting = 1;                    /* the game doesn't run yet */
 
 void log_line(const char *format, ...)
 {
-    char text[1100];
+    char text[1100], line[1130];                            /* no memory is asked for: after a crash there may be none */
     va_list args;
 
     if (!log_file)
@@ -59,7 +59,8 @@ void log_line(const char *format, ...)
     va_start(args, format);
     SDL_vsnprintf(text, sizeof text, format, args);
     va_end(args);
-    SDL_IOprintf(log_file, "%6d ms  %s\r\n", (int)SDL_GetTicks(), text);
+    SDL_snprintf(line, sizeof line, "%6d ms  %s\r\n", (int)SDL_GetTicks(), text);
+    SDL_WriteIO(log_file, line, SDL_strlen(line));
     SDL_FlushIO(log_file);
 }
 
@@ -1004,9 +1005,12 @@ int main(int count, char **args)
             fail("SDL can't start: %s", SDL_GetError());
     }
     if (!no_window) {
-        char path[2100];
+        char path[2100], before[2100];
         SDL_snprintf(path, sizeof path, "%slog.txt", save_folder());
+        SDL_snprintf(before, sizeof before, "%sbefore-log.txt", save_folder());
+        SDL_RenamePath(path, before);                       /* the last run's, if there is one */
         log_file = SDL_IOFromFile(path, "wb");
+        crash_begin();
         log_line("Bulk Slash " BULKSLASH_VERSION ", %s, SDL %d, %d processors, video %s", SDL_GetPlatform(), SDL_GetVersion(), SDL_GetNumLogicalCPUCores(),
                  SDL_GetCurrentVideoDriver());
     }

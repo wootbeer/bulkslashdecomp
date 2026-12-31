@@ -67,7 +67,8 @@ Known:
 - Flying enemies still appear at the original distance, so they don't act early.
 
 Else:
-- Please see the "Issues" section in GitHub. Attach `data/log.txt`. For slow spots, turn on
+- Please see the "Issues" section in GitHub. Attach `data/log.txt` (after a restart:
+  `data/before-log.txt`). For slow spots, turn on
   Screen > Performance log and attach `data/performance.txt` too.
 - Android: long-press the app icon and choose **Share log**.
 

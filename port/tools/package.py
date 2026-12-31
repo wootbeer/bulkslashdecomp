@@ -82,7 +82,7 @@ def linux():
     to = os.path.join(OUT, "linux")
     os.makedirs(to, exist_ok=True)
     sdl()
-    commands = build("/out/linux", "/src", "/out/" + SDL) + (["strip", "-o", "/out/linux/release", "/out/linux/bulkslash"],)
+    commands = build("/out/linux", "/src", "/out/" + SDL) + (["strip", "--strip-debug", "-o", "/out/linux/release", "/out/linux/bulkslash"],)
     # only the folder for releases can be written, and nothing comes from the network
     run("docker", "run", "--rm", "--network", "none", "-u", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
         "-v", ROOT + ":/src:ro", "-v", OUT + ":/out", IMAGE, "bash", "-ec", "\n".join(" ".join(c) for c in commands))

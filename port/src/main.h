@@ -82,6 +82,7 @@ SDL_Surface *menu_loading(float done);      /* the same; done: 0 to 1 */
 /* main.c */
 void events(void);
 void log_line(const char *format, ...);     /* to log.txt beside the settings */
+void crash_begin(void);                    /* from now on a crash is told there */
 
 /* perf.c. All times are from SDL_GetTicksNS() */
 enum { TIME_GAME, TIME_FAR, TIME_MOTION, TIME_SOUND, TIME_PICTURE, TIME_WAIT, TIME_HAND, TIME_CARD, TIMES };
